@@ -24,7 +24,7 @@ from . import counties as county_table
 from .cities import nearest_land
 
 REQUIRES = ["_world", "_county_points", "mois_population", "kosis_grdp", "nts_income", "kosis_census",
-            "kosis_occupation", "kosis_births", "kosis_foreign", "nec_election", "_transit"]
+            "kosis_occupation", "kosis_births", "kosis_foreign", "nec_election", "_transit", "kosis_migration"]
 PRODUCES = ["lenses.json"]
 
 GROUPS = [
@@ -98,6 +98,10 @@ COUNTY_LENSES = [
                  "붉은 육각형은 0.5 아래, 초록 육각형은 0.5 위입니다.")),
     _lens("growth", "people", bi("Population change", "인구 증감"), "l-growth", "📈", "linear", SHRINK_GROW,
           domain="symmetric"),
+    _lens("net_migration", "people", bi("Net migration", "순이동"), "l-growth", "🧳", "linear", SHRINK_GROW,
+          domain="symmetric",
+          note=bi("Registered moves (전입신고) in one year: a flow, not a count of residents. Green gained movers, red lost them.",
+                  "한 해 동안 신고된 전입(전입신고)입니다. 흐름이지 거주 인구가 아닙니다. 초록은 순전입, 빨강은 순전출입니다.")),
     _lens("fertility", "people", bi("Fertility", "합계출산율"), "l-fertility", "👶", "linear",
           ["#2b0b1e", "#5e1742", "#93275f", "#c84f7c", "#ea8fa8", "#fbd9e1"],
           note=bi("2.1 children per woman keeps a population level. The national rate is under 0.8.",

@@ -20,14 +20,14 @@ from ..core.geo import MapProjection
 from ..core.hexgrid import HexGrid
 from ..core.store import load_interim, load_interim_payload, save_interim, write_web
 from ..core.text import Bi, bi, same
-from ..sources import (kosis_births, kosis_census, kosis_foreign, kosis_grdp, kosis_occupation, mois_population,
-                       nec_election, nts_income)
+from ..sources import (kosis_births, kosis_census, kosis_foreign, kosis_grdp, kosis_migration, kosis_occupation,
+                       mois_population, nec_election, nts_income)
 from .cities import city_positions, nearest_land, outline_centre
 from .city_model import cities_of
 from .growth import BASELINE_YEAR, Growth
 
 REQUIRES = ["_world", "kr_boundaries", "mois_population", "kosis_grdp", "nts_income", "kosis_census",
-            "kosis_occupation", "kosis_births", "kosis_foreign", "nec_election", "_transit"]
+            "kosis_occupation", "kosis_births", "kosis_foreign", "nec_election", "_transit", "kosis_migration"]
 PRODUCES = ["counties.json", "_county_points"]
 
 ELDER_FROM = 65
@@ -100,6 +100,7 @@ class Units:
         self.foreign = load_interim("kosis_foreign")["counties"]
         self.election = load_interim("nec_election")["counties"]
         self.transit = load_interim("_transit")["counties"]
+        self.migration = migration_by_unit(load_interim("kosis_migration"))
         self.growth = Growth(self.population, self.population["year"])
         bands = self.population["five_year"]["bands"]
         self._elder = band_range(bands, ELDER_FROM, None)
@@ -131,7 +132,24 @@ class Units:
             "foreign": self.foreign.get(geoid),
             "election": self.election.get(geoid),
             "transit": self.transit.get(geoid),
+            "migration": self.migration.get(geoid),
         }
+
+
+def migration_by_unit(mig: dict) -> dict[str, dict]:
+    """geoid → {arrivals, departures}: movers from and to OTHER 시군구 in the year (kosis_migration interim).
+    The table's totals include moves inside the unit, which are no migration into or out of it."""
+    inside = {g: mig["matrix"][k][k] for k, g in enumerate(mig["units"])}
+    return {g: {"arrivals": mig["arrivals"][g] - inside[g], "departures": mig["departures"][g] - inside[g]}
+            for g in mig["units"]}
+
+
+def per_1000(u: dict, sign_in: int, sign_out: int) -> float | None:
+    """(sign_in × arrivals + sign_out × departures) per 1,000 residents of the unit."""
+    m = u.get("migration")
+    if not m or not u["population"]:
+        return None
+    return (sign_in * m["arrivals"] + sign_out * m["departures"]) / u["population"] * 1000
 
 
 def part(rec: dict | None, keys, total: str = "total") -> float | None:
@@ -185,6 +203,38 @@ _OF_NATIONALS = bi("of Korean nationals", "내국인 대비")
 _OF_VALID = bi("of valid votes", "유효투표 대비")
 _OF_EMPLOYED = bi("of employed residents", "취업자 대비")
 _PEOPLE_KM2 = bi("people / km²", "명/km²")
+
+
+_MOVES = bi(
+    f"Registered moves (전입신고) during {kosis_migration.YEAR}, KOSIS {kosis_migration.ORG}/{kosis_migration.TABLE}: "
+    "a year's flow, not a count of who lives there.",
+    f"{kosis_migration.YEAR}년 한 해 동안 신고된 전입(전입신고)이며 KOSIS {kosis_migration.ORG}/{kosis_migration.TABLE} "
+    "기준입니다. 한 해의 흐름이지 거주 인구를 센 값이 아닙니다.")
+_PER_1000 = bi("per 1,000 residents", "주민 1,000명당")
+
+
+def _migration_fields() -> list[Field]:
+    year = kosis_migration.YEAR
+    return [
+        Field("net_migration", bi("Net migration", "순이동률"), "float", _PER_1000, "neutral", "kosis_migration", bi(
+            f"People who moved in from another 시군구 minus people who moved out to one in {year}, per 1,000 "
+            f"registered residents ({_POP.en}). {_MOVES.en} {_OURS.en} Positive: more arrived than left.",
+            f"{year}년에 다른 시군구에서 전입한 사람에서 다른 시군구로 전출한 사람을 뺀 값을 주민등록인구 1,000명당으로 "
+            f"나타냈습니다({_POP.ko}). {_MOVES.ko} {_OURS.ko} 양수면 떠난 사람보다 들어온 사람이 많은 곳입니다."),
+            lambda u: per_1000(u, 1, -1)),
+        Field("in_migration", bi("Arrivals", "전입률"), "float", _PER_1000, "neutral", "kosis_migration", bi(
+            f"People who moved in from another 시군구 in {year}, per 1,000 registered residents ({_POP.en}). Moves "
+            f"inside the 시군구 are left out. {_MOVES.en} {_OURS.en}",
+            f"{year}년에 다른 시군구에서 전입한 사람 수를 주민등록인구 1,000명당으로 나타냈습니다({_POP.ko}). 시군구 "
+            f"안에서 옮긴 이동은 뺐습니다. {_MOVES.ko} {_OURS.ko}"),
+            lambda u: per_1000(u, 1, 0)),
+        Field("out_migration", bi("Departures", "전출률"), "float", _PER_1000, "neutral", "kosis_migration", bi(
+            f"People who moved out to another 시군구 in {year}, per 1,000 registered residents ({_POP.en}). Moves "
+            f"inside the 시군구 are left out. {_MOVES.en} {_OURS.en}",
+            f"{year}년에 다른 시군구로 전출한 사람 수를 주민등록인구 1,000명당으로 나타냈습니다({_POP.ko}). 시군구 "
+            f"안에서 옮긴 이동은 뺐습니다. {_MOVES.ko} {_OURS.ko}"),
+            lambda u: per_1000(u, 0, 1)),
+    ]
 
 
 def _land_field(key: str) -> Field:
@@ -274,6 +324,7 @@ FIELDS = [
         f"나눈 비율입니다(KOSIS {kosis_foreign.ORG}/{kosis_foreign.TABLE}). {_OURS.ko} 여주시와 당진시는 이 경로로 "
         "공표되지 않습니다."),
         lambda u: share((u["foreign"] or {}).get("foreign"), (u["foreign"] or {}).get("population"))),
+    *_migration_fields(),
     Field("gdp", bi("GRDP", "지역내총생산"), "krw", bi("won", "원"), "neutral", "kosis_grdp", bi(
         f"Gross regional domestic product in {kosis_grdp.YEAR} at current prices, counted where the work is done "
         "(the provincial 시군구 GRDP tables on KOSIS).",
