@@ -30,6 +30,68 @@ for (const [area, dict] of Object.entries(AREAS)) {
 }
 assert.ok(keys > 900, `expected the whole interface in the dictionaries, found ${keys} keys`);
 
+// --- vocabulary: the interface says what the data files say -------------------------------------------------------------
+// One word per thing, in both places. Each entry is a form that was in use and was retired; the data's word is beside it.
+const RETIRED_KO = [
+  [/타일/, "a hex is 육각형, counted in 칸"],
+  [/육각(?!형)/, "육각형, never the bare 육각"],
+  [/인구 이동/, "migration is 인구이동, one word"],
+  [/인구 변화|증가율/, "population change is 인구 증감"],
+  [/승용차 출근|자가용/, "driving to work is 승용차 통근"],
+  [/농림어업 숙련 직업|농림어업 숙련종사자/, "the occupation group is 농림어업 숙련 종사자"],
+  [/시티 뷰|도시 뷰|도시 보기/, "the City View is 도시 화면"],
+  [/신앙/, "the faith group is 종교"],
+  [/근로자 1인당 근로소득|평균 급여/, "the wage figure is 1인당 평균 총급여"],
+  [/합니다[.。]|습니다[.。]/, "the interface speaks 해요체"],
+];
+const RETIRED_EN = [
+  [/wage income per employee/i, "the figure is average total pay per employee (1인당 평균 총급여)"],
+  [/average (pay|wage)\b/i, "average total pay: non-taxable pay is left out, and the name says which pay"],
+];
+for (const [area, dict] of Object.entries(AREAS)) {
+  for (const [k, s] of Object.entries(dict.ko)) for (const [re, why] of RETIRED_KO) assert.ok(!re.test(s), `${area}.${k} (ko) "${s}": ${why}`);
+  for (const [k, s] of Object.entries(dict.en)) for (const [re, why] of RETIRED_EN) assert.ok(!re.test(s), `${area}.${k} (en) "${s}": ${why}`);
+}
+eq(AREAS.advisors.ko.main_prosperity, "번영", "the prosperity advisor carries its group's name");
+eq(AREAS.advisors.ko.data_prosperity, "번영");
+eq(AREAS.advisors.ko.data_faith, "종교");
+eq(AREAS.city.ko.kind, "도시 화면");
+
+// --- no key without a reader ----------------------------------------------------------------------------------------
+// Every key is named somewhere under web/js or in index.html, either whole ("panel.gdp") or by a template that
+// builds it. The templates are listed here with the keys each one reaches, as tightly as the code that fills them.
+{
+  const { readFileSync, readdirSync, statSync } = await import("node:fs");
+  const root = new URL("../", import.meta.url);
+  const sources = [];
+  const walk = (dir) => {
+    for (const name of readdirSync(new URL(dir, root))) {
+      const rel = `${dir}${name}`;
+      if (statSync(new URL(rel, root)).isDirectory()) { if (rel !== "js/i18n") walk(`${rel}/`); }
+      else if (name.endsWith(".js")) sources.push(readFileSync(new URL(rel, root), "utf8"));
+    }
+  };
+  walk("js/");
+  sources.push(readFileSync(new URL("index.html", root), "utf8"));
+  const src = sources.join("\n");
+  const BUILT = [
+    /^panel\.src_(residents|gdp|jobs|farm)$/, // ui/infoPanel.js, ui/pedia.js: one per vintage
+    /^start\.(risk|income|vote)$/, // app/start.js: a lens story's id
+    /^report\.(highest|median|lowest)_of$/, /^report\.(focus|fastest|shrinking|slowest)_/, // ui/yieldReport.js
+    /^layers\.(roads|rail|hubs|wonders)(_title)?$/, /^layers\.kind_/, // ext/layers
+    /^help\.(group|do|key)_/, // app/help.js: the rows of the sheet
+    /^city\.(cmp|cz_row|cz_noun|cz_s|cz_p|cz_sub|dc_short|ind|tab|land)_/, // the City View's tables
+    /^map\.terrain_/, /^lenses\.basis_/, /^list\.(title|col)_/, /^almanac\.cat_/, /^advisors\.main_/,
+  ];
+  const unread = [];
+  for (const [area, dict] of Object.entries(AREAS)) for (const k of Object.keys(dict.en)) {
+    const id = `${area}.${k}`;
+    if (src.includes(`"${id}"`) || src.includes(`'${id}'`) || src.includes(`\`${id}\``) || BUILT.some((re) => re.test(id))) continue;
+    unread.push(id);
+  }
+  assert.deepEqual(unread, [], "dictionary keys nothing reads");
+}
+
 // --- t() ----------------------------------------------------------------------------------------------------------
 eq(getLang(), "en", "English until something chooses");
 eq(t("topbar.share"), "Share");

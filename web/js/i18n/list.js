@@ -2,7 +2,6 @@
 // the data files; place names too.
 export default {
   en: {
-    region_label: "Listing",
     kind_category: "Category",
     kind_rank: "Ranking",
     title_badge: "{label} ({n})",
@@ -27,7 +26,6 @@ export default {
     source: "Source: {vintage}",
   },
   ko: {
-    region_label: "목록",
     kind_category: "분류",
     kind_rank: "순위",
     title_badge: "{label} {n}곳",

@@ -58,9 +58,9 @@ export default {
     story_tip: "Shows the migration arcs and frames {a} and {b}.",
   },
   ko: {
-    toggle: "인구 이동",
+    toggle: "인구이동",
     toggle_title: "한 해 동안 도시 사이에 사람이 옮겨 간 곳. 곡선은 사람이 늘어난 도시 쪽으로 굵어지고 주황에서 파랑으로 바뀌어요",
-    section: "인구 이동",
+    section: "인구이동",
     tab_moves: "이동",
     people: "{n}명",
     per_1000: "1,000명당 {x}명",
@@ -110,6 +110,6 @@ export default {
     sort_count: "이동 인원 순",
     sort_pair_net: "차이 순",
     story: "{year}년 도시 간 이동 1위: {a} → {b} {n}명, 반대 방향 {back}명",
-    story_tip: "인구 이동 곡선을 켜고 {a}, {b} 두 도시를 함께 보여 줘요.",
+    story_tip: "인구이동 곡선을 켜고 {a}, {b} 두 도시를 함께 보여 줘요.",
   },
 };

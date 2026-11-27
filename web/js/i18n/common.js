@@ -8,9 +8,7 @@ export default {
     term_county: "시군구",
     tagline: "South Korea as a strategy game",
     credit: "a fork of usaciv by Andrej Karpathy (MIT)",
-    close: "Close",
     people: "{n} people",
-    none: "None",
   },
   ko: {
     nation: "대한민국",
@@ -20,8 +18,6 @@ export default {
     term_county: "시군구",
     tagline: "전략 게임 지도로 보는 대한민국",
     credit: "Andrej Karpathy가 만든 usaciv의 포크 (MIT)",
-    close: "닫기",
     people: "{n}명",
-    none: "없음",
   },
 };
