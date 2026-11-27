@@ -28,7 +28,7 @@ YEAR = 2020
 ORG, TABLE = "101", "DT_2KI2010"
 REGION_CLASS, INDUSTRY_CLASS = "B", "A"
 WORKERS_ITEM = "T20"  # 종사자수
-NATION_ID, NATION_FILE = "00", f"workers_nation_{YEAR}.csv"
+NATION_ID = "00"
 TOTAL = "total"
 
 # code → (label in the table, English title). Sections by letter, divisions and groups by KSIC number
@@ -55,7 +55,7 @@ INDUSTRIES = {
     "R": ("예술, 스포츠 및 여가관련 서비스업(90~91)", "Arts, sports & recreation"),
     "S": ("협회 및 단체, 수리 및 기타 개인 서비스업(94~96)", "Associations, repair & other personal services"),
     "05": ("석탄, 원유 및 천연가스 광업", "Coal mining"),
-    "07": ("비금속광물 광업; 연료용 제외", "Quarrying of stone, sand & limestone"),
+    "07": ("비금속광물 광업; 연료용 제외", "Quarrying of stone, sand & salt"),
     "10": ("식료품 제조업", "Food products"),
     "13": ("섬유제품 제조업; 의복제외", "Textiles"),
     "19": ("코크스, 연탄 및 석유정제품 제조업", "Coke & refined petroleum"),
@@ -68,6 +68,7 @@ INDUSTRIES = {
     "28": ("전기장비 제조업", "Electrical equipment & batteries"),
     "29": ("기타 기계 및 장비 제조업", "Machinery"),
     "30": ("자동차 및 트레일러 제조업", "Motor vehicles & parts"),
+    "31": ("기타 운송장비 제조업", "Ships & other transport equipment"),
     "311": ("선박 및 보트 건조업", "Shipbuilding"),
     "313": ("항공기, 우주선 및 부품 제조업", "Aircraft & spacecraft"),
     "50": ("수상 운송업", "Water transport"),
@@ -96,7 +97,12 @@ MOVED = (("47", "27", "27720"),)
 
 
 def file_of(fips: str) -> str:
-    return f"workers_{fips}_{YEAR}.csv"
+    """One file per 시도. The name carries how many industries were asked for, so a longer list is a new
+    download and never a stale cache."""
+    return f"workers_{fips}_{YEAR}_{len(INDUSTRIES)}.csv"
+
+
+NATION_FILE = file_of("nation")
 
 
 def read_regions(grid: kosis.Grid) -> tuple[list[tuple[str, dict]], list[str]]:
