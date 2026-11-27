@@ -4,8 +4,9 @@
         [--window 126.6,37.2,127.5,37.8] [--domain 5,20000] [--px-per-hex 12]
 
 The lens is drawn with its own ramp, scale and domain (--domain overrides it, so two files can be compared in the
-same colours). Water is dark blue, a land hex without a value grey, 시도 borders dark lines. --window is a
-longitude and latitude box (west,south,east,north).
+same colours). Water is dark blue, a land hex without a value grey, a zero on a log lens a darker grey (the page
+draws dimmed terrain there), 시도 borders dark lines. --window is a longitude and latitude box
+(west,south,east,north).
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from ..core.paths import WEB_DATA
 from .proof_map import BORDER, WATER_COLOURS, encode_png
 
 NO_VALUE = (70, 70, 74)
+NONE_HERE = (46, 48, 50)  # about what web/js/world.js noneRGB makes of lowland terrain
 SEA = WATER_COLOURS[1]
 
 
@@ -42,6 +44,8 @@ def lens_colours(lens: dict, world: dict, domain: list[float] | None = None) -> 
             out.append(WATER_COLOURS.get(world["water"][i], SEA) if world["water"][i] else NO_VALUE)
         elif v is None:
             out.append(NO_VALUE)
+        elif log and v <= 0:
+            out.append(NONE_HERE)
         else:
             out.append(ramp_colour(lens["ramp"], (math.log(max(v, 1e-9) / lo) if log else v - lo) / span))
     return out

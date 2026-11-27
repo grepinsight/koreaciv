@@ -31,6 +31,20 @@ class BuiltLensFilesTest(unittest.TestCase):
         self.assertFalse(any("values" in l for l in index["lenses"]))
         self.assertFalse((WEB_DATA / "lenses.json").exists(), "the one-file form is no longer written")
 
+    def test_a_lens_that_holds_zeros_starts_lit_and_reads_by_lightness(self):
+        """The page draws a zero on a log scale as dimmed terrain, so the ramp's low end has to stand above it."""
+        holding_zeros = [l for l in self.by_id.values() if l["scale"] == "log" and l["format"] == "int"
+                         and l["domain"][0] == 1 and any(v == 0 for v in l["values"])]
+        self.assertEqual({l["id"] for l in holding_zeros}, {key for key, _, _ in lenses.SHOP_LENSES})
+        for lens in holding_zeros:
+            self.assertIsNone(lenses.count_ramp_problem(lens["ramp"]), lens["id"])
+
+    def test_the_ramp_rule_refuses_a_dark_low_end_and_a_flat_step(self):
+        self.assertAlmostEqual(lenses.lightness("#ffffff"), 100, places=1)
+        self.assertAlmostEqual(lenses.lightness("#000000"), 0, places=1)
+        self.assertIn("one would read as none", lenses.count_ramp_problem(["#10142b", "#8a78d8", "#f3e6ff"]))
+        self.assertIn("must rise", lenses.count_ramp_problem(["#6257cc", "#6a5fd0", "#f6f0ff"]))
+
     def test_basis_says_whose_figure_a_hex_shows(self):
         self.assertEqual({i for i, l in self.by_id.items() if l["basis"] == "hex"}, HEX_LENSES & set(self.by_id))
         for lens in self.by_id.values():

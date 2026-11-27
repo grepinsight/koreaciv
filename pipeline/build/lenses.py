@@ -277,13 +277,37 @@ def shop_values(per_hex: dict[int, int], owner: list) -> list:
 # (kind, emoji, ramp). Every shop lens is a count per hex. Per 1,000 residents of a hex was drawn and rejected: a
 # rural hex with 300 residents and two cafés outranks 강남, and the map turns to salt and pepper. The rate is
 # kept where the numbers are large enough to carry it, per 시군구 in counties.py.
+# A hex with none is drawn as dimmed terrain (web/js/world.js noneRGB, lightness about 20 to 35), so the ramp
+# starts well above that: one shop has to read as lit, and a ramp that began near black made it read as nothing.
 SHOP_LENSES = [
-    ("academies", "📚", ["#10142b", "#2a2f6b", "#4f4fb0", "#8a78d8", "#c4a9ee", "#f3e6ff"]),
-    ("cafes", "☕", ["#1c110a", "#4a2a14", "#80481f", "#b97332", "#e3ab62", "#fbe6bf"]),
-    ("chicken", "🍗", ["#200c05", "#5a1f0c", "#983a14", "#cf6a26", "#eea65a", "#fde3b0"]),
-    ("convenience", "🏪", ["#0d1626", "#1c3a5e", "#2f679a", "#58a0c8", "#9ed0e6", "#e8f7fb"]),
-    ("clinics", "🏥", ["#0b1d24", "#12444f", "#1d7480", "#44a7a5", "#93d4c2", "#e6f7ea"]),
+    ("academies", "📚", ["#6257cc", "#7a6bd6", "#9a8ae4", "#baaaee", "#d9cdf6", "#f6f0ff"]),
+    ("cafes", "☕", ["#a0561c", "#bd7430", "#d4924a", "#e6b06c", "#f3cf98", "#fdefd0"]),
+    ("chicken", "🍗", ["#b8431a", "#d2622a", "#e48442", "#f0a664", "#f8c990", "#fdeccc"]),
+    ("convenience", "🏪", ["#2a6fb0", "#4a8cc4", "#6fa8d4", "#97c3e2", "#c0dcef", "#ebf7fc"]),
+    ("clinics", "🏥", ["#1f7f86", "#3f9a9c", "#63b3b0", "#8fcbc4", "#bde0d8", "#e9f7ef"]),
 ]
+COUNT_RAMP_FLOOR, COUNT_RAMP_STEP = 43, 6  # CIE L*: the lowest stop, and the least rise from one stop to the next
+
+
+def lightness(colour: str) -> float:
+    """CIE L* (0 black to 100 white) of a #rrggbb colour."""
+    def linear(v: float) -> float:
+        return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+
+    r, g, b = (linear(int(colour[k:k + 2], 16) / 255) for k in (1, 3, 5))
+    y = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    return 116 * y ** (1 / 3) - 16 if y > 0.008856 else 903.3 * y
+
+
+def count_ramp_problem(ramp: list[str]) -> str | None:
+    """What is wrong with the ramp of a lens that holds zeros (None when nothing is): it must start lit and rise
+    in lightness stop by stop, so it reads without telling hues apart."""
+    steps = [lightness(c) for c in ramp]
+    if steps[0] < COUNT_RAMP_FLOOR:
+        return f"the lowest stop {ramp[0]} has lightness {steps[0]:.0f}, under {COUNT_RAMP_FLOOR}: one would read as none"
+    if any(b - a < COUNT_RAMP_STEP for a, b in zip(steps, steps[1:])):
+        return f"lightness must rise by {COUNT_RAMP_STEP} or more at every stop, got {[round(v) for v in steps]}"
+    return None
 
 
 def shop_lens(kind: sbiz_shops.Kind, emoji: str, ramp: list, values: list, shops: dict) -> dict:
@@ -611,6 +635,11 @@ def check(web_dir) -> list[tuple[str, str]]:
     for key, _, _ in SHOP_LENSES:
         if key not in by_id:
             out.append(("FAIL", f"lens {key}: missing from lenses2.json"))
+            continue
+        problem = count_ramp_problem(by_id[key].get("ramp") or ["#000000"])
+        out.append(("FAIL", f"lens {key}: {problem}") if problem else
+                   ("PASS", f"lens {key}: the ramp runs from lightness {lightness(by_id[key]['ramp'][0]):.0f} to "
+                            f"{lightness(by_id[key]['ramp'][-1]):.0f}, so one shop is lit against a hex with none"))
     world_path = Path(web_dir) / "world.json"
     if not world_path.exists():
         return out
