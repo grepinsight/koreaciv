@@ -1,5 +1,5 @@
 // City View map layer: the metro's glowing border (world space) and, in screen space, the per-hex "tile yields"
-// (estimated residents + dominant land use), labels for the metro's resource sites and the district plaques (the
+// (registered residents + dominant land use), labels for the metro's resource sites and the district plaques (the
 // metro's real districts from districts.json, at schematic positions: see model.js placeDistricts). The border sits under the banners; the marks draw over the faded neighbour banners but under the open
 // city's own (see drawMarks). Share images get both (snapshot: true).
 import { drawIcon, hasIcon } from "../../icons.js";
@@ -248,7 +248,7 @@ export function createMapLayer(app, { focusRect = () => null } = {}) {
       return { x: Math.min(sx - r, sx - tw / 2), y: sy - r, w: Math.max(2 * r, tw), h: r * 0.98 + 7 + r };
     });
 
-    // 1. Tile yields: [people ≈12K | land 41%] under each footprint hex (not the city's own hex: its banner). They
+    // 1. Tile yields: [people 12K | land 41%] under each footprint hex (not the city's own hex: its banner). They
     //    give way to the plaques and to each other; on phones only the five most populous hexes get one.
     if (Rpx >= 18) {
       const full = Rpx >= 30;
@@ -321,7 +321,7 @@ export function createMapLayer(app, { focusRect = () => null } = {}) {
   function pillWidth(ctx, t, full) {
     const h = full ? 16 : 13;
     ctx.font = `600 ${full ? 10 : 9}px ${SANS}`;
-    const resTxt = t.residents != null ? `≈${compact(t.residents)}` : "–";
+    const resTxt = t.residents != null ? compact(t.residents) : "–";
     const landTxt = t.land && full ? `${Math.round(t.land.share * 100)}%` : "";
     const ic = h - 4;
     const wRes = ic + 2 + ctx.measureText(resTxt).width;
@@ -333,7 +333,7 @@ export function createMapLayer(app, { focusRect = () => null } = {}) {
     const h = full ? 16 : 13;
     const fs = full ? 10 : 9;
     ctx.font = `600 ${fs}px ${SANS}`;
-    const resTxt = t.residents != null ? `≈${compact(t.residents)}` : "–";
+    const resTxt = t.residents != null ? compact(t.residents) : "–";
     const landTxt = t.land && full ? `${Math.round(t.land.share * 100)}%` : "";
     const ic = h - 4;
     const wRes = ic + 2 + ctx.measureText(resTxt).width;

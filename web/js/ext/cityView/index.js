@@ -216,7 +216,7 @@ export async function install(app) {
       <div class="cv-ml-t"><i class="cv-ml-sw" style="--sc:${col}"></i><b title="${esc(m.city.full || m.city.name)}">${esc(m.city.name)}</b><span class="cv-ml-k">${t("city.key_hexes", { n })}</span><button type="button" class="cv-ml-i" aria-controls="cv-ml-body" title="${t("city.key_btn")}">i</button></div>
       <div class="cv-ml-sch">${icon("layers", "▦", { size: 11 })}${t("city.key_schematic")}</div>
       <div class="cv-ml-body" id="cv-ml-body">
-        <div class="cv-ml-r"><span class="cv-ml-pill">${icon("pop", "👥", { size: 11 })}≈</span>${t("city.key_residents")}</div>
+        <div class="cv-ml-r"><span class="cv-ml-pill">${icon("pop", "👥", { size: 11 })}</span>${t("city.key_residents")}</div>
         <div class="cv-ml-r"><span class="cv-ml-pill">${icon("l-developed", "▦", { size: 11 })}%</span>${t("city.key_land")}</div>
         <div class="cv-ml-r"><span class="cv-ml-hex" aria-hidden="true"></span>${t("city.key_districts")}</div>
         <p class="cv-ml-n">${t("city.key_note")}</p>

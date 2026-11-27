@@ -1,5 +1,5 @@
 // City View data model: everything the city screen and its map layer show, derived from cities.json,
-// nation.json, lenses.json, world.json and resources.json. Pure functions over app.data / app.w (no DOM).
+// nation.json, world.json and resources.json. Pure functions over app.data / app.w (no DOM).
 import { t, hasKey } from "../../i18n.js";
 
 // Industry → district colour (the medallion behind its icon); its icon id is i-<key> (icons.js).
@@ -107,12 +107,12 @@ function landOf(w, cell) {
 
 /**
  * Everything the City View shows for one city.
- * Per footprint hex: estimated residents (lens "density" value × hex area: an estimate, not a count) and the
- * dominant land-use group with its share of the hex's land.
+ * Per footprint hex: its registered residents (cities.json footprint_residents: whole people from the 읍면동 counts,
+ * null when the file has none) and the dominant land-use group with its share of the hex's land.
  */
 export function buildModel(app, city) {
   const { w } = app;
-  const { nation, cities, resources, lenses } = app.data;
+  const { nation, cities, resources } = app.data;
   const grid = w.grid;
   const N = cities.length;
   const owner = w.raw.owner;
@@ -141,13 +141,14 @@ export function buildModel(app, city) {
   }
 
   // Per-hex tile yields.
-  const density = lenses?.lenses?.find((l) => l.id === "density");
   const area = w.hexAreaKm2;
+  const counted = Array.isArray(city.footprint_residents) && city.footprint_residents.length === city.footprint?.length;
+  const residentsAt = new Map(counted ? city.footprint.map((cell, k) => [cell, city.footprint_residents[k]]) : []);
   const tiles = footprint.map((cell) => {
-    const d = density?.values?.[cell];
+    const people = residentsAt.get(cell);
     return {
       cell, x: grid.cx(cell), y: grid.cy(cell),
-      residents: Number.isFinite(d) ? d * area : null,
+      residents: Number.isFinite(people) ? people : null,
       land: landOf(w, cell),
       isCity: cell === city.cell,
     };
