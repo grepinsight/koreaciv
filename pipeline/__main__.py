@@ -182,8 +182,16 @@ def cmd_list():
 SERVE_PORT = 8796
 
 
+class NoStoreHandler(http.server.SimpleHTTPRequestHandler):
+    """Static files that a browser never caches, so a rebuild shows on the next reload."""
+
+    def end_headers(self):
+        self.send_header("Cache-Control", "no-store")
+        super().end_headers()
+
+
 def cmd_serve(port=SERVE_PORT):
-    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(WEB))
+    handler = functools.partial(NoStoreHandler, directory=str(WEB))
     with http.server.ThreadingHTTPServer(("127.0.0.1", port), handler) as srv:
         print(f"serving web/ at http://127.0.0.1:{port}")
         srv.serve_forever()
