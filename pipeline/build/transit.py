@@ -55,6 +55,7 @@ TOP_N = 5
 THOUSAND = 1000
 CSS_COLOURS = {"yellow": "#ffff00"}
 _HEX = re.compile(r"^#[0-9a-f]{6}$")
+STATION_ID = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)+$")  # always holds a hyphen, so it never reads as the index form s247
 _PAREN = re.compile(r"[(（]([^)）]*)[)）]")
 _NOT_NAME = re.compile(r"[^0-9A-Za-z가-힣]")
 
@@ -94,6 +95,20 @@ RULES = {
         f"{round(MERGE_KM * 1000)} m 안에 있으면 한 역으로 합쳤습니다(서울역은 다섯 노선이 서는 한 역이고, 서울 시청과 대전 "
         "시청은 다른 역이며, 680 m 떨어져 환승이 안 되는 2호선 신촌과 경의중앙선 신촌도 다른 역입니다). 역의 시군구, 도시, "
         "육각형은 점이 놓인 곳을 따릅니다."),
+    "inferred": bi(
+        "Two repairs are made where the sources disagree with the official station list, and the build prints each. "
+        "Stop positions that OpenStreetMap maps far enough apart to read as two stations are one station when the "
+        f"list names it once on that line and both lie within {round(JOIN_KM * 1000)} m of its row (서해선 원종). The list has no "
+        "rows for GTX-A, so a stop its OpenStreetMap relations leave out is taken from the list's transfer mark: a "
+        "station the list calls a transfer station, where the map has one line and the list names no other, gains "
+        f"the unlisted line whose track passes within {round(JOIN_KM * 1000)} m (성남 on GTX-A). That stop is inferred by koreaciv; "
+        "neither source states it.",
+        "자료가 공식 역 목록과 어긋나는 곳 두 가지를 바로잡았고, 빌드할 때마다 그 내용을 출력합니다. OpenStreetMap의 정차 "
+        f"위치가 서로 멀어 두 역으로 읽히더라도, 목록이 그 노선에 역을 한 번만 싣고 둘 다 그 행에서 {round(JOIN_KM * 1000)} m 안에 "
+        "있으면 한 역으로 합쳤습니다(서해선 원종). 목록에는 GTX-A 행이 없어서 OpenStreetMap 노선 관계에 빠진 정차역은 "
+        "목록의 환승역 표시로 채웠습니다. 목록이 환승역이라고 적었는데 지도에는 노선이 하나뿐이고 목록에도 다른 노선이 "
+        f"없으면, 선로가 {round(JOIN_KM * 1000)} m 안을 지나는 목록 밖 노선이 그 역에 서는 것으로 보았습니다(GTX-A 성남). 이 정차역은 "
+        "koreaciv가 추정한 것이며 두 자료 어디에도 적혀 있지 않습니다."),
     "ridership": bi(
         "Riders are boardings plus alightings at the station's gates per day, averaged over every day of the "
         "period. A transfer inside the gates is not counted, so a transfer station reads lower than its "
@@ -302,6 +317,140 @@ def complete_from_list(stations: list[dict], kric: list[dict], kric_lines: dict[
             added.append(f"{row['line']} {official}")
         has.add((line, key))
     return gained, added
+
+
+def merge_listed_once(stations: list[dict], kric: list[dict], kric_lines: dict[str, str]) -> list[str]:
+    """Stations of one name on one line that the official list names once on that line become one station;
+    returns what was merged, for the build log.
+
+    OpenStreetMap maps one stop position per direction, and where the two lie further apart than STOP_SPLIT_KM
+    (서해선 원종: 412 m) line_stops() takes them for two stations. The list is the arbiter: one row for that
+    line and name, and every such station within JOIN_KM of the row, means one station. Its point is the mean
+    of the parts."""
+    listed: dict[tuple[str, str], list[dict]] = defaultdict(list)
+    for row in kric:
+        line = kric_lines.get(row["line"])
+        if line is not None:
+            listed[(line, station_key(row["name"]))].append(row)
+    gone: set[int] = set()
+    merged = []
+    for (line, key), rows in sorted(listed.items()):
+        if len(rows) != 1:
+            continue
+        at = (rows[0]["lon"], rows[0]["lat"])
+        same = [i for i, s in enumerate(stations) if i not in gone and line in s["lines"] and key in s["keys"]
+                and haversine_km(at, (s["lon"], s["lat"])) <= JOIN_KM]
+        if len(same) < 2:
+            continue
+        parts = [stations[i] for i in same]
+        lon, lat = _centre(parts)
+        stations[same[0]] = {**parts[0], "keys": set().union(*(p["keys"] for p in parts)), "lon": lon, "lat": lat,
+                             "name_en": next((p["name_en"] for p in parts if p["name_en"]), None),
+                             "lines": sorted(set().union(*(p["lines"] for p in parts)))}
+        gone.update(same[1:])
+        merged.append(f"{rows[0]['line']} {parts[0]['name']} ({len(parts)} stop groups up to "
+                      f"{max(haversine_km((a['lon'], a['lat']), (b['lon'], b['lat'])) for a in parts for b in parts) * 1000:.0f} m apart)")
+    stations[:] = [s for i, s in enumerate(stations) if i not in gone]
+    return merged
+
+
+def km_to_track(at: tuple[float, float], ways: list[dict]) -> float:
+    """Distance in km from a lon/lat point to the nearest of a line's track ways ({line: [(lon, lat)]})."""
+    lon0, lat0 = at
+    kx, ky = 111.32 * math.cos(math.radians(lat0)), 110.57
+    best = math.inf
+    for way in ways:
+        pts = [((lon - lon0) * kx, (lat - lat0) * ky) for lon, lat in way["line"]]
+        for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+            dx, dy = bx - ax, by - ay
+            t = 0.0 if dx == dy == 0 else max(0.0, min(1.0, -(ax * dx + ay * dy) / (dx * dx + dy * dy)))
+            best = min(best, math.hypot(ax + t * dx, ay + t * dy))
+    return best
+
+
+def is_transfer(row: dict) -> bool:
+    return "환승" in (row.get("transfer") or "")
+
+
+def complete_transfers(stations: list[dict], kric: list[dict], kric_lines: dict[str, str],
+                       unlisted: dict[str, list[dict]]) -> list[str]:
+    """A stop that neither source states, inferred from two facts they do state; returns what was added.
+
+    The official list has no rows for some lines (GTX-A), so complete_from_list() cannot fill a stop their
+    OpenStreetMap relations leave out. But the list marks a station as a transfer station (환승역). Where it
+    does, the map has one line there, and every row of the list at that station is for that line, the other
+    line must be one the list does not cover: the station gains the line of `unlisted` ({line id: its track
+    ways}) whose track passes nearest, within JOIN_KM. Today: 성남 on 경강선 gains GTX-A."""
+    by_key: dict[str, list[dict]] = defaultdict(list)
+    for row in kric:
+        by_key[station_key(row["name"])].append(row)
+    added = []
+    for s in stations:
+        if len(s["lines"]) != 1:
+            continue
+        at = (s["lon"], s["lat"])
+        rows = [r for key in s["keys"] for r in by_key.get(key, []) if haversine_km((r["lon"], r["lat"]), at) <= JOIN_KM]
+        if not any(is_transfer(r) for r in rows) or {kric_lines.get(r["line"]) for r in rows} != set(s["lines"]):
+            continue
+        near = sorted((km_to_track(at, ways), line) for line, ways in unlisted.items() if line not in s["lines"])
+        if near and near[0][0] <= JOIN_KM:
+            s["lines"] = sorted({*s["lines"], near[0][1]})
+            added.append(f"{s['name']} gains {near[0][1]} (a transfer station in the list, {near[0][0] * 1000:.0f} m from its track)")
+    return added
+
+
+_NOT_SLUG = re.compile(r"[^0-9a-z]+")
+
+
+def station_ids(stations: list[dict], kric: list[dict], system_of: list[str]) -> list[str]:
+    """An id per station that a rebuild keeps: it is derived from the station's own facts, never from its
+    place in the list.
+
+    1. The official list's line number and station number, `<노선번호>-<역번호>` in lower case (`i41ws-1981`),
+       of the smallest such pair among the list rows of the station's name within JOIN_KM. A row belongs to
+       the nearest station of its name only, so two stations never read one row.
+    2. A station the list does not have (GTX-A's own stations): `<system id>-<romanised name>`
+       (`capital-kintex`), the system being that of `system_of[i]`.
+    3. Two stations left with one id (the same name twice in one system without list rows, or two stations
+       claiming rows with one number) each take their 시군구 code as a suffix (`-41190`); two in one 시군구 are
+       then numbered from the south (`-1`, `-2`).
+
+    Same-named stations in different cities differ by rule 1 (their line numbers) or rule 2 (their system)."""
+    by_key: dict[str, list[dict]] = defaultdict(list)
+    for row in kric:
+        if row.get("line_code") and row.get("code"):
+            by_key[station_key(row["name"])].append(row)
+    owner_of: dict[int, tuple[float, float, float, int]] = {}  # row id → (km, lat, lon, station) of its nearest station
+    for i, s in enumerate(stations):
+        for key in s["keys"]:
+            for row in by_key.get(key, []):
+                d = haversine_km((row["lon"], row["lat"]), (s["lon"], s["lat"]))
+                if d <= JOIN_KM:
+                    owner_of[id(row)] = min(owner_of.get(id(row), (math.inf, 0, 0, -1)), (d, s["lat"], s["lon"], i))
+    pairs: dict[int, list[tuple[str, str]]] = defaultdict(list)
+    for rows in by_key.values():
+        for row in rows:
+            if id(row) in owner_of:
+                pairs[owner_of[id(row)][3]].append((row["line_code"], row["code"]))
+    ids = []
+    for i, s in enumerate(stations):
+        if pairs.get(i):
+            ids.append("-".join(min(pairs[i])).lower())
+        else:
+            ids.append(f"{system_of[i]}-{_NOT_SLUG.sub('-', romanized_name(s['name']).lower()).strip('-')}")
+    for suffix in ("county", "south"):
+        shared = defaultdict(list)
+        for i, sid in enumerate(ids):
+            shared[sid].append(i)
+        for sid, members in shared.items():
+            if len(members) < 2:
+                continue
+            members.sort(key=lambda i: (stations[i]["lat"], stations[i]["lon"]))
+            for n, i in enumerate(members):
+                ids[i] = f"{sid}-{stations[i]['county']}" if suffix == "county" else f"{sid}-{n + 1}"
+    if len(set(ids)) != len(ids):
+        raise ValueError("station ids are not unique: " + ", ".join(k for k, n in Counter(ids).items() if n > 1))
+    return ids
 
 
 def english_names(stations: list[dict], kric: list[dict]) -> tuple[list[str], Counter]:
@@ -766,6 +915,15 @@ def official_km(line: table.Line, kosis: dict) -> float | None:
     return round(total, 1) if total else None
 
 
+def count_files(indices: list[int], stations: list[dict], lines: set[int] | None = None) -> list[list[int]]:
+    """[[ridership index, period index, stations]]: the files and periods behind the figures of these stations
+    (on `lines` only, when given), the one with the most stations first."""
+    seen = Counter((row[4], row[3]) for i in indices for row in stations[i]["by_line"] if lines is None or row[0] in lines)
+    per_station = Counter(pair for i in indices
+                          for pair in {(row[4], row[3]) for row in stations[i]["by_line"] if lines is None or row[0] in lines})
+    return [[src, period, per_station[(src, period)]] for src, period in sorted(seen, key=lambda k: (-per_station[k], k))]
+
+
 def place_summary(indices: list[int], stations: list[dict]) -> dict:
     counted = [i for i in indices if stations[i]["riders"] is not None]
     return {
@@ -773,7 +931,13 @@ def place_summary(indices: list[int], stations: list[dict]) -> dict:
         "lines": sorted({ln for i in indices for ln in stations[i]["lines"]}),
         "riders": sum(stations[i]["riders"] for i in counted) if counted else None,
         "top": sorted(counted, key=lambda i: (-stations[i]["riders"], i))[:TOP_N],
+        "ridership": count_files(indices, stations),
     }
+
+
+def place_facts(summary: dict) -> dict:
+    """What a panel needs to decide on a subway section, from a place's summary: {stations, lines, riders}."""
+    return {"stations": summary["stations"], "lines": len(summary["lines"]), "riders": summary["riders"]}
 
 
 # ------------------------------------------------------------------ build
@@ -819,7 +983,11 @@ def build() -> None:
 
     # --- stations --------------------------------------------------------------------------------
     stations = merge_stations({lid: line_stops(osm_lines[lid]["stops"]) for lid in line_ids})
-    gained, added = complete_from_list(stations, kric, table.kric_line_ids())
+    kric_lines = table.kric_line_ids()
+    merged_once = merge_listed_once(stations, kric, kric_lines)
+    gained, added = complete_from_list(stations, kric, kric_lines)
+    transfers = complete_transfers(stations, kric, kric_lines,
+                                   {lid: osm_lines[lid]["ways"] for lid in table.unlisted_lines()})
     placed = []
     for s in stations:
         at = loc.place(s["lon"], s["lat"])
@@ -900,8 +1068,8 @@ def build() -> None:
         k = line_index[spec.id]
         own = [i for i, s in enumerate(stations) if spec.id in s["lines"]]
         rows = [(i, r) for i in own for r in stations[i]["by_line"] if r[0] == k]
-        kric_lines = {name for t in table.TRACKS if t.lines[0] == spec.id for name in t.kric} | set(spec.kric)
-        operators_of = Counter(kr["operator"] for kr in kric if kr["line"] in kric_lines)
+        list_names = {name for t in table.TRACKS if t.lines[0] == spec.id for name in t.kric} | set(spec.kric)
+        operators_of = Counter(kr["operator"] for kr in kric if kr["line"] in list_names)
         yearly, yearly_rows = yearly_passengers(spec, kosis)
         lines_out.append({
             "id": spec.id, "system": system_index[spec.system], "name": spec.name, "name_en": spec.name_en,
@@ -933,6 +1101,7 @@ def build() -> None:
             "shared_km": round(sum(lines_out[k]["shared_km"] for k in members), 1),
             "official_km": round(sum(ln["official_km"] for ln in with_official), 1) if with_official else None,
             "km_of_lines_with_official": round(sum(ln["km"] for ln in with_official), 1) if with_official else None,
+            "ridership": count_files(own, stations, set(members)),
         })
     for p in periods:
         p["label"] = period_label(p)
@@ -955,8 +1124,9 @@ def build() -> None:
         return out
 
     names_en, name_origin = english_names(stations, kric)
+    ids = station_ids(stations, kric, [table.LINE_BY_ID[s["lines"][0]].system for s in stations])
     stations_out = [{
-        "name": s["name"], "name_en": names_en[i], "x": s["x"], "y": s["y"], "cell": s["cell"],
+        "id": ids[i], "name": s["name"], "name_en": names_en[i], "x": s["x"], "y": s["y"], "cell": s["cell"],
         "county": s["county"], "cbsa": s["cbsa"], "state": s["state"], "place": s["place"],
         "lines": sorted(line_index[ln] for ln in s["lines"]), "on": s["on"], "off": s["off"], "riders": s["riders"],
         "by_line": s["by_line"], "uncounted": s["uncounted"],
@@ -981,7 +1151,8 @@ def build() -> None:
         "missing_stations": missing_stations,
         "summary": {"cities": summarise(by_city), "states": summarise(by_state)},
         "ridership": [{
-            "source": source, "name": table.COUNT_SOURCES[source], "rows": rep.rows, "matched": rep.matched,
+            "source": source, "cite": table.CATALOGUE_ID.get(source, "metro_operators"),
+            "name": table.COUNT_SOURCES[source], "rows": rep.rows, "matched": rep.matched,
             "riders_matched": round(rep.riders_matched / rep.riders, 4) if rep.riders else None,
             "unmatched": sorted(rep.unmatched, key=lambda u: -u["riders"]),
         } for source, rep in reports.items()],
@@ -1003,7 +1174,9 @@ def build() -> None:
             if s["on"] is not None:
                 c["counted"] += 1
                 c["on"] += s["on"]
-    save_interim("_transit", {"hex_station_km": hex_km, "counties": per_county})
+    save_interim("_transit", {"hex_station_km": hex_km, "counties": per_county,
+                              "cities": {key: place_facts(row) for key, row in doc["summary"]["cities"].items()},
+                              "states": {key: place_facts(row) for key, row in doc["summary"]["states"].items()}})
 
     # --- report ------------------------------------------------------------------------------------
     for sysk, system in enumerate(systems_out):
@@ -1020,6 +1193,10 @@ def build() -> None:
         haversine_km((k["lon"], k["lat"]), (s["lon"], s["lat"])) <= JOIN_KM for s in stations))
     print(f"    {len(stations)} stations from {sum(len(osm_lines[lid]['stops']) for lid in line_ids)} stop positions; "
           f"{near_kric} of {len(kric)} KRIC line-stations have a station within {JOIN_KM} km")
+    print("    one station where OpenStreetMap's stop positions read as two: " + ("; ".join(merged_once) or "none"))
+    print("    stops neither source states, taken from the list's transfer mark: " + ("; ".join(transfers) or "none"))
+    print(f"    station ids: {sum(1 for i in ids if i.split('-')[0] not in system_index)} from the KRIC list's numbers, "
+          f"{sum(1 for i in ids if i.split('-')[0] in system_index)} from system and name")
     print(f"    from the KRIC list: {len(gained)} stations corrected ({', '.join(gained) or 'none'}); "
           f"{len(added)} stations added ({', '.join(added) or 'none'})")
     print(f"    English station names: {name_origin['kric']} from the KRIC list, {name_origin['osm']} from OpenStreetMap "
@@ -1134,6 +1311,29 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
         names = ", ".join(f"{u['line']} {u['station']}" for u in rep["unmatched"]) or "none"
         out.append((level, f"ridership {rep['source']}: {rep['matched']} of {rep['rows']} rows joined, "
                            f"{(rep['riders_matched'] or 0):.2%} of riders; not joined: {names}"))
+    ids = [s.get("id") for s in stations]
+    bad_ids = [i for i in ids if not (isinstance(i, str) and STATION_ID.match(i))]
+    out.append(("FAIL", f"station ids: {len(bad_ids)} missing or not {STATION_ID.pattern}, {len(ids) - len(set(ids))} repeated")
+               if bad_ids or len(set(ids)) != len(ids) else
+               ("PASS", f"station ids: {len(ids)} stations each with an id of its own, none shaped like the index form s<number>"))
+    for name, key, groups in (("cities.json", "id", doc["summary"]["cities"]), ("states.json", "abbr", doc["summary"]["states"])):
+        rows_path = Path(web_dir) / name
+        if not rows_path.exists():
+            continue
+        rows = {r[key]: r.get("subway") for r in json.loads(rows_path.read_text())}
+        differ = sorted(k for k in set(rows) | set(groups)
+                        if rows.get(k) != (place_facts(groups[k]) if k in groups else None))
+        out.append(("FAIL", f"{name} `subway` differs from transit.json summary for {', '.join(differ[:8])}") if differ else
+                   ("PASS", f"{name}: `subway` on {sum(1 for v in rows.values() if v)} rows equals transit.json's summary"))
+    for system in systems:
+        files = system.get("ridership")
+        used = {(row[4], row[3]) for s in stations for row in s["by_line"] if row[0] in system["lines"]}
+        if not isinstance(files, list) or {(f[0], f[1]) for f in files} != used:
+            out.append(("FAIL", f"system {system['id']}: `ridership` must name the files and periods of its count rows"))
+    out.append(("PASS", "ridership per system: " + "; ".join(
+        f"{system['id']} " + ", ".join(f"{doc['ridership'][f[0]]['source']} {doc['periods'][f[1]]['from']} to "
+                                        f"{doc['periods'][f[1]]['to']} ({f[2]})" for f in system.get("ridership") or [])
+        for system in systems)))
     bad_text = [k for k in ("rules", "notes") if not all(is_bi(v) for v in (doc[k].values() if isinstance(doc[k], dict) else doc[k]))]
     if bad_text:
         out.append(("FAIL", f"transit.json {bad_text}: every entry must be an {{en, ko}} text"))

@@ -224,6 +224,17 @@ def file_station(source: str, line: str, station: str) -> str:
     return name
 
 
+# Ridership source → its id in sources.json, where it is not the operators' collection (metro_operators).
+CATALOGUE_ID = {"seoul": "seoul_subway_card", "korail": "korail_metro"}
+
+
+def unlisted_lines() -> list[str]:
+    """Ids of the lines the KRIC station list has no rows for: no ridership track names them and the table
+    gives them no list name."""
+    listed = {lid for t in TRACKS for lid in t.lines} | {ln.id for ln in LINES if ln.kric}
+    return [ln.id for ln in LINES if ln.id not in listed]
+
+
 def counted_lines() -> set[str]:
     """Ids of the lines that some ridership file counts stations for."""
     return {t.lines[0] for t in TRACKS}

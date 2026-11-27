@@ -157,6 +157,100 @@ class StationMergeTest(unittest.TestCase):
         self.assertIn(("동래", ("busan-donghae",)), by_name)
 
 
+    def test_two_stop_groups_the_list_names_once_on_the_line_are_one_station(self):
+        """서해선 원종: one stop position per direction, 412 m apart, and one row in the official list between them."""
+        stops = [line_stop("김포공항", -3.0), line_stop("원종", 0.0), line_stop("원종", 0.412), line_stop("부천종합운동장", 2.0)]
+        stations = transit.merge_stations({"capital-seohae": transit.line_stops(stops), "capital-7": transit.line_stops([line_stop("원종", 300.0)])})
+        self.assertEqual(sum(s["name"] == "원종" and s["lines"] == ["capital-seohae"] for s in stations), 2)
+        kric = [{"line": "서해선", "name": "원종역", "lon": 127.0, "lat": 37.0 + 0.2 * DEG_PER_KM}]
+        merged = transit.merge_listed_once(stations, kric, table.kric_line_ids())
+        self.assertEqual(len(merged), 1)
+        one = [s for s in stations if s["name"] == "원종" and s["lines"] == ["capital-seohae"]]
+        self.assertEqual(len(one), 1)
+        self.assertAlmostEqual(one[0]["lat"], 37.0 + 0.206 * DEG_PER_KM, places=5)
+        self.assertEqual(sum(s["name"] == "원종" for s in stations), 2, "the 원종 of another line 300 km away stays")
+        self.assertEqual(transit.merge_listed_once(stations, kric, table.kric_line_ids()), [])
+
+    def test_the_list_naming_a_station_twice_on_a_line_keeps_two(self):
+        stations = transit.merge_stations({"capital-seohae": transit.line_stops([line_stop("원종", 0.0), line_stop("원종", 0.45)])})
+        kric = [{"line": "서해선", "name": "원종역", "lon": 127.0, "lat": 37.0},
+                {"line": "서해선", "name": "원종", "lon": 127.0, "lat": 37.0 + 0.45 * DEG_PER_KM}]
+        self.assertEqual(transit.merge_listed_once(stations, kric, table.kric_line_ids()), [])
+        self.assertEqual(len(stations), 2)
+
+    def test_a_transfer_station_with_one_line_gains_the_unlisted_line_passing_it(self):
+        """경강선 성남: the list calls it a transfer station, lists no other line there, and has no rows for GTX-A."""
+        stations = [station("성남", ["capital-gyeonggang"]), station("이매", ["capital-gyeonggang"], 2.0),
+                    station("판교", ["capital-gyeonggang"], -2.0)]
+        kric = [{"line": "경강선", "name": "성남역", "transfer": "환승역", "lon": 127.0, "lat": 37.0},
+                {"line": "경강선", "name": "이매역", "transfer": "일반역", "lon": 127.0, "lat": 37.0 + 2 * DEG_PER_KM},
+                {"line": "경강선", "name": "판교역", "transfer": "환승역", "lon": 127.0, "lat": 37.0 - 2 * DEG_PER_KM},
+                {"line": "신분당선", "name": "판교역", "transfer": "환승역", "lon": 127.0, "lat": 37.0 - 2 * DEG_PER_KM}]
+        east = 0.3 / (111.32 * 0.7986)  # 300 m east of the stations, in degrees of longitude at 37 N
+        ways = {"capital-gtx-a": [{"line": [(127.0 + east, 36.9), (127.0 + east, 37.1)]}]}
+        added = transit.complete_transfers(stations, kric, table.kric_line_ids(), ways)
+        self.assertEqual([s["lines"] for s in stations],
+                         [["capital-gtx-a", "capital-gyeonggang"], ["capital-gyeonggang"], ["capital-gyeonggang"]])
+        self.assertEqual(len(added), 1)
+        self.assertAlmostEqual(transit.km_to_track((127.0, 37.0), ways["capital-gtx-a"]), 0.3, places=2)
+        far = {"capital-gtx-a": [{"line": [(127.1, 36.9), (127.1, 37.1)]}]}
+        again = [station("성남", ["capital-gyeonggang"])]
+        self.assertEqual(transit.complete_transfers(again, kric, table.kric_line_ids(), far), [])
+        self.assertEqual(table.unlisted_lines(), ["capital-gtx-a"])
+
+
+class StationIdTest(unittest.TestCase):
+    """An id comes from the station's own facts, so a rebuild that adds or reorders stations keeps it."""
+
+    def setUp(self):
+        def placed(name, lines, km_north, county):
+            return {**station(name, lines, km_north), "county": county}
+
+        self.stations = [
+            placed("서울역", ["capital-1", "capital-4"], 0.0, "11140"), placed("시청", ["capital-1"], 1.0, "11140"),
+            placed("시청", ["daejeon-1"], -150.0, "30170"), placed("킨텍스", ["capital-gtx-a"], 20.0, "41280"),
+            placed("동탄", ["capital-gtx-a"], -40.0, "41590"), placed("동탄", ["capital-gtx-a"], -45.0, "41590"),
+            placed("중앙", ["capital-gtx-a"], 60.0, "41280"), placed("중앙", ["capital-gtx-a"], 90.0, "41480"),
+        ]
+        self.systems = [table.LINE_BY_ID[s["lines"][0]].system for s in self.stations]
+
+        def row(name, line_code, code, km_north):
+            return {"name": name, "line_code": line_code, "code": code, "lon": 127.0, "lat": 37.0 + km_north * DEG_PER_KM}
+
+        self.kric = [row("서울역", "I4101", "0133", 0.0), row("서울역", "I1104", "0426", 0.1), row("시청역", "I4101", "0132", 1.0),
+                     row("시청", "S3001", "111", -150.0)]
+
+    def test_ids_follow_the_rules_and_are_unique(self):
+        ids = transit.station_ids(self.stations, self.kric, self.systems)
+        self.assertEqual(ids, ["i1104-0426", "i4101-0132", "s3001-111", "capital-kintekseu",
+                               "capital-dongtan-41590-2", "capital-dongtan-41590-1",
+                               "capital-jungang-41280", "capital-jungang-41480"])
+        self.assertEqual(len(set(ids)), len(ids))
+        for sid in ids:
+            self.assertRegex(sid, transit.STATION_ID)
+            self.assertNotRegex(sid, r"^s\d+$")
+
+    def test_reordering_the_stations_or_the_list_changes_no_id(self):
+        import random
+
+        def spot(s):
+            return (s["name"], s["lat"])
+
+        before = dict(zip(map(spot, self.stations), transit.station_ids(self.stations, self.kric, self.systems)))
+        for seed in range(8):
+            rng = random.Random(seed)
+            order = list(range(len(self.stations)))
+            rng.shuffle(order)
+            stations, systems = [self.stations[k] for k in order], [self.systems[k] for k in order]
+            kric = rng.sample(self.kric, len(self.kric))
+            self.assertEqual(dict(zip(map(spot, stations), transit.station_ids(stations, kric, systems))), before)
+
+    def test_a_new_station_changes_no_other_id(self):
+        before = transit.station_ids(self.stations, self.kric, self.systems)
+        more = [{**station("운정중앙", ["capital-gtx-a"], 25.0), "county": "41480"}, *self.stations]
+        self.assertEqual(transit.station_ids(more, self.kric, ["capital", *self.systems])[1:], before)
+
+
 def station(name, lines, km_north=0.0):
     key = transit.station_key(name)
     return {"name": name, "key": key, "keys": {key}, "lon": 127.0, "lat": 37.0 + km_north * DEG_PER_KM, "lines": lines}
@@ -440,6 +534,52 @@ class RealBuildTest(unittest.TestCase):
         self.assertEqual(len(hits), 1)
         names = {self.lines[k]["name"] for k in hits[0]["lines"]}
         self.assertTrue({"1호선", "4호선", "공항철도", "경의중앙선"} <= names, names)
+
+    def test_원종_on_서해선_is_one_station_with_its_figure(self):
+        hits = [s for s in self.stations if s["name"] == "원종"]
+        self.assertEqual(len(hits), 1)
+        self.assertIsNotNone(hits[0]["riders"])
+        seohae = next(ln for ln in self.lines if ln["id"] == "capital-seohae")
+        names = [self.stations[i]["name"] for i in seohae["order"][0]]
+        self.assertEqual(names[names.index("김포공항"):names.index("김포공항") + 3], ["김포공항", "원종", "부천종합운동장"])
+
+    def test_gtx_a_calls_at_성남_between_수서_and_구성(self):
+        gtx = next(ln for ln in self.lines if ln["id"] == "capital-gtx-a")
+        runs = [[self.stations[i]["name"] for i in run] for run in gtx["order"]]
+        self.assertIn(["수서", "성남", "구성", "동탄"], runs)
+        self.assertEqual(gtx["stations"], 9)
+
+    def test_every_station_has_an_id_of_its_own_from_the_list_or_its_name(self):
+        ids = [s["id"] for s in self.stations]
+        self.assertEqual(len(set(ids)), len(ids))
+        for sid in ids:
+            self.assertRegex(sid, transit.STATION_ID)
+        by_name = {(s["name"], s["state"]): s["id"] for s in self.stations}
+        self.assertEqual(by_name[("원종", "경기")], "i41ws-1981")
+        self.assertNotEqual(by_name[("시청", "서울")], by_name[("시청", "대전")])
+        self.assertTrue(by_name[("킨텍스", "경기")].startswith("capital-"))
+
+    def test_no_english_station_name_starts_in_lower_case(self):
+        self.assertEqual([s["name_en"] for s in self.stations if s["name_en"][:1].islower()], [])
+        self.assertEqual(next(s["name_en"] for s in self.stations if s["name"] == "망포"), "Mangpo")
+
+    def test_a_system_names_the_files_and_periods_behind_its_figures(self):
+        files = {s["id"]: [(self.doc["ridership"][f[0]]["source"], self.doc["periods"][f[1]]["from"]) for f in s["ridership"]]
+                 for s in self.doc["systems"]}
+        self.assertEqual(files["daegu"], [("daegu", "2026-01-01"), ("korail", "2026-01-01")])
+        self.assertEqual(files["gwangju"], [("gwangju", "2026-01-01")])
+        self.assertEqual([src for src, _ in files["capital"]], ["seoul", "yongin", "incheon"])
+        cites = {r["source"]: r["cite"] for r in self.doc["ridership"]}
+        self.assertEqual((cites["seoul"], cites["korail"], cites["daegu"]), ("seoul_subway_card", "korail_metro", "metro_operators"))
+        self.assertTrue(set(cites.values()) <= set(self.doc["sources"]))
+
+    def test_city_and_시도_rows_carry_the_summary_a_panel_needs(self):
+        for name, key, groups in (("cities.json", "id", self.doc["summary"]["cities"]),
+                                  ("states.json", "abbr", self.doc["summary"]["states"])):
+            rows = {r[key]: r.get("subway") for r in json.loads((WEB_DATA / name).read_text())}
+            self.assertEqual({k for k, v in rows.items() if v}, set(groups), name)
+            for k, row in groups.items():
+                self.assertEqual(rows[k], {"stations": row["stations"], "lines": len(row["lines"]), "riders": row["riders"]})
 
     def test_city_hall_stations_stay_apart(self):
         states = sorted(s["state"] for s in self.stations if s["name"] == "시청")

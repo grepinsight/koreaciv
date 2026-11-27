@@ -29,7 +29,8 @@ from ..core.text import bi
 from .growth import Growth
 from .yields import YIELDS, economy
 
-REQUIRES = ["_world", "kr_boundaries", "mois_population", "kosis_grdp", "kosis_economic_census", "kosis_farm"]
+REQUIRES = ["_world", "kr_boundaries", "mois_population", "kosis_grdp", "kosis_economic_census", "kosis_farm",
+            "_transit"]
 PRODUCES = ["states.json"]
 
 MIN_LABEL_KM, MAX_LABEL_KM = 14.0, 110.0  # suggested font height range, in map units (a hex radius is 25)
@@ -175,6 +176,7 @@ def build() -> None:
     for c in bounds["counties"]:
         members.setdefault(c["state_fips"], []).append(c["geoid"])
 
+    subway = load_interim("_transit")["states"]
     energy = energy_by_state()
     if energy is None:
         print("    resources.json not built yet: energy left null")
@@ -199,6 +201,8 @@ def build() -> None:
                 "energy": dict(energy.get(meta["abbr"]) or energy[""]) if energy is not None else None,
             }
         )
+        if meta["abbr"] in subway:
+            states[-1]["subway"] = subway[meta["abbr"]]
     for y in YIELDS:
         key = y["key"]
         ranked = sorted((s for s in states if s["yields"][key] is not None), key=lambda s: -s["yields"][key])

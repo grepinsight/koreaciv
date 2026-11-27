@@ -41,7 +41,7 @@ covers every string in every data file:
 | `resources.json` | `notes`, `summary.note`, `types[].name`, `types[].description`, `items[].name`, `items[].detail`, `items[].source_note`, `vintage.*` | `sources[]`, `types[].id`, `types[].category`, `types[].emoji`, `types[].icon`, `types[].color`, `types[].unit`, `types[].source`, `items[].type`, `items[].county`, `items[].cbsa`, `items[].state`, `items[].place`, `summary.national.*.unit`, `summary.states.*.*.unit` |
 | `sources.json` | `[].title`, `[].license`, `[].description`, `[].used_for[]`, `[].vintage` | `[].id`, `[].publisher`, `[].homepage`, `[].files[].file`, `[].files[].url`, `[].files[].retrieved`, `[].files[].sha256`, `[].files[].partial` |
 | `states.json` | `[].energy.note` | `[].fips`, `[].abbr`, `[].name`, `[].name_en`, `[].energy.unit` |
-| `transit.json` | `vintage.*`, `rules.*`, `notes[]`, `kinds[].name`, `periods[].label`, `ridership[].name` | `sources[]`, `kinds[].id`, `periods[].from`, `periods[].to`, `systems[].id`, `systems[].name`, `systems[].name_en`, `lines[].id`, `lines[].name`, `lines[].name_en`, `lines[].full`, `lines[].color`, `lines[].kind`, `lines[].operator`, `lines[].yearly_rows[]`, `stations[].name`, `stations[].name_en`, `stations[].county`, `stations[].cbsa`, `stations[].state`, `stations[].place`, `ridership[].source`, `ridership[].unmatched[].line`, `ridership[].unmatched[].station`, `missing_stations[].line`, `missing_stations[].name` |
+| `transit.json` | `vintage.*`, `rules.*`, `notes[]`, `kinds[].name`, `periods[].label`, `ridership[].name` | `sources[]`, `kinds[].id`, `periods[].from`, `periods[].to`, `systems[].id`, `systems[].name`, `systems[].name_en`, `lines[].id`, `lines[].name`, `lines[].name_en`, `lines[].full`, `lines[].color`, `lines[].kind`, `lines[].operator`, `lines[].yearly_rows[]`, `stations[].id`, `stations[].name`, `stations[].name_en`, `stations[].county`, `stations[].cbsa`, `stations[].state`, `stations[].place`, `ridership[].source`, `ridership[].cite`, `ridership[].unmatched[].line`, `ridership[].unmatched[].station`, `missing_stations[].line`, `missing_stations[].name` |
 | `wonders.json` | `notes`, `rules[].name`, `rules[].text`, `vintage.*` | `sources[]`, `rules[].id`, `rules[].kind`, `wonders[].id`, `wonders[].name`, `wonders[].short`, `wonders[].name_en`, `wonders[].kind`, `wonders[].rule`, `wonders[].ref`, `wonders[].county`, `wonders[].cbsa`, `wonders[].state`, `wonders[].place`, `wonders[].metrics.school_kind`, `unplaced.*[].name`, `capped.*[]` |
 | `world.json` | `tables.water[].name`, `tables.water[].rule`, `tables.relief[].name`, `tables.relief[].rule`, `tables.cover[].name`, `tables.cover[].rule`, `tables.notes.*` | `states[].fips`, `states[].abbr`, `states[].name`, `states[].name_en`, `counties[].geoid`, `counties[].name`, `counties[].name_en`, `counties[].state_fips`, `general_gu[].code`, `general_gu[].name`, `general_gu[].name_en`, `general_gu[].geoid`, `general_gu[].cbsa`, `rivers[].name`, `tables.water[].color`, `tables.cover[].key`, `tables.cover[].color` |
 
@@ -338,7 +338,8 @@ populations, GRDP, the value added behind each yield and workers at establishmen
   "ranks": {"population": 1, "gdp": 1, "gdp_per_capita": 30, "growth": 64,
             "food": 11, "production": 4, "gold": 1, "science": 1, "culture": 1},     // 1 = top; null if value null
   "peers": ["26000", "28000", "..."],                     // ids of the 5 cities closest in population
-  "speciality": {"label": "Airlines", "lq": 3.64}         // absent when the city has no named speciality, see below
+  "speciality": {"label": "Airlines", "lq": 3.64},        // absent when the city has no named speciality, see below
+  "subway": {"stations": 308, "lines": 19, "riders": 10749001}   // absent when the city has no station, see below
 }
 ```
 
@@ -372,6 +373,12 @@ populations, GRDP, the value added behind each yield and workers at establishmen
   Motor vehicles, 포항 Steel & primary metals. 134 of the 161 cities have one; the key is absent on the rest. It is
   here so that a caller who only names a city's speciality need not load districts.json; `districts.py` `check`
   fails when the two files disagree.
+
+* **`subway`**: what a panel needs to decide whether to show a subway section without fetching transit.json:
+  `stations` in the city, `lines` (how many lines stop at them) and `riders` a day (boardings plus alightings, null
+  when no station of the city has a figure). It is transit.json `summary.cities[id]` with `lines` counted
+  (`stations`, `len(lines)`, `riders`), on the 44 cities with a station, and the key is absent on the other 117.
+  `transit.py` `check` fails when the two files disagree.
 
 **Yields.** Defined once in `pipeline/build/yields.py` and exported in nation.json `yields`:
 
@@ -426,11 +433,14 @@ Also, per 시도:
 ```jsonc
 "land": {"forest": 0.312, "crop": 0.204, "pasture": 0.0, "grass": 0.12, "shrub": 0.08, "wetland": 0.06,
          "developed": 0.044},   // or null (no hexes)
-"energy": null                  // until resources.json is built; then {unit, total, by_type, sites, note} as below
+"energy": null,                 // until resources.json is built; then {unit, total, by_type, sites, note} as below
+"subway": {"stations": 123, "lines": 6, "riders": 1794062}   // absent on a 시도 without a station (5 of 17)
 ```
 
 * **`land`**: land-cover shares as **0..1 fractions**: the mean of world.json `pct` over the 시도's cells
   (`owner == index`) that have land-cover samples (`cover > 0`). Keys are world.json `pct` keys.
+* **`subway`**: as on a cities.json row: `stations`, `lines` and `riders` a day of the 시도, equal to transit.json
+  `summary.states[abbr]` (`check` compares them), absent where there is no station.
 * **`energy`**: `null` while the resources builder is parked. Once built: MW summed from resources.json items in the
   시도, for every resource type with unit `MW`: `{"unit": "MW", "total", "by_type": {type: MW}, "sites": {type: count},
   "note"}`. It counts only the mapped sites above each type's threshold, so it is not the 시도's total capacity; `note`
@@ -976,7 +986,7 @@ landmark family).
 
 ### transit.json (lazy)
 
-Subways, light rail and commuter rail: 37 lines in six systems as **paths over the hexes** (not hex links), 947
+Subways, light rail and commuter rail: 37 lines in six systems as **paths over the hexes** (not hex links), 946
 stations as points, and how many people ride. Built by `pipeline/build/transit.py`; the line table is
 `pipeline/build/transit_lines.py`. About 360 kB, over the eager budget, so it loads on demand
 (`app.loadData("transit")`) the first time the subway layer is switched on. Stations are 80% of the file.
@@ -991,7 +1001,8 @@ Sources: `osm_subway` (route relations: track and stops), `osm_rail` (which trac
   "vintage": {"lines": {en, ko}, "stations": {en, ko}, "station_list": {en, ko}, "yearly": {en, ko}},
   "sources": ["osm_subway", "osm_rail", "kric_stations", "seoul_subway_card", "korail_metro", "metro_operators",
               "kosis_rail_lines", "wikidata_subway"],
-  "rules": {"lines": {en, ko}, "shared_track": …, "stations": …, "ridership": …, "period": …, "yearly": …, "opened": …},
+  "rules": {"lines": {en, ko}, "shared_track": …, "stations": …, "inferred": …, "ridership": …, "period": …, "yearly": …,
+            "opened": …},
   "notes": [{en, ko}],                 // the known gaps, quotable in a panel
   "geometry": {"tolerance_m": 30, "coordinate_step_m": 12, "corridor_m": 60, "merge_m": 550},
   "kinds": [{"id": "subway", "name": {en, ko}}, {"id": "light_rail", …}, {"id": "monorail", …}, {"id": "train", …}],
@@ -1007,7 +1018,8 @@ Sources: `osm_subway` (route relations: track and stops), `osm_rail` (which trac
     "periods": [0, 3],                 // every period its count rows use, the system's own first
     "km": 1294.0, "shared_km": 790.1,  // length drawn; the part of it on main-line track
     "official_km": 371.4,              // KOSIS route length, summed over the lines that have one (null if none)
-    "km_of_lines_with_official": 359.6 // length drawn of those same lines: the fair comparison
+    "km_of_lines_with_official": 359.6, // length drawn of those same lines: the fair comparison
+    "ridership": [[0, 0, 531], [6, 0, 15], [5, 3, 11]]   // the files behind the system's figures, see "Ridership"
   }],
   "lines": [{
     "id": "capital-1", "system": 0, "name": "1호선", "name_en": "Line 1",
@@ -1028,6 +1040,7 @@ Sources: `osm_subway` (route relations: track and stops), `osm_rail` (which trac
     "paths": [{"shared": 1, "pts": [2139.4, 1408.8, 2140.4, 1400.6, …]}]
   }],
   "stations": [{
+    "id": "i1104-0426",                // stable across rebuilds, see "Station ids"; the array position is not
     "name": "서울역", "name_en": "Seoul Station",
     "x": 2139.7, "y": 1402.3, "cell": 5377, "county": "11140", "cbsa": "11000", "state": "서울", "place": "서울 중구",
     "lines": [0, 3, 9, 14, 16],        // indices into lines, ascending
@@ -1039,10 +1052,11 @@ Sources: `osm_subway` (route relations: track and stops), `osm_rail` (which trac
   "rail_links_covered": [[3507, 3651]],   // infrastructure.json rail links [a, b], a < b, that carry only subway track
   "missing_stations": [],                 // official-list stations with no point on the map: [{"line", "name"}]
   "summary": {
-    "cities": {"26000": {"stations": 123, "counted": 116, "lines": [25, …], "riders": 1794062, "top": [25, 30, 19, 67, 22]}},
+    "cities": {"26000": {"stations": 123, "counted": 116, "lines": [25, …], "riders": 1794062, "top": [25, 30, 19, 67, 22],
+                         "ridership": [[1, 0, 103], [7, 0, 17]]}},   // as on a system: the files behind this place's figures
     "states": {"부산": {…}}             // same shape, keyed by the short 시도 name
   },
-  "ridership": [{"source": "seoul", "name": {en, ko}, "rows": 623, "matched": 623, "riders_matched": 1.0,
+  "ridership": [{"source": "seoul", "cite": "seoul_subway_card", "name": {en, ko}, "rows": 623, "matched": 623, "riders_matched": 1.0,
                  "unmatched": [{"line": "…", "station": "…", "riders": 1234}]}]
 }
 ```
@@ -1111,8 +1125,35 @@ order of the line's OpenStreetMap route relations, not a projection onto the dra
 * To list a line, print run 0 whole and, for each later run, the stations it does not share with the runs before
   it, with the shared station where it leaves them.
 
-**Stations.** One per physical station. `name_en` is the English name of the official station list where a row of
-that name lies within 0.5 km (940 stations: `Seoul Station`, `Hongik Univ.`, `Express Bus Terminal`; the most
+**Station ids** (`stations[].id`). A station's place in `stations` changes whenever a rebuild adds or merges one, so
+anything kept outside one build (a shared link, a bookmark) names a station by `id`. The id is derived from the
+station's own facts (`transit.station_ids`):
+
+1. The official list's line number and station number, `<노선번호>-<역번호>` in lower case (`i41ws-1981` is 서해선
+   원종, `s3001-111` 대전 시청): the smallest such pair among the `kric_stations` rows of the station's name within
+   0.5 km. A row belongs to the nearest station of its name only. 939 of 946 stations.
+2. A station the list does not have: `<system id>-<the Korean name romanised>` (`capital-kintekseu`,
+   `capital-unjeongjungang`, `capital-dongtan`), the system of its first line. 7 stations.
+3. Two stations left with one id each take their 시군구 code as a suffix (`-41190`), and two in one 시군구 are then
+   numbered from the south (`-1`, `-2`). None today.
+
+Same-named stations in different cities differ by rule 1 or 2 (시청: `i4101-0132` in 서울, `s2601-0122` in 부산,
+`s3001-111` in 대전). The two 원종 the map used to show on 서해선 were one station (see "Stations") and are one id. An
+id always holds a hyphen and matches `^[a-z0-9]+(-[a-z0-9]+)+$`, so it never reads as the index form `s247`. It
+changes only when the official list gives the station a row with a smaller line number than it had (a new line
+through a transfer station), or renumbers it. `check` fails a missing or repeated id.
+
+Front end: write `card=station.<id>` and listing row ids from `id`, and resolve an address by `id` first; keep
+reading the index form (`station.s247`) as a fallback for links already shared, which point at whatever station
+now sits at that position.
+
+**Stations.** One per physical station. Where OpenStreetMap maps one stop position per direction and the two lie
+more than 0.4 km apart, they read as two stations; when the official list names the station once on that line
+and both lie within 0.5 km of its row, they are one (서해선 원종, 412 m: `merge_listed_once`). The official list has
+no rows for GTX-A, so a stop its relations leave out cannot be filled from the list; but a station the list marks
+as a transfer station (환승역) where the map has one line, and every list row is for that line, gains the unlisted
+line whose track passes within 0.5 km (성남 on 경강선 gains GTX-A, 334 m: `complete_transfers`). The build prints both. `name_en` is the English name of the official station list where a row of
+that name lies within 0.5 km (939 stations: `Seoul Station`, `Hongik Univ.`, `Express Bus Terminal`; the most
 common of several rows, a first letter the list writes small is capitalised), else the OpenStreetMap `name:en`
 (6), else the Korean name romanised with each word capitalised (1). `lines` says which lines stop there. Dots can be sized by `riders`
 (range 9 to 221,816; the square root keeps areas honest). A station with `riders: null` has no figure: draw it,
@@ -1122,7 +1163,12 @@ those lines (강남: 2호선 counted, 신분당선 not).
 **Ridership.** `on`, `off`: boardings and alightings a day at the gates, the total over the period divided by its
 days. Transfers inside the gates are not counted. `by_line` splits the figure by line, each row with its `period`
 and, last, the index of the `ridership` entry it was read from, so a tooltip can name that one file
-(`ridership[k].name`) and its period (`periods[p].label`);
+(`ridership[k].name`) and its period (`periods[p].label`). `ridership[k].cite` is that file's id in sources.json
+(`seoul_subway_card`, `korail_metro`, or `metro_operators` for the six operators' files). `systems[].ridership` and
+each `summary` row's `ridership` say which files a system's or a place's figures come from, as
+`[[ridership index, period index, stations]]`, the file with the most stations first: a 대구 panel cites
+`[[2, 1, 91], [7, 1, 8]]`, the 대구교통공사 file and the Korail workbook over 2026-01-01 to 2026-10-31, and not the
+Seoul card files. `check` holds each system's list to the rows of its stations;
 ridership files name lines by track (경부선, 경원선), and koreaciv books a row to the first service of that track that
 stops at the station, so the split at shared gates is the operator's bookkeeping.
 
@@ -1136,7 +1182,7 @@ stops at the station, so the split at shared gates is the operator's bookkeeping
 | daejeon | 2026-01-01 to 2026-09-30 | 대전교통공사 file |
 
 **Gaps** (also in `notes`): no station figures for 신분당선, 김포골드라인, 의정부경전철, GTX-A, 부산김해경전철, 인천공항
-자기부상철도 (`counted: false`), nor for the 구리 and 남양주 stations of 8호선 and 진접선 on 4호선. 76 of 947 stations
+자기부상철도 (`counted: false`), nor for the 구리 and 남양주 stations of 8호선 and 진접선 on 4호선. 75 of 946 stations
 have `riders: null`. Their lines, except the maglev, still have `yearly`. `opened` is null for 9호선, 경춘선, GTX-A,
 신림선, 김포골드라인 and 대경선: the Wikidata item their OpenStreetMap relations link to states no opening date, or they
 link to none. OpenStreetMap's own `start_date` is not a substitute: on the six lines that carry both, it is the date
@@ -1150,8 +1196,9 @@ have a figure, the lines, riders a day (stations of different systems use differ
 stations as indices. `systems[]` and `lines[]` carry the same for a system or a line.
 
 **`_transit`** (interim): `{"hex_station_km": [km or null per cell], "counties": {geoid: {"stations", "counted",
-"on"}}}`, which lenses.py turns into the `subway_distance` lens and counties.py into `subway_stations` and
-`subway_boardings`.
+"on"}}, "cities": {city id: {"stations", "lines", "riders"}}, "states": {abbr: the same}}`, which lenses.py turns into
+the `subway_distance` lens, counties.py into `subway_stations` and `subway_boardings`, and cities.py and states.py
+into the `subway` key of their rows.
 
 ### flows.json (about 115 kB: fits the eager budget)
 

@@ -29,7 +29,7 @@ koreaciv is a fork of usaciv by Andrej Karpathy (MIT), which he [announced here]
 | Lenses | 36 |
 | Columns per 시군구 in the Explorer | 66 |
 | Subway, light-rail and commuter lines | 37 |
-| Stations | 947 |
+| Stations | 946 |
 | Stations with a ridership figure | 871 |
 | City pairs drawn as migration arcs | 278 |
 | People who moved in 2025 | 6,117,784 |

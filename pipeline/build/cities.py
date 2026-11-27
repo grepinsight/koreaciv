@@ -24,7 +24,7 @@ from .growth import Growth
 from .yields import GDP_INDUSTRIES, JOB_SECTIONS, PARTS_NOTE, UNASSIGNED, YIELDS, economy, sum_farm, sum_gdp
 
 REQUIRES = ["_world", "kr_boundaries", "mois_population", "kosis_grdp", "kosis_economic_census", "kosis_farm",
-            "_residents"]
+            "_residents", "_transit"]
 PRODUCES = ["cities.json", "nation.json"]
 
 POSITION_RULE = bi(
@@ -327,6 +327,12 @@ def build() -> None:
         named = districts.speciality(rows[c["id"]])
         if named:
             c["speciality"] = named
+
+    # Stations, lines and riders a day, so a panel knows whether to show a subway section without transit.json.
+    subway = load_interim("_transit")["cities"]
+    for c in cities:
+        if c["id"] in subway:
+            c["subway"] = subway[c["id"]]
 
     by_area = [c.full for c in model if where[c.id][2] == "area"]
     print(f"    {len(cities)} cities: {sum(c.whole_sido for c in model)} whole 시도, "
