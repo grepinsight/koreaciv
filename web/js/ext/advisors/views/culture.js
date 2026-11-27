@@ -122,7 +122,7 @@ function metricValue(w) {
 
 function metricText(w) {
   const m = w.metrics || {};
-  if (w.rule === "university") return fin(m.students) ? `${int(m.students)} students` : "–";
-  if (w.rule === "national_park") return fin(m.visits) ? `${count3(m.visits)} visitors` : "–";
+  if (w.rule === "university") return fin(m.students) ? tr("advisors.n_students", { n: int(m.students) }) : "–";
+  if (w.rule === "national_park") return fin(m.visits) ? tr("advisors.n_visitors", { n: count3(m.visits) }) : "–";
   return fin(m.whs_id) ? tr("advisors.culture_world_heritage_no", { whs_id: m.whs_id }) : "–";
 }

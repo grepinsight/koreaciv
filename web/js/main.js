@@ -4,7 +4,7 @@ import * as mapRender from "./render/map.js";
 import { drawBanners } from "./render/banners.js";
 import { renderTopbar } from "./ui/topbar.js";
 import { showCellTooltip, showCityTooltip, showHtmlTooltip, hideTooltip } from "./ui/tooltip.js";
-import { initLensDock, formatLensValue, lensValueAt } from "./ui/lenses.js";
+import { initLensDock, formatLensTick } from "./ui/lenses.js";
 import { openCityPanel, closeCityPanel } from "./ui/cityPanel.js";
 import { openStatePanel } from "./ui/statePanel.js";
 import { installSheetSwipe } from "./ui/infoPanel.js";
@@ -814,7 +814,8 @@ async function main() {
   const shareInfo = () => ({
     renderMap: renderShareMap,
     lens: state.lens,
-    formatValue: (lens, t) => formatLensValue(lens, lensValueAt(lens, t)),
+    // The legend's tick form: a long unit ("women 20-39 per resident 65+") is left off, or the two ends overprint.
+    formatValue: (lens, at) => formatLensTick(lens, at),
     selection: state.selectedCity ? { kind: "city", name: state.selectedCity.name }
       : state.selectedState != null ? { kind: "state", name: stateName(state.selectedState) } : null,
   });

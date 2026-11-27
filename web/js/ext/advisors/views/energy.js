@@ -46,7 +46,7 @@ export function mount(ctx) {
   const pubYear = res.summary?.published_year;
   const pubTotal = published[pubYear];
   top.innerHTML = tiles([
-    { label: tr("advisors.energy_mapped_power"), value: mw(totalMW), sub: `${int(sites)} sites` },
+    { label: tr("advisors.energy_mapped_power"), value: mw(totalMW), sub: tr("advisors.n_sites", { n: int(sites) }) },
     { label: tr("advisors.energy_national_capacity"), value: fin(pubTotal) ? mw(pubTotal) : "–", sub: fin(pubTotal) ? tr("advisors.energy_published_end_of", { pub_year: pubYear }) : tr("advisors.energy_not_published_in_this") },
     { label: tr("advisors.energy_nuclear"), value: mw(nat.nuclear?.value || 0), sub: tr("advisors.energy_sites_current_units", { count: int(nat.nuclear?.count || 0) }) },
   ]) + `<p class="adv-callout">${esc(res.summary?.note || tr("advisors.energy_totals_of_the_mapped"))}</p>`;
@@ -68,7 +68,7 @@ export function mount(ctx) {
   };
   shareBar(mixBody, { parts: mixParts, legend: false, onHover: mixHover, onClick: (p) => solo(p.key) });
   const mixBars = barList(mixBody, {
-    rows: mixParts.map((p) => ({ ...p, sub: `${int(nat[p.key]?.count || 0)} sites` })),
+    rows: mixParts.map((p) => ({ ...p, sub: tr("advisors.n_sites", { n: int(nat[p.key]?.count || 0) }) })),
     onHover: mixHover, onClick: (p) => solo(p.key), ariaLabel: tr("advisors.energy_mapped_capacity_by_type"),
   });
 

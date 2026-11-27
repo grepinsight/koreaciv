@@ -1,7 +1,8 @@
 // Explorer: the generic slice-and-dice. Pick a level, any columns, filter, sort, plot any X / Y / size / colour,
 // brush points onto the map, and show a column as a map lens where one exists.
 import { esc, fin, colorScale, robustDomain, extent, RAMPS } from "../core/util.js";
-import { fmtValue, fmtShort, fmtCell, parseNum, count3, int } from "../core/fmt.js";
+import { fmtValue, fmtShort, fmtCell, parseNum, count3, int, compact } from "../core/fmt.js";
+import { isMoney } from "../../../format.js";
 import { rampLegend, swatchLegend } from "../core/charts.js";
 import { createTable } from "../core/table.js";
 import { createScatter } from "../core/scatter.js";
@@ -173,7 +174,7 @@ export async function mount(ctx) {
     ops.setAttribute("aria-label", tr("advisors.explorer_comparison"));
     const valIn = document.createElement("input");
     valIn.type = "text";
-    valIn.placeholder = "e.g. 1M, 25%, TX";
+    valIn.placeholder = tr("advisors.explorer_eg");
     valIn.setAttribute("aria-label", tr("advisors.explorer_value"));
     const add = document.createElement("button");
     add.type = "button";
@@ -182,7 +183,7 @@ export async function mount(ctx) {
     const syncOps = () => {
       const f = L().field(fsel.value);
       ops.innerHTML = (numeric(f) ? OPS.num : OPS.text).map((o) => `<option value="${esc(o)}">${esc(o === "contains" ? tr("advisors.explorer_op_contains") : o)}</option>`).join("");
-      valIn.placeholder = numeric(f) ? (f.format === "pct" || f.format === "signed" ? "e.g. 25%" : f.format === "usd" || f.format === "money" ? "e.g. 80K" : "e.g. 1M") : st.level === "counties" ? "e.g. TX" : "text";
+      valIn.placeholder = numeric(f) ? tr(f.format === "pct" || f.format === "signed" ? "advisors.explorer_eg_pct" : isMoney(f.format) || f.format === "money" ? "advisors.explorer_eg_money" : "advisors.explorer_eg_num") : tr(st.level === "counties" ? "advisors.explorer_eg_text" : "advisors.explorer_text");
     };
     fsel.select.addEventListener("change", syncOps);
     syncOps();
@@ -199,10 +200,12 @@ export async function mount(ctx) {
     add.addEventListener("click", submit);
     valIn.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); submit(); } });
     fRow.append(ops, valIn, add);
-    // quick presets
+    // quick presets ("1M+", not "1.0M+")
+    const round = (n) => compact(n).replace(/\.0(?=[A-Z])/, "");
     const presets = document.createElement("span");
     presets.className = "adv-presets";
-    const P = st.level === "counties" ? [["population", "≥", 1e5, "100K+ people"]] : [["population", "≥", 1e6, "1M+ people"], ["population", "≥", 2.5e5, "250K+"]];
+    const P = st.level === "counties" ? [["population", "≥", 1e5, tr("advisors.explorer_preset_people", { n: round(1e5) })]]
+      : [["population", "≥", 1e6, tr("advisors.explorer_preset_people", { n: round(1e6) })], ["population", "≥", 2.5e5, tr("advisors.explorer_preset", { n: round(2.5e5) })]];
     presets.innerHTML = P.map((p, i) => `<button type="button" class="adv-mini" data-preset="${i}">${esc(p[3])}</button>`).join("");
     presets.addEventListener("click", (e) => {
       const i = e.target.closest("[data-preset]")?.dataset.preset;
@@ -250,7 +253,7 @@ export async function mount(ctx) {
     ];
     if (!table) {
       table = createTable(tableHost, {
-        caption: `${lv.label} table`, columns: cols, rows: [], sort: { key: sortKey, dir: "desc" }, rank: true, maxHeight: 360,
+        caption: tr("advisors.level_table", { level: lv.label }), columns: cols, rows: [], sort: { key: sortKey, dir: "desc" }, rank: true, maxHeight: 360,
         search: tr("advisors.explorer_search", { level: lv.label.toLowerCase() }),
         onHover: (r) => { link.hover(r ? rowsHighlight(L(), [r]) : null); scatter.setHot(r ? r.key : null); },
         onClick: (r) => L().focus(r),

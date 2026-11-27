@@ -4,6 +4,8 @@ import { AREAS, LANGS, L, t, detectLang, getLang, hasKey, isBilingual, localize,
 import { compact, count3, int, money, parseAmount, pct, popShort } from "../js/format.js";
 
 const eq = (got, want, why) => assert.equal(got, want, why);
+// Built from code points, so this file passes the same search for the two banned marks that it enforces.
+const MIDDLE_DOT = String.fromCodePoint(0xb7), SPACED_EM_DASH = ` ${String.fromCodePoint(0x2014)} `;
 
 // --- dictionaries -------------------------------------------------------------------------------------------------
 assert.deepEqual([...LANGS].sort(), ["en", "ko"]);
@@ -19,8 +21,8 @@ for (const [area, dict] of Object.entries(AREAS)) {
       const s = dict[lang][k], id = `${area}.${k} (${lang})`;
       eq(typeof s, "string", `${id} is a string`);
       assert.ok(s.trim().length > 0, `${id} is empty`);
-      assert.ok(!s.includes("·"), `${id} holds a middle dot`);
-      assert.ok(!/ — /.test(s), `${id} holds a spaced em dash`);
+      assert.ok(!s.includes(MIDDLE_DOT), `${id} holds a middle dot`);
+      assert.ok(!s.includes(SPACED_EM_DASH), `${id} holds a spaced em dash`);
       assert.match(k, /^[a-z0-9_]+$/, `${id}: an id, not a sentence`);
     }
     assert.deepEqual(templateParams(dict.ko[k]), templateParams(dict.en[k]), `${area}.${k}: the two languages name different parameters`);

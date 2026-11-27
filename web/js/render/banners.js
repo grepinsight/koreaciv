@@ -312,7 +312,8 @@ function paintTab(ctx, ox, oy, W, badge) {
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   const dark = luminance(col) > 0.36;
-  if ("letterSpacing" in ctx) ctx.letterSpacing = "0.5px";
+  // Tracking suits Latin capitals; Hangul syllable blocks keep their natural spacing.
+  if ("letterSpacing" in ctx) ctx.letterSpacing = /[\uac00-\ud7a3]/.test(txt) ? "0px" : "0.5px";
   liftedText(ctx, txt, x + tw / 2, y + 1.2 + (TAB_H - 1.2) / 2 + 0.3, dark ? "#17110a" : "#fff8e6", dark);
   ctx.restore();
 }

@@ -135,7 +135,7 @@ export function composeImage(info, { height = IMG_H } = {}) {
   ctx.fillText(fit(ctx, lens ? t("share.img_lens", { lens: korean ? lens.name : String(lens.name).toUpperCase() }) : t("share.img_terrain"), 420), mx + 50, cy - 8);
   spaced(ctx, 0);
   if (lens?.ramp?.length) {
-    const rx = mx + 50, ry = cy + 4, rw = 330, rh = 12;
+    const rx = mx + 50, ry = cy + 4, rw = 290, rh = 12; // ends left of the credit line, which is right-aligned
     const rg = ctx.createLinearGradient(rx, 0, rx + rw, 0);
     lens.ramp.forEach((c, i) => rg.addColorStop(i / (lens.ramp.length - 1), c));
     ctx.fillStyle = "rgba(0,0,0,.6)";

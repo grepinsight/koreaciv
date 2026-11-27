@@ -576,3 +576,12 @@ body.panel-open #lens-area { right: calc(394px + var(--dock-right, 0px)); }
    blocks apart. :lang(ko) is the whole page in Korean, and in English any element marked lang="ko" because it holds a
    Korean place name. !important because some 70 rules across three stylesheets set these two properties. */
 :lang(ko) { letter-spacing: 0 !important; text-transform: none !important; }
+/* Hangul has no italic: a slanted syllable block is a synthesised oblique. Emphasis reads as weight instead. */
+:lang(ko) { font-style: normal !important; }
+:lang(ko) :is(p, li, td, span) > :is(i, em):not([class]) { font-weight: 600; }
+/* Phones: the language switch joins the buttons that stay on screen, so the search box gives up a little width. */
+@media (max-width: 700px) {
+  .search { flex: 0 0 96px; min-width: 96px; }
+  #topbar { gap: 8px; }
+  .lang-switch button { padding: 5px 6px; }
+}

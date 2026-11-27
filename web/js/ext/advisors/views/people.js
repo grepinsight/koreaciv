@@ -96,7 +96,7 @@ export function mount(ctx) {
     const dom = [10, 30000];
     hist = histogram(histHost, {
       values: vals, log: true, bins: 30, domain: dom, weighted, height: 130,
-      fmt: (v) => fmtShort("float", v), unitLabel: tr("common.term_county"), weightFmt: (w) => `${count3(w)} people`,
+      fmt: (v) => fmtShort("float", v), unitLabel: tr("common.term_county"), weightFmt: (w) => tr("common.people", { n: count3(w) }),
       label: tr("advisors.people_histogram_of_population_density"),
       colorOf: (_, t) => colorScale({ type: "seq", domain: [0, 1], ramp: densRamp })(t),
       markers: [{ v: usDensity, label: tr("advisors.people_national_average") }],

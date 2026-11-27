@@ -60,7 +60,9 @@ export function amenities(o, n) {
 // GDP per person and the farm workers behind the Food yield, each against the national figure.
 export function economyRows(o, n) {
   const per = (x) => (x.gdp != null && x.population ? x.gdp / x.population : null);
-  const farmShare = (x) => (x.yields?.food != null && x.population ? x.yields.food / x.population : null);
+  // Farm workers are the farm census counts (`farm`), whatever unit the Food yield is in.
+  const farmWorkers = (x) => (x.farm ? Object.values(x.farm).reduce((sum, v) => sum + (Number.isFinite(v) ? v : 0), 0) : null);
+  const farmShare = (x) => (farmWorkers(x) != null && x.population ? farmWorkers(x) / x.population : null);
   return [
     per(o) != null ? statRow("y-gold", "💰", t("panel.gdp_per_person"), per(o), per(n), money, true) : "",
     farmShare(o) != null ? statRow("y-food", "🌾", t("panel.farm_per_1000"), farmShare(o), farmShare(n), (x) => (x * 1000).toFixed(1), null) : "",
@@ -142,7 +144,7 @@ export function showPanel(spec) {
       <div class="stripe" style="background:${spec.stripe}"></div>
       <button class="icon-btn cp-close" aria-label="${t("panel.close_label")}" title="${t("panel.close_title")}">${icon("close", "✕", { size: 13 })}</button>
       <div class="cp-kind">${esc(kind)}</div>
-      <h2 class="cp-name">${spec.titleHtml ?? esc(spec.title)}</h2>
+      <h2 class="cp-name" lang="ko">${spec.titleHtml ?? esc(spec.title)}</h2>
       ${spec.sub ? `<div class="cp-full">${spec.sub}</div>` : ""}
       ${spec.headExtra || ""}
     </div>
