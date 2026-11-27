@@ -1326,6 +1326,7 @@ async function main() {
       const ok = lensFile.lenses.length > 0;
       if (!ok) missing.add("lenses");
       dock.catalogue();
+      pedia.refresh();
       const wanted = wantedLens && lensById.get(wantedLens);
       wantedLens = null;
       if (wanted) {

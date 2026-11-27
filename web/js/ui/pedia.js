@@ -195,6 +195,13 @@ export function initPedia(data) {
       (nav.querySelector("button.active") || card.querySelector("[data-close]"))?.focus();
     },
     close,
+    /** Draw the open page again where it was: the lens file arrives after the first frame, and the page may be open. */
+    refresh() {
+      if (modal.hidden) return;
+      const y = body.scrollTop;
+      show(current);
+      body.scrollTop = y;
+    },
     get isOpen() {
       return !modal.hidden;
     },
