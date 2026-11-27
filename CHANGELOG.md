@@ -5,6 +5,58 @@ All notable changes to koreaciv are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com); this project adheres
 to [Semantic Versioning](https://semver.org).
 
+## [0.2.0]: 2026-11-27
+
+### Added
+
+- Korean and English: a language switch changes every label, description and note, and the choice is remembered.
+- Subway, light-rail and commuter lines as a map layer: 37 lines in six systems along their real track, 947 stations sized by daily riders, and lists of the busiest stations and lines.
+- Migration between cities: arcs for the registered moves of 2025, where each city's leavers went and where its arrivals came from, and a net migration lens.
+- Residents, ageing and extinction risk for each hex, from 읍면동 counts, and five shop lenses per hex: cram schools, cafés, fried-chicken shops, convenience stores, hospitals and clinics.
+- Housing and health lenses: apartments, one-person households, vacant and old homes, home ownership, smoking, obesity, depressive mood, doctors and the fiscal independence of local governments. 36 lenses in 10 groups, with a chooser that shows every group.
+- Listing pages: every category label and rank figure opens a sortable list of the places behind it.
+- Seven starting points on the first screen, each a question answered from the data.
+- Search finds the 구 and 군 of the metropolitan cities by name or 초성.
+
+### 추가 (한국어)
+
+- 한국어와 영어: 언어 전환 버튼으로 모든 이름표, 설명, 주석이 바뀌고 선택한 언어를 기억합니다.
+- 지하철, 경전철, 광역철도 지도 레이어: 6개 권역 37개 노선을 실제 선로를 따라 그리고, 역 947곳을 하루 이용객 수에 따른 크기로 표시하며, 이용객이 많은 역과 노선 목록을 보여 줍니다.
+- 도시 간 인구이동: 2025년 전입신고 기준 이동을 호로 그리고, 도시마다 떠난 사람이 간 곳과 들어온 사람이 온 곳을 보여 주며, 순이동 렌즈를 더했습니다.
+- 육각형별 인구, 고령화, 소멸위험(읍면동 인구 기준)과 육각형별 가게 렌즈 다섯 개: 학원, 카페, 치킨집, 편의점, 병의원.
+- 주거와 건강 렌즈: 아파트, 1인 가구, 빈집과 노후주택, 자가 점유, 흡연, 비만, 우울감, 의사 수, 지방자치단체 재정자립도. 렌즈는 10개 묶음 36개이며 모든 묶음을 보여 주는 선택 창이 있습니다.
+- 목록 페이지: 분류 이름과 순위 숫자를 누르면 해당하는 곳을 정렬해서 볼 수 있는 목록이 열립니다.
+- 첫 화면의 출발점 일곱 개: 각각 자료로 답하는 질문입니다.
+- 특별시와 광역시의 구와 군을 이름이나 초성으로 검색할 수 있습니다.
+
+### Changed
+
+- All five yields are won of value added in the 2023 GRDP accounts. Food, Production, Science and Culture are the industries behind them and are parts of Gold; they no longer count workers from a survey that covered three quarters of them.
+- Wage income follows 국세청's 1인당 평균 총급여: taxable pay per employee who settled, without non-taxable pay. Figures read about 2% lower than before.
+- The doctors lens no longer reads as good or bad: doctors are counted where they work, so hospital districts lead because patients travel there.
+- The first screen reads on a phone: controls wrap, the top bar names each national number, and 20 city plates show at the home view.
+- Money reads in 조 and 억 in Korean and in trillions and billions in English.
+
+### 변경 (한국어)
+
+- 다섯 가지 산출량이 모두 2023년 지역내총생산의 부가가치(원)입니다. 식량, 생산력, 과학, 문화는 각각을 이루는 산업의 부가가치이자 금의 일부이며, 종사자의 4분의 3만 포함하던 조사의 종사자 수는 더 이상 쓰지 않습니다.
+- 근로소득은 국세청의 1인당 평균 총급여를 따릅니다. 연말정산 신고자 1인당 과세대상 급여이며 비과세소득은 들어가지 않습니다. 수치가 전보다 약 2% 낮습니다.
+- 의사 수 렌즈는 더 이상 좋고 나쁨을 나타내지 않습니다. 의사는 일하는 곳 기준으로 세므로 환자가 찾아오는 병원 밀집 지역이 높게 나옵니다.
+- 첫 화면을 휴대전화에서도 읽을 수 있습니다. 조작 버튼이 줄바꿈되고, 상단 표시줄의 전국 수치마다 이름이 붙으며, 기본 화면에 도시 이름표 20개가 보입니다.
+- 금액은 한국어에서 조와 억으로, 영어에서 trillion과 billion으로 표시합니다.
+
+### Fixed
+
+- 송도, 영도, 인천공항 and other reclaimed or island districts are land: the outline of the 행정동 decides the coast.
+- A city's hexes show the residents counted on them, not density times the area of a hex.
+- Housing and health descriptions state what the tables' own footnotes state.
+
+### 수정 (한국어)
+
+- 송도, 영도, 인천공항 같은 매립지와 섬 지역이 육지로 나옵니다. 해안선을 행정동 경계로 정합니다.
+- 도시의 육각형에 밀도와 육각형 면적을 곱한 값이 아니라 그 육각형에 집계된 주민 수를 표시합니다.
+- 주거와 건강 설명은 표의 주석에 적힌 내용을 그대로 따릅니다.
+
 ## [0.1.0]: 2026-11-27
 
 ### Added

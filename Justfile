@@ -37,6 +37,10 @@ build-offline:
 check:
   uv run python -m pipeline check
 
+# Rewrite the counts, yields, lenses and sources tables of README.md from web/data (a test compares them).
+readme:
+  uv run python -m pipeline.dev.readme_tables --write
+
 # Serve web/ on 127.0.0.1 with caching off, so a rebuild shows on reload.
 serve port='8796':
   uv run python -m pipeline serve --port {{port}}
