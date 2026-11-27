@@ -39,12 +39,18 @@ _REGISTER = bi(f"통계청 인구주택총조사 {_HOUSING_YEAR}, register censu
                f"통계청 인구주택총조사 {_HOUSING_YEAR}년, 11월 1일 기준 등록센서스")
 _SAMPLE = bi(f"통계청 인구주택총조사 {_HOUSING_YEAR}, 20% sample", f"통계청 인구주택총조사 {_HOUSING_YEAR}년, 20% 표본")
 _HOME_MEANS = bi(
-    "A home (주택) leaves out 오피스텔, dormitories and other quarters not classed as housing, and a 다가구 house "
-    "counts as one home.",
-    "주택에는 오피스텔, 기숙사 등 주택 이외의 거처가 들어가지 않으며 다가구주택은 한 채로 셉니다.")
+    "A home (주택) is one of the five kinds the census lists: 단독주택, 아파트, 연립주택, 다세대주택 and 비주거용 건물 내 "
+    "주택. 오피스텔 and other 주택 이외의 거처 are not homes, and a 다가구 house is one kind of 단독주택.",
+    "주택은 총조사가 꼽는 다섯 종류, 곧 단독주택, 아파트, 연립주택, 다세대주택, 비주거용 건물 내 주택입니다. 오피스텔 등 "
+    "주택 이외의 거처는 주택이 아니며 다가구주택은 단독주택의 한 종류입니다.")
 _HOUSEHOLD_MEANS = bi(
-    "Ordinary households (일반가구) leave out group quarters and households made up of foreigners only.",
-    "일반가구에는 집단가구와 외국인만으로 이루어진 가구가 들어가지 않습니다.")
+    "Ordinary households (일반가구) are families, families living with others, one-person households and five or "
+    "fewer unrelated people living together. The table's footnote leaves out 집단가구 (six or more unrelated people, "
+    "and institutions such as dormitories and care facilities) and 외국인가구; a foreigner living in an ordinary "
+    "household is counted.",
+    "일반가구는 가족으로 이루어진 가구, 가족과 남남이 함께 사는 가구, 1인 가구, 가족이 아닌 남남끼리 함께 사는 5인 "
+    "이하의 가구입니다. 표의 주석에 따르면 집단가구(6인 이상 비친족 가구, 기숙사나 사회시설 같은 집단시설가구)와 "
+    "외국인가구는 제외하고, 일반가구 안의 외국인은 포함합니다.")
 _SAMPLE_ERROR = bi("A small 군's figure carries sampling error.", "작은 군의 값에는 표본오차가 있습니다.")
 
 
@@ -125,13 +131,13 @@ def fields(Field, residents: Bi) -> list:
         Field("vacant_homes", bi("Vacant homes", "빈집 비율"), "pct", _OF_HOMES, "neutral", "kosis_housing", bi(
             f"Homes nobody lived in on the census day (미거주 주택, 빈집) as a share of all homes ({_REGISTER.en}; vacant "
             f"homes {_ref('vacant')}, all homes {_ref('homes')}). {_COMPUTED.en} The census counts every home without a "
-            "resident on 1 November: new flats not yet sold or moved into, homes between tenants and second homes are "
-            "in it, so resort counties and places with new estates read high. It is not the register of long-abandoned "
+            "resident on 1 November, and its footnote names new homes and homes empty for a time because of a sale, a "
+            "letting, a move or going unsold, so places with new estates read high. It is not the register of long-abandoned "
             "houses that local governments survey under the 빈집 law.",
             f"조사 기준일에 사람이 살지 않은 주택(미거주 주택, 빈집)이 전체 주택에서 차지하는 비율입니다({_REGISTER.ko}. "
             f"빈집은 {_ref('vacant')}, 전체 주택은 {_ref('homes')}). {_COMPUTED.ko} 총조사는 11월 1일에 거주자가 없는 "
-            "주택을 모두 셉니다. 미분양이나 미입주 새 아파트, 이사로 잠시 빈 집, 가끔 쓰는 별장도 들어가므로 휴양지와 "
-            "새 단지가 들어선 곳이 높게 나옵니다. 지방자치단체가 빈집 관련 법에 따라 조사하는 장기 방치 빈집과는 다릅니다."),
+            "주택을 모두 세며, 표의 주석은 신축주택과 매매, 임대, 이사, 미분양 등으로 일시적으로 빈 주택도 포함한다고 "
+            "밝힙니다. 그래서 새 단지가 들어선 곳이 높게 나옵니다. 지방자치단체가 빈집 관련 법에 따라 조사하는 장기 방치 빈집과는 다릅니다."),
             lambda u: ratio(u.get("vacant"), ("vacant",), u.get("homes"))),
         Field("old_homes", bi("Old homes", "노후주택 비율"), "pct", _OF_HOMES, "neutral", "kosis_housing", bi(
             f"Homes built {kosis_housing.OLD_FROM_YEARS} or more years before the census as a share of all homes "
@@ -172,10 +178,11 @@ def fields(Field, residents: Bi) -> list:
                          "일반담배(궐련)만 세며 전자담배는 정의에 들어가지 않습니다.")),
         _health_field(Field, "obesity", "obesity", bi("Obesity", "비만율"), "bad",
                       bi("Adults whose body mass index is 25 or more", "체질량지수가 25 이상인 성인의 비율"),
-                      bi("Height and weight are what people said, not measured, and 25 is the Korean threshold for "
-                         "obesity: the WHO's general one is 30.",
-                         "키와 몸무게는 재지 않고 본인이 답한 값입니다. 25는 한국의 비만 기준이며 세계보건기구의 일반 기준은 "
-                         "30입니다.")),
+                      bi("Height and weight are what people said, not measured. The threshold is the survey's own, "
+                         "25: the WHO's general threshold for obesity is 30, so this rate is not comparable with "
+                         "figures on that scale.",
+                         "키와 몸무게는 재지 않고 본인이 답한 값입니다. 기준은 조사가 정한 25입니다. 세계보건기구의 일반 비만 "
+                         "기준은 30이므로 그 기준으로 낸 수치와는 비교할 수 없습니다.")),
         _health_field(Field, "depression", "depression", bi("Depressive mood", "우울감 경험률"), "bad",
                       bi("Adults who felt sad or hopeless enough to disrupt daily life for two weeks or more in the past year",
                          "최근 1년 동안 2주 이상 일상생활에 지장이 있을 정도의 우울감을 겪은 성인의 비율"),
@@ -248,8 +255,8 @@ def lenses(lens) -> list[dict]:
              ["#1c1024", "#47204f", "#7a2f6f", "#b2507f", "#e08c94", "#fbd8c5"]),
         lens("vacant_homes", "housing", bi("Vacant homes", "빈집"), "l-home", "🏚️", "linear",
              ["#101820", "#243746", "#3f5f6b", "#6f8f86", "#b3c2a0", "#f1ecc9"],
-             note=bi("Empty on the census day: unsold new flats and second homes count too.",
-                     "조사 기준일에 비어 있던 주택입니다. 미분양 새 아파트와 별장도 들어갑니다.")),
+             note=bi("Empty on the census day: new, unsold and between-occupants homes count too.",
+                     "조사 기준일에 비어 있던 주택입니다. 신축, 미분양, 이사로 잠시 빈 집도 들어갑니다.")),
         lens("old_homes", "housing", bi("Old homes", "노후주택"), "l-home", "🧱", "linear",
              ["#1f1410", "#4a2c1c", "#7c4a26", "#b07a3c", "#d9b673", "#f7ecc6"],
              note=bi(f"Built {kosis_housing.OLD_FROM_YEARS} or more years ago. Age, not condition.",
@@ -261,7 +268,9 @@ def lenses(lens) -> list[dict]:
         lens("smoking", "health", bi("Smoking", "현재흡연율"), "l-uninsured", "🚬", "linear",
              ["#2a1a17", "#5c4034", "#8c6d54", "#b79f7e", "#d9cdb4", "#f4f1e8"], note=_SURVEY_NOTE["smoking"]),
         lens("obesity", "health", bi("Obesity", "비만율"), "l-uninsured", "⚖️", "linear",
-             ["#2a1b4a", "#553a86", "#8062b4", "#ab93d3", "#d2c6ea", "#f3f0fa"], note=_SURVEY_NOTE["obesity"]),
+             ["#2a1b4a", "#553a86", "#8062b4", "#ab93d3", "#d2c6ea", "#f3f0fa"],
+             note=bi("A body mass index of 25 or more, from the height and weight people reported. ",
+                     "본인이 답한 키와 몸무게로 계산한 체질량지수가 25 이상인 경우입니다. ") + _SURVEY_NOTE["obesity"]),
         lens("depression", "health", bi("Depressive mood", "우울감 경험률"), "l-uninsured", "🌧️", "linear",
              ["#1a3550", "#3b607f", "#638aa8", "#93b2c8", "#c3d6e2", "#eef4f7"], note=_SURVEY_NOTE["depression"]),
         lens("doctors_per_1000", "health", bi("Doctors", "의사 수"), "l-uninsured", "🩺", "log",

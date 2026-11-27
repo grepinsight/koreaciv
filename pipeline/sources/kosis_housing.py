@@ -39,6 +39,7 @@ class HousingTable:
     region: str                       # id of the region classification
     items: dict[str, str]             # item id → output key
     other: dict[str, dict[str, str]]  # other classification id → {member id: suffix of the output key}
+    says: str                         # a sentence of the table's footnote that the descriptions rest on
     ptype: str = "Y"
 
     @property
@@ -50,19 +51,28 @@ class HousingTable:
         return f"{self.key}_members.json"
 
     @property
+    def note_file(self) -> str:
+        return f"{self.key}_note.txt"
+
+    @property
     def ref(self) -> str:
         return f"KOSIS {ORG}/{self.tbl}"
 
 
 TABLES = [
     HousingTable("homes", "DT_1JU1501", "A", {"T10": "total", "T20": "detached", "T30": "apartment",
-                                               "T40": "rowhouse", "T50": "multiplex", "T60": "in_nonresidential"}, {}),
-    HousingTable("old_homes", "DT_1JU1521", "SGG", {"T00": ""}, {"B": {"90": "years_20_29", "130": "years_30_plus"}}),
-    HousingTable("vacant", "DT_1JU1512", "A", {"T000": ""}, {"B": {"00": "vacant", "20": "vacant_apartment"}}),
-    HousingTable("households", "DT_1JC1505", "A", {"T00": ""}, {"B": {"0": "total", "1": "one_person"}}),
+                                               "T40": "rowhouse", "T50": "multiplex", "T60": "in_nonresidential"}, {},
+                 "주택을 대상으로 집계. 미거주 주택(빈집)* 포함"),
+    HousingTable("old_homes", "DT_1JU1521", "SGG", {"T00": ""}, {"B": {"90": "years_20_29", "130": "years_30_plus"}},
+                 "건축 경과연수 20년 이상 주택을 대상으로 집계"),
+    HousingTable("vacant", "DT_1JU1512", "A", {"T000": ""}, {"B": {"00": "vacant", "20": "vacant_apartment"}},
+                 "미거주 주택(빈집)은 11월 1일 기준 사람이 살지 않는 주택을 말하며"),
+    HousingTable("households", "DT_1JC1505", "A", {"T00": ""}, {"B": {"0": "total", "1": "one_person"}},
+                 "집단가구(6인 이상 비친족 가구, 집단시설가구(기숙사, 사회시설 등)) 및 외국인가구 제외"),
     HousingTable("tenure", "DT_1PE2502", "A", {"T10": "total", "T11": "owned", "T12": "jeonse", "T13": "monthly_deposit",
                                                 "T14": "monthly_no_deposit", "T15": "sagulse", "T16": "free"},
-                 {"H": {"00": ""}}, ptype="F"),
+                 {"H": {"00": ""}}, "주택은 단독주택, 아파트, 연립주택, 다세대주택, 비주거용 건물 내 주택을 의미함",
+                 ptype="F"),
 ]
 BY_KEY = {t.key: t for t in TABLES}
 
@@ -95,12 +105,14 @@ class KosisHousing(Source):
             f"Five tables of the {YEAR} census for every 시군구: homes by type, homes by years since they were "
             "built, homes nobody lived in on the census day (1 November), households by size, and households by "
             "whether they own or rent. The first four come from the register census, which counts every home and "
-            "household; the tenure table is a 20% sample. A home (주택) here excludes 오피스텔, dormitories and "
-            "other living quarters that are not classed as housing.",
+            "household; the tenure table is a 20% sample. A home (주택) is one of the five kinds the census lists "
+            "(단독주택, 아파트, 연립주택, 다세대주택, 비주거용 건물 내 주택); 오피스텔 and other 주택 이외의 거처 are not "
+            "homes. Each description rests on the table's own footnote, kept beside the download.",
             f"{YEAR}년 인구주택총조사의 시군구별 표 다섯 개입니다. 주택의 종류별 주택, 건축 경과연수별 주택, 조사 "
             "기준일(11월 1일)에 사람이 살지 않은 주택(빈집), 가구원수별 일반가구, 점유형태별 일반가구를 담고 있습니다. "
-            "앞의 네 표는 모든 주택과 가구를 세는 등록센서스 결과이고 점유형태 표는 20% 표본 결과입니다. 여기서 "
-            "주택에는 오피스텔, 기숙사 등 주택 이외의 거처가 들어가지 않습니다."),
+            "앞의 네 표는 모든 주택과 가구를 세는 등록센서스 결과이고 점유형태 표는 20% 표본 결과입니다. 주택은 "
+            "총조사가 꼽는 다섯 종류(단독주택, 아파트, 연립주택, 다세대주택, 비주거용 건물 내 주택)이며 오피스텔 등 주택 "
+            "이외의 거처는 주택이 아닙니다. 각 설명은 내려받은 자료와 함께 보관한 표의 주석을 근거로 합니다."),
         used_for=[bi("Housing lenses: apartments, one-person households, vacant homes, old homes, home ownership",
                      "주거 렌즈: 아파트, 1인 가구, 빈집, 노후주택, 자가 점유"),
                   bi("Explorer columns: 전세 and 월세 shares", "탐색기 열: 전세, 월세 비율")],
@@ -114,6 +126,7 @@ class KosisHousing(Source):
                                      keep={cls: tuple(members) for cls, members in t.other.items()},
                                      add={t.region: units}, ptype=t.ptype, codes=True)
             kosis.download(self.id, req, t.file, force=force)
+            kosis.download_note(self.id, ORG, t.tbl, t.note_file, force=force)
 
     def process(self):
         bounds = load_interim("kr_boundaries")
@@ -121,10 +134,14 @@ class KosisHousing(Source):
         out: dict = {
             "vintage": bi(f"인구주택총조사 {YEAR} (KOSIS {ORG}/" + f", {ORG}/".join(t.tbl for t in TABLES) + ")",
                           f"인구주택총조사 {YEAR}년 (KOSIS {ORG}/" + f", {ORG}/".join(t.tbl for t in TABLES) + ")"),
-            "_files": [f for t in TABLES for f in (t.tree_file, t.file)],
+            "_files": [f for t in TABLES for f in (t.tree_file, t.file, t.note_file)],
             "year": YEAR, "units": total, "tables": {t.key: f"{ORG}/{t.tbl}" for t in TABLES},
         }
         for t in TABLES:
+            note = (self.raw_dir / t.note_file).read_text()
+            if kosis.squash(t.says) not in kosis.squash(note):
+                raise ValueError(f"{t.ref}: the table's footnote no longer says what the descriptions rest on.\n"
+                                 f"  expected: {t.says}\n  footnote: {note}")
             members = [m for m in kosis.load_tree(self.raw_dir / t.tree_file) if m.class_id == t.region]
             walk = Crosswalk(members, bounds, scheme=KOSTAT)
             folded = walk.fold(records(t, kosis.parse_csv((self.raw_dir / t.file).read_bytes())), combine_parts=True)

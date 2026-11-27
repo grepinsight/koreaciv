@@ -171,6 +171,17 @@ class SharesTest(unittest.TestCase):
         self.assertTrue(all(by_key[key].value({"population": 5}) is None for key in county_living.COLUMNS))
 
 
+class HousingFootnoteTest(unittest.TestCase):
+    def test_every_table_names_a_footnote_sentence_and_the_cached_footnote_has_it(self):
+        from pipeline.core.paths import ROOT
+        raw = ROOT / "data" / "raw" / "kosis_housing"
+        for t in kosis_housing.TABLES:
+            self.assertTrue(t.says.strip(), t.key)
+            if not (raw / t.note_file).exists():
+                continue  # a clone without the download cache
+            self.assertIn(kosis.squash(t.says), kosis.squash((raw / t.note_file).read_text()), t.key)
+
+
 class AbsentByDesignTest(unittest.TestCase):
     GEOIDS = [f"{n:05d}" for n in range(98)] + ["50110", "50130"]
 
@@ -332,6 +343,20 @@ class BuiltLivingTest(unittest.TestCase):
         self.assertEqual(order[-1], "서울 종로구")
         self.assertLessEqual({"대구 중구", "부산 서구", "서울 강남구"}, set(order[-5:]))
         self.assertTrue(all(self.is_gun(p) for p in order[:8]), order[:8])
+
+    def test_housing_and_obesity_texts_say_what_the_footnotes_say(self):
+        homes, households = self.fields["apartments"]["description"], self.fields["one_person"]["description"]
+        for word in ("단독주택", "아파트", "연립주택", "다세대주택", "비주거용 건물 내 주택"):  # 101/DT_1PE2502's list
+            self.assertIn(word, homes["en"])
+            self.assertIn(word, homes["ko"])
+        self.assertNotIn("counts as one home", homes["en"])  # the footnote does not say how a 다가구 house is counted
+        self.assertIn("6인 이상 비친족 가구", households["ko"])
+        self.assertIn("외국인가구", households["en"])
+        self.assertNotIn("second homes", self.fields["vacant_homes"]["description"]["en"])
+        obesity = self.fields["obesity"]["description"]
+        self.assertIn("자가보고 체질량지수(kg/㎡)가 25 이상인 분율(%)", obesity["en"])
+        self.assertIn("25", self.lenses["obesity"]["note"]["en"])
+        self.assertIn("25", self.lenses["obesity"]["note"]["ko"])
 
     def test_doctors_per_resident_is_neither_good_nor_bad_and_says_patients_travel(self):
         field, lens = self.fields["doctors_per_1000"], self.lenses["doctors_per_1000"]
