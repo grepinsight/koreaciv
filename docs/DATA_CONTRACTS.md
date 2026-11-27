@@ -340,35 +340,47 @@ takes its value, unit, format, source and description from its column) and from 
 
 ## resources.json
 
+Built by `pipeline/build/resources.py` from `wri_power` (WRI Global Power Plant Database, the fleet of about 2019),
+`nssc_nuclear` (the regulator's reactor units, current) and `kpx_capacity` (published national capacity). Power plants
+only: mines, steel mills, fabs and shipyards have no key-free point data with a size and are left out (`notes`).
+
 ```jsonc
 {
-  "types": [{"id": "nuclear", "name": "Nuclear plant", "category": "energy|mineral|agri",
-             "emoji": "☢️", "icon": "r-nuclear", "color": "#e8d44d",
-             "unit": "MW", "description": "...", "source": "eia_860m"}],
-  "items": [{"type": "nuclear", "name": "Palo Verde", "x": 1234.5, "y": 2345.6, "cell": 4321,
-             "value": 3937, "detail": "3 units, Arizona Public Service"}]
+  "version": 1, "vintage": {"plants": "…", "nuclear": "…"}, "sources": ["wri_power", "nssc_nuclear", "kpx_capacity"],
+  "notes": "Mines, steel mills … are not shown …",
+  "types": [{"id": "nuclear", "name": "Nuclear plant", "category": "energy", "emoji": "☢️", "icon": "r-nuclear",
+             "color": "#e8d44d", "unit": "MW", "description": "… the rule and the floor …", "source": "nssc_nuclear"}],
+  "items": [{"type": "nuclear", "name": "한울", "value": 8700, "detail": "8 reactors in operation (1988 to 2024), …",
+             "plants": 1, "source_note": "…", "x": 3012.5, "y": 1790.4, "cell": 8123,
+             "county": "47930", "cbsa": "47930", "state": "경북", "place": "경북 울진군"}]
 }
 ```
 
-Each item also has `"state": "AZ"` (the state the source files the site under, e.g. EIA's plant state; for oil/gas
-play hexes, or when that state is not on the map, the state owning its `cell`; a border site such as Vogtle, GA, can sit
-in a hex another state owns) and `"cbsa": "38060"` (the id of the
-cities.json city whose member counties contain the county at the cell's centre, `world.county[cell]`, or `null`).
-
-Items are the meaningful sites only (thresholds are documented in each type's `description`). The frontend draws at most
-one icon per cell at low zoom (the highest-ranked type wins) and may show more when zoomed in.
+* Type ids, in rank order: `nuclear`, `coal_plant`, `gas_plant`, `oil_plant`, `pumped_storage`, `hydro`, `tidal`, `wind`,
+  `solar`, `biomass`, `waste` (only types with an item are listed). Every unit is MW.
+* **One item per hex and type**: plants of one type in one hex are summed (`plants` = how many; `name` is `A`, `A + B`
+  or `A (+n)`, largest first). A hex is shown when its total reaches the type's floor (`MIN_MW`: coal 300, gas 500,
+  oil 250, hydro 100, wind 20, solar 10, biomass 100, waste 50; nuclear, pumped storage and tidal have none). The floors
+  are stated in each type's `description`.
+* Nuclear sites are the regulator's units grouped by site (신고리 on 고리, 신월성 on 월성, 신한울 on 한울; 새울 its own),
+  `value` = MWe of the operating units, placed at the WRI row of the same plant. WRI's own nuclear rows are not used.
+  Pumped storage is told from hydro by plant name (WRI files both as Hydro).
+* `x`/`y` are inside `cell` (a point snapped to land is moved to the hex centre). `county` (5-digit 시군구 geoid),
+  `cbsa` (cities.json id), `state` (시도 short name, states.json `abbr`) and `place` are never null.
 
 ```jsonc
 "summary": {
-  "note": "Totals of the mapped sites only (each type's threshold applies) ...",
-  "national": {"nuclear": {"count": 54, "value": 96952, "unit": "MW"}, "oil": {"count": 120, "value": null, "unit": "km² play area"}},
-  "states":   {"AZ": {"nuclear": {"count": 1, "value": 3937, "unit": "MW"}, "...": {}}}   // only types present
+  "note": "Totals of the mapped sites only …",
+  "mapped_mw": 99263,
+  "published": {"2019": 125338, "2025": 157063},          // national installed capacity, MW, year end
+  "published_by_source": {"원자력": 26050, "화력": 87099, "양수": 4700, "신재생": 38747, "기타": 467}, "published_year": 2025,
+  "national": {"nuclear": {"count": 4, "value": 26050, "unit": "MW"}},
+  "states":   {"경북": {"nuclear": {"count": 2, "value": 12800, "unit": "MW"}}}   // only types present
 }
 ```
 
-`summary.national` has every type in `types`; `summary.states` has, per state abbr with at least one item, the types
-present there. `value` is the sum of the items' `value` (nulls skipped), or `null` for a type whose values are not
-additive: oil and gas items each carry their whole play's area, so summing them is meaningless.
+`summary.national` has every type in `types`; `summary.states` has, per 시도 with an item, the types present there.
+`value` is the sum of the items' `value`. states.json `energy` is computed from these items.
 
 ## counties.json
 
@@ -428,15 +440,16 @@ a `check(web_dir)` (see Pipeline conventions). Shared rules:
 
 * Top level always has `"version": 1`, `"vintage"` (a human string, or `{part: string}`), and `"sources": [source ids]`
   (sources.json ids, so the Almanac can cite them).
-* `cell` = a world.json cell index (pointy-top odd-r, `row * cols + col`); a site's `cell` is a US land cell (`owner >= 0`)
-  unless stated. `x`, `y` = map km. `county` = 5-digit GEOID from world.json `counties` (or null), `cbsa` = a cities.json
+* `cell` = a world.json cell index (pointy-top odd-r, `row * cols + col`); a site's `cell` is a Korean land cell (`owner >= 0`)
+  unless stated. `x`, `y` = map units (1 unit = 0.12 km). `county` = 5-digit GEOID from world.json `counties` (or null), `cbsa` = a cities.json
   `id` (or null), `state` = postal abbr.
 * Money is **US dollars** (not thousands or millions) unless the key says otherwise (`_musd`); shares are 0..1 fractions;
   `null` = unknown, never `0`. A value that is a **lower bound** (suppressed parts left out) says so (`lower_bound: true`
   or a `suppressed` count).
 * Rules that pick things (districts, wonders, routes) are published inside the file as text (`rule` / `rules`) so the UI
   and the Almanac can quote them.
-* **Loading** (browser): `infrastructure`, `military`, `wonders`, `trade` load eagerly right after the first frame (keep
+* **Loading** (browser): `infrastructure` and `wonders` load eagerly right after the first frame (`military` and
+  `trade` have no Korean builder and are not requested; their sections below describe usaciv's files) (keep
   each **under ~300 kB**); `citizens`, `districts`, `disasters` load on demand with `app.loadData(name)`.
 
 ### citizens.json (lazy)
@@ -563,45 +576,54 @@ national ratio). About 190 kB: load on demand.
 ### infrastructure.json (eager)
 
 Tile improvements: roads and rail rasterised onto hex links (no polylines), plus ports and airports as sites. Built by
-`pipeline/build/infrastructure.py` from `natural_earth_roads` (NE 1:10m roads + railroads, pinned v5.1.2), `usace_ports`
-and `faa_airports` (both in `pipeline/sources/transport_hubs.py`). About 200 kB.
+`pipeline/build/infrastructure.py` from `osm_roads`, `osm_rail` (OpenStreetMap through Overpass), `kosis_ports`,
+`kosis_airports`, `wikidata_points` and `unlocode`. About 80 kB.
 
 ```jsonc
 {
   "version": 1,
-  "vintage": {"roads": "Natural Earth v5.1.2 (1:10m)", "rail": "…", "ports": "USACE principal ports, CY2023 tonnage",
-              "airports": "FAA CY2025 enplanements, CY2025 all-cargo"},
-  "sources": ["natural_earth_roads", "usace_ports", "faa_airports"],
-  "rules": {"roads": "…", "rail": "…", "ports": "…", "airports": "…"},   // selection rules, quotable in the UI
-  "road_classes": [{"id": "interstate", "name": "Interstate"}, {"id": "major", "name": "Major highway"}],
-  "rail_tiers": [{"id": "main", "name": "Main line"}, {"id": "secondary", "name": "Secondary line"}],
-  "hubs": {"L": "Large hub", "M": "Medium hub", "S": "Small hub", "N": "Nonhub primary"},
-  "roads": [[3721, 3722, 0, "I-95"]],   // [cell a, cell b, class index, route name or null]; a < b, neighbours, unique pair
-  "rail": [[3721, 3845, 0]],            // [a, b, tier index]; a < b, neighbours, unique pair
-  "ports": [{"id": "2031", "name": "Houston Port Authority", "type": "coastal|great_lakes|inland", "rank": 1,
-             "tons": 309531236, "domestic": …, "foreign": …, "imports": …, "exports": …, "year": 2023,   // short tons
-             "x": …, "y": …, "cell": 9123, "county": "48201", "cbsa": "26420", "state": "TX"}],     // sorted by rank
-  "airports": [{"id": "ATL", "name": "Hartsfield/Jackson Atlanta International", "city": "Atlanta", "hub": "L|M|S|N|null",
-                "enplanements": 51459786, "enplanements_prev": 52511402, "cargo_lbs": 2864017498 | null, "year": 2025,
-                "x": …, "y": …, "cell": …, "county": …, "cbsa": …, "state": "GA"}]   // sorted by enplanements, desc
+  "vintage": {"roads": "OpenStreetMap, data of …", "rail": "…", "ports": "2025, twelve months …", "airports": "…"},
+  "sources": ["osm_roads", "osm_rail", "kosis_ports", "kosis_airports", "wikidata_points", "unlocode"],
+  "rules": {"roads": "…", "rail": "…", "ports": "…", "airports": "…"},   // selection and tier rules, quotable in the UI
+  "road_classes": [{"id": "expressway", "name": "Expressway"}, {"id": "national", "name": "National highway"}],
+  "rail_classes": [{"id": "high_speed", "name": "High-speed rail"}, {"id": "main", "name": "Railway"}],
+  "port_tiers": [{"id": "major", "name": "Major port", "min_tons": 100000000}, {"id": "large", …, "min_tons": 10000000},
+                 {"id": "port", …, "min_tons": 0}],
+  "airport_tiers": [{"id": "hub", "name": "Hub airport", "min_passengers": 10000000}, {"id": "major", …, 1000000},
+                    {"id": "regional", …, 0}],
+  "names": ["경부고속도로", "1번 국도", "경부고속선", "…"],   // route and line names, shared by roads and rail
+  "roads": [[3721, 3722, 0, 0]],   // [cell a, cell b, class index, index into names or null]; a < b, neighbours, unique pair
+  "rail": [[3721, 3845, 0, 2]],    // same shape, class index into rail_classes
+  "ports": [{"id": "부산", "name": "부산항", "rank": 1, "tier": 0, "tons": 467660527, "foreign": …, "coastal": …,
+             "imports": …, "exports": …, "year": 2025, "located_by": "wikidata|unlocode", "ref": "Q… | KRPUS",
+             "x": …, "y": …, "cell": 9123, "county": "26170", "cbsa": "26000", "state": "부산", "place": "부산 동구"}],
+  "airports": [{"id": "ICN", "name": "인천국제공항", "short": "인천", "rank": 1, "tier": 0, "passengers": 74070000,
+                "cargo_tons": 4032061, "flights": 426000, "year": 2025, "ref": "Q20932", "x": …, "y": …, "cell": …,
+                "county": …, "cbsa": …, "state": "인천", "place": "인천 중구"}],
+  "unplaced": {"ports": [{"name": "하동항", "tons": 7201522, "rank": 19}], "airports": []}
 }
 ```
 
-* **Links** join **neighbouring** cells, at least one end on US land (`owner >= 0`) and neither end foreign land
-  (`owner == -2`). Each line is sampled every 4 km, gaps are filled by a hex line walk, and a cell the line only clips
-  at a corner is dropped (so a road along a row boundary does not zigzag). A pair appears once, with its best class
-  (an Interstate link is never also a major link). Rail samples inside Canada or Mexico are dropped.
-* **Road classes**: 0 = every NE road with `level == "Interstate"`; 1 = other roads at NE scale rank ≤ 6 plus
-  expressways typed "Major Highway"/"Beltway". Route names: `I-95`, `US 101`, or the NE name for state roads; where
-  several routes share a link the lowest number wins. **Rail tiers**: 0 = NE scale rank ≤ 5, 1 = 6–7.
-  Natural Earth road and rail work is map art, not statistics (older alignment, about half the real rail network).
-* **Ports**: USACE principal ports in the lower 48 (port-area centroid; long river ports are approximate). **Airports**:
-  every primary airport (`hub` L/M/S/N) plus every airport in FAA's all-cargo table (`hub` null if not primary),
-  placed by FAA id with the NASR airport master. `enplanements` null when the airport is only in the cargo table;
-  `cargo_lbs` (all-cargo landed weight) null when it is not in the cargo table (not zero cargo).
-* A site's `cell` is the US land cell at its point, else the nearest within 2 hexes; `x`/`y` stay the true position (a
-  port's may be on water). `county`/`cbsa` come from that cell's centre county (OMB delineation, cities.json ids only).
-  Tons and pounds are as published (short tons, landed lbs).
+* **Links** join **neighbouring** cells. Neither end is foreign land (`owner == -2`); a link may cross water (bridges,
+  tunnels). Ways of one route are chained end to end, walked west to east, sampled every 0.5 km (a sixth of a hex
+  radius, as in usaciv), gaps are filled by a hex line walk, and a cell the line only clips at a corner is dropped.
+  Triangles and diamonds left by twin carriageways are pruned to one line. A pair appears once per network with its
+  best class: an expressway link is never also a national highway link, so an ordinary railway shows gaps where a
+  high-speed line shares its hexes.
+* **Road classes**: 0 = `highway=motorway`, 1 = `highway=trunk`. Names: the way's name for expressways (경부고속도로),
+  `N번 국도` for a trunk road whose number is a 일반국도 number, the road name for motor-vehicle-only roads and for
+  other numbers (올림픽대로), `N번 지방도` for an unnamed three-digit route. A link takes the name most of its samples carry.
+  **Rail classes**: 0 = lines named 고속선 and `highspeed=yes` link lines (연결선); 1 = every other `usage=main` track.
+* **Ports**: the trade ports of KOSIS 146/DT_MLTM_1310, twelve months added, revenue tons; sorted by `tons`, `rank`
+  counts unplaced ports too. `imports`/`exports` are the inbound/outbound rows less coastal cargo and add up to
+  `foreign`. **Airports**: KOSIS 381/DT_920005_B001, twelve months added; sorted by `passengers`. `tier` indexes
+  `port_tiers` / `airport_tiers`.
+* Both tables carry names only. A port takes the Wikidata port of the same Korean name when that point falls in a
+  land hex, else the UN/LOCODE port location of the same romanised name (`located_by`); an airport takes the Wikidata
+  airport named `<name>국제공항` or `<name>공항` (`id` = its IATA code). Names without a coordinate are in `unplaced`.
+* A site's `cell` is the Korean land cell at its point, else the nearest within 10 km (two hexes); `x`/`y` stay the
+  true position. `county` is the 시군구 whose 행정동 holds the point (the hex's own 시군구 for a point on water); `cbsa`,
+  `state` and `place` follow from it and are never null.
 
 ### trade.json (eager)
 
@@ -725,52 +747,41 @@ Built by `pipeline/build/military.py` from `mirta` (`sources/mirta.py`), `dmdc_p
 
 ### wonders.json (eager)
 
-Built by `pipeline/build/wonders.py` from `nps_boundaries` (`sources/nps.py`), `nps_visits`, `ipeds`, `herd`
-(`sources/nsf_herd.py`) and `nhl_landmarks` (`sources/nrhp_nhl.py`). About 20 kB, 52 wonders.
+Built by `pipeline/build/wonders.py` from `knps_visitors`, `academyinfo` and `wikidata_points`. About 21 kB, 44 wonders.
+Three families, each picked by a rule published in `rules`; nothing is hand-picked (`notes` says why there is no
+landmark family).
 
 ```jsonc
 {
   "version": 1,
-  "vintage": {"parks": "NPS recreation visits 2025", "boundaries": "…", "universities": "NSF HERD FY2025; IPEDS …",
-              "landmarks": "NPS National Register GIS (NHL subset)"},
-  "sources": ["nps_boundaries", "nps_visits", "ipeds", "herd", "nhl_landmarks"],
-  "rules": [{"id": "national_park", "kind": "natural", "kinds": ["natural", "recreation", "coastal", "monument"],
-             "year": 2025, "text": "The 15 lower-48 National Parks …"},
-            {"id": "park_unit", "kind": "natural", "kinds": […same…], "year": 2025, "text": "The 5 most-visited other …"},
-            {"id": "research_university", "kind": "university", "year": 2025, "text": "The 20 universities …"},
-            {"id": "landmark", "kind": "landmark", "curated": true, "text": "Hand-picked by this project …"}],
-  "national": {"park_visits": 323014305, "park_visits_year": 2025, "r1_universities": 187},
-  "wonders": [{"id": "nps-GRSM", "name": "Great Smoky Mountains National Park", "short": "Great Smoky Mountains",
-               "kind": "natural|recreation|coastal|monument|university|landmark",   // must be in its rule's `kinds`
-               "rule": "national_park", "rank": 1,   // rank within its rule
-               "metrics": {…},                    // see below; unknown values are null
-               "x": …, "y": …, "cell": …, "cells": [..] | null,   // cells: hexes a big park covers (protected land)
-               "county": "37173" | null, "cbsa": "…" | null, "state": "NC", "curated": false,
-               "listed_as": "…",                  // landmarks only: the name in the NPS layer
-               "state_note": "…"}]                // optional: why state/county differ from the publisher's (Statue of Liberty → NY)
+  "vintage": {"parks": "2025 (KOSIS 355/TX_35501_A042)", "universities": "대학알리미 2026 공시 …", "points": "Wikidata …"},
+  "sources": ["knps_visitors", "academyinfo", "wikidata_points"],
+  "rules": [{"id": "national_park", "kind": "natural", "year": 2025, "text": "The 12 national parks …"},
+            {"id": "world_heritage", "kind": "landmark", "text": "Every UNESCO World Heritage site …"},
+            {"id": "university", "kind": "university", "year": 2026, "text": "The 15 universities …"}],
+  "notes": "No landmark family: …",
+  "national": {"park_visits": 43310477, "park_visits_year": 2025, "world_heritage_sites": 17, "campus_universities": 195},
+  "wonders": [{"id": "park-Q707067", "name": "북한산국립공원", "short": "북한산", "name_en": "Bukhansan National Park",
+               "kind": "natural|landmark|university",   // equals its rule's kind
+               "rule": "national_park", "rank": 1,       // rank within its rule
+               "metrics": {…}, "ref": "Q707067",          // the Wikidata item that placed it
+               "x": …, "y": …, "cell": …, "cells": null,
+               "county": "41280", "cbsa": "41280", "state": "경기", "place": "경기 고양시", "curated": false}],
+  "unplaced": {"national_park": [{"name": "오동도", "visits": 1218973}], "world_heritage": [], "university": []},
+  "capped": {"university": ["연세대학교", "…"]}   // larger than the last one kept, skipped by the per-city cap
 }
 ```
 
-* `metrics` by rule. Parks: `{visits, year, area_km2, unit_type}`; the merged National Mall (`nps-MALL`) adds
-  `visits_of` (the memorial its `visits` come from), `memorials` ({code: visits}) and a `note`: never add the memorial
-  counts together. Universities: `{rd_usd, federal_usd, year, enrollment, enrollment_year, r1, med_school,
-  reported_as?}` (dollars; `enrollment` is IPEDS 12-month unduplicated headcount, which includes online students;
-  `reported_as` names a combined HERD report matched to its lead campus, e.g. Texas A&M with its Health Science Center).
-  Landmarks: NPS sites `{visits, year, unit_type}`, NHLs `{designated, nhl_ref, note?}` (`note` when a value the
-  NHL layer leaves blank was filled in by hand: Wrigley Field's 2020 designation).
-* Park `kind` follows the NPS unit type: National Recreation Areas → `recreation` (Golden Gate, Gateway, Lake Mead),
-  seashores and lakeshores → `coastal` (Gulf Islands), memorials, historic sites and battlefields → `monument`, plus
-  overrides for the National Mall and the Gateway Arch (a National Park, but a monument); everything else `natural`.
-  `rule.kind` stays "natural" for old readers; `rule.kinds` lists what the rule allows. Parks of any of these kinds
-  have `metrics.visits` and may have `cells` (protected land): readers should key on `rule` (national_park,
-  park_unit), not `kind`, for visits and protected land.
-* `rank` is 1-based within the wonder's rule; curated landmarks are ranked alphabetically (not by importance).
-  Recreation visits are counted differently by unit type, so parks are ranked only within their rule (the rule text
-  says so). Wonders are in rule order: national_park, park_unit, research_university, landmark.
-* `state`/`county`: the publisher's filed state wins when the point lands across a border river on the 1:20M county
-  outlines (Gateway Arch → St. Louis city). The curated landmarks never repeat a site a park rule already holds
-  (Hoover Dam was dropped for Golden Spike because Lake Mead NRA is a park-unit wonder). Statue of Liberty: NPS files it under NJ,
-  but Liberty Island is part of New York County, so `state` "NY", `county` "36061" with a `state_note`.
+* `metrics` by rule. Parks: `{visits, year, coastal}` (`coastal` for 해상, 해안 and 반도 parks). World Heritage:
+  `{whs_id, korean_name}` (`korean_name` false when Wikidata has no Korean label and `name` is English). Universities:
+  `{students, year, school_kind}` (enrolled students at the main campus).
+* **Parks**: the 12 most-visited among those with a Wikidata point (`<name>국립공원` or `<name>`; 팔공산 is named by
+  item id in `wikidata_points`). **World Heritage**: one wonder per World Heritage number (`whs-<number>`), the item
+  whose P757 is the bare number, at that item's own coordinate; components (`1498-001`) are not drawn. `rank` is the
+  order of the numbers. **Universities**: 대학교, 산업대학 and 교육대학 main campuses by students, 15 kept, at most 2 per
+  city (cities.json city of the campus point), joined to Wikidata by name (also without a leading 국립).
+* `cells` is always null (no park boundaries are fetched). `curated` is always false. `county`, `cbsa`, `state` and
+  `place` are never null. Wonders are in rule order: national_park, world_heritage, university.
 
 ### disasters.json (lazy)
 
