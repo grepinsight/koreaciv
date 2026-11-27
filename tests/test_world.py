@@ -56,11 +56,66 @@ class ReliefTest(unittest.TestCase):
         self.assertTrue(40 <= world.MARGIN_KM <= 70)
 
 
+class NamedIslandTest(unittest.TestCase):
+    def test_only_dokdo_is_named(self):
+        self.assertEqual([i["name"] for i in world.NAMED_ISLANDS], ["독도"])  # not a rule for every islet
+        self.assertIn("독도", world.WATER_NOTE)
+        self.assertIn("Exception, by name", world.WATER_NOTE)
+
+    def test_an_island_takes_the_hex_and_county_under_its_point(self):
+        islands = [{"name": "독도", "lon": 131.87, "lat": 37.24}]
+        hexes = world.named_island_hexes(islands, lambda lon, lat: 6324, lambda lon, lat: 176)
+        self.assertEqual(hexes, [("독도", 6324, 176)])
+
+    def test_a_point_in_no_dong_is_an_error_not_a_silent_skip(self):
+        islands = [{"name": "독도", "lon": 131.8669, "lat": 37.2396}]  # the strait between its two islets
+        with self.assertRaisesRegex(ValueError, "독도"):
+            world.named_island_hexes(islands, lambda lon, lat: 6324, lambda lon, lat: -1)
+        with self.assertRaisesRegex(ValueError, "독도"):
+            world.named_island_hexes(islands, lambda lon, lat: -1, lambda lon, lat: 176)
+
+    def test_built_world_shows_dokdo_as_land_of_gyeongbuk(self):
+        from pipeline.core.geo import MapProjection
+        from pipeline.core.hexgrid import HexGrid
+        from pipeline.core.paths import WEB_DATA
+
+        try:
+            w = json.loads((WEB_DATA / "world.json").read_text())
+        except FileNotFoundError as exc:
+            self.skipTest(f"web/data is not built: {exc}")
+        isl = world.NAMED_ISLANDS[0]
+        cell = HexGrid(**w["grid"]).cell_at(*MapProjection(**w["projection"])(isl["lon"], isl["lat"]))
+        self.assertEqual(w["water"][cell], world.LAND)
+        self.assertEqual(w["states"][w["owner"][cell]]["abbr"], "경북")
+        self.assertEqual(w["counties"][w["county"][cell]]["name"], "울릉군")
+        self.assertGreaterEqual(w["elev"][cell], 0)
+        neighbours = HexGrid(**w["grid"]).neighbours(cell)
+        self.assertTrue(all(w["owner"][n] == world.WATER for n in neighbours), "one hex, not a patch")
+
+
 class RegistryTest(unittest.TestCase):
     def test_only_ported_modules_are_active(self):
-        self.assertEqual({s.id for s in sources_pkg.SOURCES}, {"kr_boundaries", "etopo", "modis_landcover", "natural_earth", "osm_rivers"})
-        self.assertEqual(list(build_pkg.BUILDERS), ["world", "catalog"])
-        self.assertEqual(set(world.REQUIRES), {s.id for s in sources_pkg.SOURCES})
+        base_map = {"kr_boundaries", "etopo", "modis_landcover", "natural_earth", "osm_rivers"}
+        people = {"mois_population", "kosis_grdp", "kosis_jobs", "kosis_farm"}
+        self.assertEqual({s.id for s in sources_pkg.SOURCES}, base_map | people)
+        self.assertEqual(list(build_pkg.BUILDERS), ["world", "cities", "states", "catalog"])
+        self.assertEqual(set(world.REQUIRES), base_map)
+        self.assertEqual(set(build_pkg.BUILDERS["cities"].REQUIRES), {"_world", "kr_boundaries"} | people)
+
+    def test_sources_are_processed_after_the_interims_they_read(self):
+        from pipeline.__main__ import process_order
+
+        needs = {s.id: s.needs for s in sources_pkg.SOURCES}
+        order = process_order(sorted(needs), needs)
+        self.assertEqual(sorted(order), sorted(needs))
+        for sid, deps in needs.items():
+            for dep in deps:
+                self.assertLess(order.index(dep), order.index(sid), f"{sid} reads the {dep} interim")
+        self.assertEqual(needs["kosis_farm"], ("kr_boundaries",))
+        self.assertEqual(process_order(["a", "b"], {"a": ("b",)}), ["b", "a"])
+        self.assertEqual(process_order(["a"], {"a": ("b",)}), ["a"])  # b was not asked for: its interim must exist
+        with self.assertRaises(RuntimeError):
+            process_order(["a", "b"], {"a": ("b",), "b": ("a",)})
 
     def test_every_parked_name_is_a_module_that_still_exists(self):
         # A stale name would hide nothing today and silently park a new module of that name later.
@@ -73,7 +128,7 @@ class RegistryTest(unittest.TestCase):
         from pipeline import check
 
         self.assertFalse({name for name, _ in check.builder_checks()} & build_pkg.PARKED)
-        self.assertEqual(check.ported_outputs(), {"world.json", "sources.json"})
+        self.assertEqual(check.ported_outputs(), {"world.json", "sources.json", "cities.json", "nation.json", "states.json"})
 
 
 class EtopoProcessTest(unittest.TestCase):

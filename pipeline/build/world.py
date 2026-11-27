@@ -41,12 +41,25 @@ WATER_TABLE = [
     {"id": LAKE, "name": "Lake", "color": "#3a80b0", "rule": "South Korean hex with no sea hex beside it where at least half of the MODIS land-cover points are open water: reservoirs and sea-dike lakes wide enough to fill a hex."},
 ]
 
+# Islands that the sampling rule leaves as sea and that the map shows anyway, each as ONE land hex. A short
+# named list on purpose: applied to every islet, the rule would speckle the sea with thousands of rocks.
+# The point must lie inside the island's 행정동 outline; the hex takes that point's 시군구 and 시도.
+NAMED_ISLANDS = [
+    {"name": "독도", "lon": 131.8697, "lat": 37.2404, "area_km2": 0.19},  # 동도, the eastern of its two islets
+]
+NAMED_ISLAND_RULE = (
+    "Exception, by name: " + ", ".join(f"{i['name']} ({i['area_km2']} km²)" for i in NAMED_ISLANDS) + " is given the one "
+    "hex it stands in, as land of its own 시군구 and 시도, although it fills under 1% of that hex. The hex is drawn as "
+    "barren rock and its elevation is the mean of its ETOPO samples above sea level."
+)
+NAMED_ISLAND_COVER = 10  # barren
+
 WATER_NOTE = (
     "South Korea's coast is the outline of its 행정동 (2025-12-31); the North and Japan come from Natural Earth 1:10m. "
     "The two don't meet exactly along the DMZ: a sea hex whose ETOPO 2022 mean is above sea level (and under half of its "
     "samples below it) becomes land when at least 4 of its 6 neighbours are land, or when it touches both South Korean "
     "and foreign land; it takes the neighbours' majority owner. Islands smaller than about half a hex (12 km²) have no "
-    "land hex of their own, 독도 among them. Tidal bays and flats stay water when the hex centre is sea and its ETOPO "
+    "land hex of their own. " + NAMED_ISLAND_RULE + " Tidal bays and flats stay water when the hex centre is sea and its ETOPO "
     "mean is at or below sea level or at least half of its samples are. A sea hex's elevation is the mean of its ETOPO "
     "samples below sea level (its water depth)."
 )
@@ -235,6 +248,22 @@ def majority(values: list, centre) -> object:
     return centre if centre in tied else tied[0]
 
 
+def named_island_hexes(islands: list[dict], cell_at, county_at) -> list[tuple[str, int, int]]:
+    """(name, cell, county index) for each named island. `cell_at(lon, lat)` gives the hex under a point and
+    `county_at(lon, lat)` the 시군구 index there (-1 outside every 행정동).
+
+    An island whose point is off the grid or in no 행정동 is an error: the rule would otherwise hand a patch
+    of open sea to nobody, silently."""
+    out = []
+    for isl in islands:
+        cell, county = cell_at(isl["lon"], isl["lat"]), county_at(isl["lon"], isl["lat"])
+        if cell < 0 or county < 0:
+            raise ValueError(f"named island {isl['name']} at ({isl['lon']}, {isl['lat']}) is off the map or inside no "
+                             "행정동 outline: fix its point in NAMED_ISLANDS")
+        out.append((isl["name"], cell, county))
+    return out
+
+
 def build() -> None:
     bounds = load_interim("kr_boundaries")
     ne = load_interim("natural_earth")
@@ -361,6 +390,19 @@ def build() -> None:
             county_samples[i] = [admin.county_at(cx + dx, cy + dy) for dx, dy in offsets]
     print(f"    {len(slivers)} sliver water hexes turned into land: {[i for i, _ in slivers]}")
 
+    # Named islands (see NAMED_ISLANDS): one land hex each, with a single 시군구 sample, the island's own, so
+    # lenses weigh the hex as one seventh land.
+    island_cells = {}
+    for name, i, c in named_island_hexes(
+        NAMED_ISLANDS, lambda lon, lat: grid.cell_at(*proj(lon, lat)), lambda lon, lat: admin.county_at(*proj(lon, lat))
+    ):
+        if water[i] == LAND:
+            continue  # the sampling rule already made it land
+        owner[i], water[i] = admin.county_state[c], LAND
+        county_samples[i] = [c] + [-1] * (len(offsets) - 1)
+        island_cells[i] = name
+    print(f"    named islands given a land hex: {', '.join(f'{n} (cell {i})' for i, n in island_cells.items()) or 'none needed'}")
+
     # --- land cover from MODIS IGBP --------------------------------------------------------------
     # Sampled for South Korean and foreign land alike (the raster covers the whole window), so the
     # North and Japan read as terrain. Shares (pct) are kept for South Korean hexes only.
@@ -385,6 +427,9 @@ def build() -> None:
         land = sum(n for code, n in counts.items() if code not in (0, 11))
         # 행정동 outlines include sea-dike lakes (새만금호, 시화호), reservoirs and harbour basins. A South
         # Korean hex that is mostly open water in the land cover is water, decided below.
+        if i in island_cells:
+            cover[i] = NAMED_ISLAND_COVER  # a 500 m pixel of rock and surf classifies as anything; no shares either
+            continue
         if owner[i] >= 0 and counts[11] >= LAKE_WATER_SHARE * sum(counts.values()) and sum(counts.values()):
             lakes.append(i)
             continue
@@ -436,6 +481,9 @@ def build() -> None:
     no_elev = 0
     for i in range(grid.size):
         if water[i] == LAND:
+            if i in island_cells:  # the hex is nearly all sea floor: only the samples on the island count
+                samples_land[i] = [a for a in samples_land[i] if a > 0]
+                stats_land[i] = [len(samples_land[i]), sum(samples_land[i]), sum(a * a for a in samples_land[i])]
             m, sd = mean_std(stats_land[i])
             if m is None:
                 m, sd = mean_std(stats_all[i])
