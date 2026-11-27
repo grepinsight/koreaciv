@@ -110,6 +110,14 @@ class RuleTest(unittest.TestCase):
         self.assertEqual(d[0]["sub"], "31")
         self.assertEqual(districts.badge_for(districts.badge_district(d))["label"], "Shipyard city")
 
+    def test_granary_names_the_type_only_above_the_farm_share(self):
+        granary = {"id": "granary", "lq": 1.7, "share": 0.11, "strength": 9000}
+        lodging = {"id": "entertainment_complex", "lq": 2.0, "share": 0.05, "strength": 4000}
+        self.assertEqual(districts.badge_district([granary, lodging])["id"], "entertainment_complex")
+        self.assertIsNone(districts.badge_district([granary]))
+        rural = {**granary, "lq": 6.9, "share": 0.45}
+        self.assertEqual(districts.badge_district([rural, lodging])["id"], "granary")
+
     def test_no_district_no_badge(self):
         d = districts.evaluate(city(100_000, C=20_000, K=3_000, O=3_000), NATION)
         self.assertEqual(d, [])

@@ -27,6 +27,10 @@ The rule (published in the file as `rule`):
   (LQ >= BADGE_LQ and >= BADGE_SHARE of the jobs), in which case the strongest such district wins. Its
   label is the speciality's nickname when one qualifies, else the district's generic nickname. A
   Government plaza in the national capital is "Capital city". No district → no badge ("diversified").
+* A Granary names the city type only when farm workers are at least FARM_BADGE_SHARE of the place's jobs
+  plus farm workers. Farm workers are people and the other districts are jobs, so a Granary's strength
+  outranks lodging in 제주 and 강릉, which nobody would call farming towns; below the share the next
+  district names the type.
 """
 
 from __future__ import annotations
@@ -58,6 +62,7 @@ FARM_WORK = ("farming", "forestry", "fishing")
 JOBS, FARM = "jobs", "farm"  # what a district counts: establishment jobs, or people working family farms
 BADGE_LQ = 6.0
 BADGE_SHARE = 0.03
+FARM_BADGE_SHARE = 0.20    # a Granary names the city type only when farm workers are this share of the place
 
 RULE_TEXT = (
     f"Jobs are workers at establishments in the {census.YEAR} economic census, counted where the establishment is. A "
@@ -73,7 +78,8 @@ RULE_TEXT = (
     f"sea. A 특별시 or 광역시 is measured on its 시도 row. The city type is named after the strongest district, or "
     f"after a listed district with a quotient of at least {BADGE_LQ:g} and at least {BADGE_SHARE:.0%} of the jobs when "
     f"there is one, and labelled by its speciality when one passes; 'Capital city' goes only to a Government plaza in "
-    f"the national capital."
+    f"the national capital. A Granary names the city type only when farm workers are at least {FARM_BADGE_SHARE:.0%} of "
+    f"the place's jobs plus farm workers; below that the next district does."
 )
 
 
@@ -232,6 +238,7 @@ def evaluate(rec: dict, nation: dict, wet: bool = True, farm: int | None = None,
 
 def badge_district(dists: list[dict]) -> dict | None:
     """The district the city type is named after: the strongest, unless a listed district is extreme."""
+    dists = [d for d in dists if BY_ID[d["id"]]["basis"] != FARM or (d["share"] or 0) >= FARM_BADGE_SHARE]
     if not dists:
         return None
     extreme = [d for d in dists if d["lq"] is not None and d["lq"] >= BADGE_LQ and (d["share"] or 0) >= BADGE_SHARE]
