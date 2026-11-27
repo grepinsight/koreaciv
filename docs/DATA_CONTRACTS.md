@@ -1,9 +1,18 @@
 # Data contracts (v2)
 
 The pipeline (Python) and the browser (web/js) agree on these files in `web/data/`. Change a contract here first, then on
-both sides. All coordinates are **map km**: Albers equal-area, origin top-left, y **down** (see `pipeline/core/geo.py`).
+both sides. All coordinates are **map units**: Albers equal-area centred on Korea, magnified so that one unit is 0.12 km
+and a hex radius is 25 units (3 km), origin top-left, y **down** (see `pipeline/core/geo.py`: `km()` and `units()` convert).
 Per-cell arrays have length `grid.cols * grid.rows`, with index `row * cols + col` (pointy-top, odd-r layout, see
 `pipeline/core/hexgrid.py` ⇄ `web/js/hex.js`). `null` always means "no data". Never write `0` as a stand-in for "unknown".
+
+**Port status.** This is a fork of usaciv. Ported to Korean data so far: `world.json`, `sources.json` and the `_world`
+interim. Every other file below still describes the US original; its builder is parked (`PARKED` in
+`pipeline/build/__init__.py` and `pipeline/sources/__init__.py`) and `pipeline check` skips it.
+
+**Names kept from usaciv.** `states` are the 17 시도 and `counties` the 229 시군구 units (a 시 with 일반구, such as 수원시,
+is one unit). `fips` holds the 2-digit 행정안전부 시도 code, `geoid` the 5-digit 행정안전부 시군구 code (for a merged 시, its
+시-level code, e.g. `41110`), `abbr` the short 시도 name (`서울`, `경기`).
 
 ## Pipeline conventions
 
@@ -12,10 +21,21 @@ Per-cell arrays have length `grid.cols * grid.rows`, with index `row * cols + co
   `data/raw/<id>/` that this processing actually used; the Almanac cites only those).
 * **Builders** (`pipeline/build/*.py`) are discovered automatically: a module with `REQUIRES`, `PRODUCES` and `build()`.
   They run in dependency order. Interims made by builders start with `_`. Helpers without `build()` (e.g. `yields.py`) are fine.
-* The **`_world` interim** (made by `world`) holds: `grid`, `projection` (`MapProjection` kwargs), `owner`, `county`,
-  `county_samples` (7 county indices per US cell, `[]` for other cells; sample 0 = centre), `states` (fips list, same order as
-  world.json states), `counties` (geoid list), `water`, `cover`, `pct` (same as world.json). Builders that need to know whether a
-  cell is land must use `owner[cell] >= 0`.
+* **Parked modules.** A module named in `PARKED` (in `pipeline/sources/__init__.py` or `pipeline/build/__init__.py`) is
+  not imported, run or checked. Take a name off the list when its module is ported.
+* The **`_world` interim** (made by `world`) holds: `grid`, `projection` (`MapProjection` kwargs: `min_x`, `max_y` in
+  Albers km, `margin` in map units, `scale` in map units per km), `owner`, `county`, `county_samples` (7 county indices per
+  South Korean cell, `[]` for other cells; sample 0 = centre; -1 = the point is outside every 행정동), `states` (fips list,
+  same order as world.json states), `counties` (geoid list), `water`, `cover`, `pct` (same as world.json). Builders that
+  need to know whether a cell is land must use `owner[cell] >= 0`.
+* The **`kr_boundaries` interim** is the admin table: `states` (`fips`, `abbr`, `name`), `counties` (`geoid`, `name`,
+  `state_fips`, `kostat` = the 5-digit Statistics Korea code census and GRDP tables use, `sgg` = member 행안부 시군구 codes
+  each with its own `kostat` (more than one only for a 시 with 일반구), `dongs` = member 10-digit 행정동 codes) and `dongs`
+  (`code`, `kostat` 8-digit, `name`, `county` geoid, `rings` in lon/lat). 시군구 and 시도 outlines are **not** dissolved:
+  there are no `rings` on states or counties. To find the unit at a point use `core.admin.AdminIndex(bounds, proj)`
+  (`county_at(x, y)`, `state_at(x, y)`, `county_state[county]`).
+* **`core.geo.DATA_WINDOW`** is the lon/lat box the raster and neighbour sources fetch (`etopo`, `modis_landcover`,
+  `natural_earth`). `world` refuses to build if the map rectangle reaches outside it.
 * Python is **standard library only**. Downloads go through `Source.download()` (or `Source.download_prefix()` for the
   leading block of a big sorted file), which cache them and record provenance in `data/raw/<id>/manifest.json`;
   `Source.discard(rel_path)` forgets a cached file that turned out to be bad. All three wrap `core.fetch`.
@@ -42,36 +62,65 @@ Per-cell arrays have length `grid.cols * grid.rows`, with index `row * cols + co
 ```jsonc
 {
   "version": 2,
-  "grid": {"radius": 25, "cols": 117, "rows": 90},
-  "width": 5002.0, "height": 3301.7, "margin": 200,
-  "owner":  [int],   // -1 water, -2 foreign land (Canada, Mexico, the Caribbean), >=0 index into states
+  "grid": {"radius": 25.0, "cols": 144, "rows": 160},   // radius in map units = 3 km
+  "width": 6168.5, "height": 5934.3, "margin": 416.7,   // map units (740 x 712 km, margin 50 km)
+  "projection": {"min_x": -262.4, "max_y": 293.7, "margin": 416.7, "scale": 8.333},
+                     // MapProjection kwargs: min_x/max_y are the Albers km of the data's west and north edge, margin is
+                     // in map units, scale is map units per km. lon/lat → map: ((x_km - min_x) * scale + margin,
+                     // (max_y - y_km) * scale + margin), with Albers parallels 34 and 38 N, centre 36 N 127.5 E, sphere
+                     // radius 6371.0088 km
+  "owner":  [int],   // -1 water, -2 foreign land (North Korea, Japan), >=0 index into states
   "county": [int],   // index into counties, -1 if none
   "elev":   [int],   // metres. Land: mean of land samples only. Water: mean of the hex's ETOPO samples below sea
                      // level (its depth, <= 0); lakes: min(mean, 0); -4000 where ETOPO has no samples
-  "elev_max": [int], // optional: metres, the highest land sample in the hex (0 for water); the art uses it for snow
+  "elev_max": [int], // metres, the highest land sample in the hex (0 for water); decides peaks, and the art uses it for snow
   "water":  [int],   // 0 land, 1 ocean, 2 coast (next to land or shallower than 200 m), 3 lake
-  "relief": [int],   // 0 flat, 1 hills, 2 mountains, 3 peaks (alpine). 0 for water. A hex whose lower 60% of land
-                     // samples is flat lowland (spread < 60 m, under 400 m) is eased one class (valley floors)
-  "cover":  [int],   // land-cover id (see tables.cover). 0 = unknown/none (water, foreign land outside NLCD)
-  "pct": {           // share of the cell's land samples, 0..100 ints (US cells; 0 elsewhere)
+  "relief": [int],   // 0 flat, 1 hills, 2 mountains, 3 peaks. 0 for water. Rules and thresholds: tables.relief. A hex
+                     // whose lower 60% of land samples is flat lowland (spread < 60 m, under 400 m) is eased one class
+  "cover":  [int],   // land-cover id (see tables.cover). 0 = none (water). Foreign land hexes have a cover too
+  "pct": {           // share of the cell's land samples, 0..100 ints (South Korean cells; 0 elsewhere)
     "forest": [int], "crop": [int], "pasture": [int], "grass": [int], "shrub": [int],
     "wetland": [int], "developed": [int]
   },
   "tables": {
     "water":  [{"id": 0, "name": "Land"}, {"id": 1, "name": "Ocean", "color": "#1b4266", "rule": "..."}, ...],
     "relief": [{"id": 0, "name": "Flat", "rule": "..."}, ...],
-    "cover":  [{"id": 1, "key": "forest_deciduous", "name": "Deciduous forest", "color": "#4f7a35", "nlcd": [41], "rule": "..."}, ...]
+    "cover":  [{"id": 1, "key": "forest_deciduous", "name": "Deciduous forest", "color": "#4f7a35",
+                "nlcd": [41], "igbp": [3, 4], "rule": "..."}, ...],
+    "notes":  {"water": "...", "relief": "...", "cover": "..."}
   },
-  "states":   [{"fips": "01", "abbr": "AL", "name": "Alabama"}],
-  "counties": [{"geoid": "01001", "name": "Autauga County"}],
-  "rivers":   [{"name": "Mississippi", "rank": 1, "pts": [x0, y0, x1, y1, ...]}]   // clipped to the map; no lake centerlines
+  "states":   [{"fips": "11", "abbr": "서울", "name": "서울특별시"}],                 // 17, sorted by fips
+  "counties": [{"geoid": "11110", "name": "종로구", "state_fips": "11"}],             // 229, sorted by geoid
+  "rivers":   [{"name": "낙동강", "rank": 2, "pts": [x0, y0, x1, y1, ...]}]          // clipped to the map
 }
 ```
 
-Cover ids (fixed): 0 none · 1 forest_deciduous · 2 forest_evergreen · 3 forest_mixed · 4 scrub (scrub & desert) ·
-5 grassland · 6 pasture · 7 cropland · 8 wetland · 9 urban · 10 barren · 11 ice.
-Dominant cover per cell = the largest group among its land samples. A cell is **urban** if NLCD 22+23+24 (developed
-low/med/high) ≥ 30% of land samples. NLCD 21 (developed open space) counts toward grassland.
+Sizes on the 2025-12-31 map: 144 x 160 = 23,040 hexes; 4,257 South Korean land hexes, 2,751 foreign, 16,032 water.
+
+**States and counties.** Names repeat across 시도 (`중구` exists six times), so a county is identified by `geoid`, and
+`state_fips` says which 시도 it is in. Nine 구 are smaller than a hex and are the `county` of no cell (`pipeline check`
+lists them); their data needs the 7-point `county_samples` in `_world`, or an anchor at their own centre.
+
+**Water.** South Korea's land is the union of its 행정동 outlines; foreign land is Natural Earth 1:10m. A South Korean hex
+where at least half of the land-cover points are open water is water: a lake (3) when no sea hex is beside it (영암호,
+아산호), otherwise sea. Islands under about half a hex (12 km²) have no land hex, 독도 among them.
+
+**Relief** (ETOPO 2022, about 34 samples per hex): flat = standard deviation under 35 m; hills ≥ 35 m; mountains ≥ 110 m or
+mean ≥ 800 m; peaks = highest sample ≥ 1,400 m. The numbers live in `pipeline/build/world.py` and are repeated in
+`tables.relief`.
+
+**Cover.** Cover ids (fixed): 0 none, 1 forest_deciduous, 2 forest_evergreen, 3 forest_mixed, 4 scrub,
+5 grassland, 6 pasture, 7 cropland, 8 wetland, 9 urban, 10 barren, 11 ice.
+The land cover is MODIS MCD12Q1 in IGBP classes. The source maps each IGBP class onto the NLCD code the builder groups by
+(`pipeline/sources/modis_landcover.py`, `CROSSWALK`); `tables.cover[].igbp` lists the IGBP classes behind each cover and
+`nlcd` the internal codes. Dominant cover per cell = the largest group among its land samples. A cell is **urban** if
+IGBP 13 (urban and built-up) ≥ 30% of land samples. Pasture (6) is never assigned: IGBP has no pasture class.
+
+**Rivers** come from OpenStreetMap (`osm_rivers`): ways merged by name, rivers of 30 km or more. `rank` follows Natural
+Earth's scalerank, which the renderer expects (lower is bigger; mouth width is `(10 - rank) * 0.24` px): 2 for 300 km and
+more, 3 for 150, 4 for 100, 5 for 70, 6 for 50, 7 for 40, else 8, and a river is never ranked below one that flows into
+it (so 한강 takes 남한강's rank). One river can have several polylines (braids, gaps at dams), each its own entry with the
+same name.
 
 ## cities.json
 
