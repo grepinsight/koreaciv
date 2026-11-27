@@ -8,9 +8,9 @@
   check                  validate web/data/*.json and print a data-quality report
   all                    fetch + process + build everything, then check
   list                   show sources and builders
-  serve                  serve web/ on http://127.0.0.1:8765
-  package                build usaciv.zip: the site to upload, with the source code inside
-                         as usaciv-source.zip
+  serve                  serve web/ on http://127.0.0.1:8791 (--port to change)
+  package                build koreaciv.zip: the site to upload, with the source code inside
+                         as koreaciv-source.zip
 
 --offline: never touch the network. core.fetch.OFFLINE is set, so download() of a
 cached file is a no-op and of a missing one (or any url_exists()) raises OfflineError,
@@ -179,7 +179,10 @@ def cmd_list():
         print(f"  {name:20} needs {', '.join(mod.REQUIRES) or '-'}")
 
 
-def cmd_serve(port=8765):
+SERVE_PORT = 8791
+
+
+def cmd_serve(port=SERVE_PORT):
     handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(WEB))
     with http.server.ThreadingHTTPServer(("127.0.0.1", port), handler) as srv:
         print(f"serving web/ at http://127.0.0.1:{port}")
@@ -193,7 +196,7 @@ def main(argv=None):
     p.add_argument("--force", action="store_true", help="fetch: re-download even if cached; build: rebuild even if up to date")
     p.add_argument("--deps", action="store_true", help="build: also run upstream builders of the named ones")
     p.add_argument("--offline", action="store_true", help="use cached downloads only; never touch the network")
-    p.add_argument("--port", type=int, default=8765)
+    p.add_argument("--port", type=int, default=SERVE_PORT, help=f"serve: port to listen on (default {SERVE_PORT})")
     a = p.parse_args(argv)
     fetch.OFFLINE = a.offline
     if a.command == "fetch":
