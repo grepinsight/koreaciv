@@ -29,8 +29,7 @@ export { cityIsDot } from "./art/city.js";
  *   45  tile improvements under the rivers (farms, terrain decals)
  *   55  roads and railroads (above rivers and borders, below the city tiles)
  *   58  restricted ground / protected land hatching on hexes
- *   65  sites on hexes: ports, airports, forts, wonders, district plaques (above city tiles, under the fog)
- *   85  trade routes and other long lines over everything on the map (above resources, below state names)
+ *   65  sites on hexes: ports, airports, wonders, district plaques (above city tiles, under the fog)
  *   95  labels above the state names (rarely needed)
  */
 export const Z = Object.freeze({

@@ -3,7 +3,7 @@
 //
 // Sections: terrain specimens (cover × relief at four zoom tiers), a synthetic landscape rendered by map.js
 // drawStatic (coast, lake, river, borders, cities), city tiles by population, water pieces, the static map layers
-// (roads, rail, ports, airports, forts, ranges, wonders, trade) on the landscape, every site glyph, citizen figures,
+// (roads, rail, ports, airports, wonders) on the landscape, every site glyph, citizen figures,
 // every icon, banners.
 // Everything here is synthetic except the banners, which use real cities from data/cities.json.
 import { prepareWorld, applyLens, terrainColors } from "../js/world.js";
@@ -16,8 +16,8 @@ import { drawOceanTexture, drawWaterGlyphs, drawRivers } from "../js/render/art/
 import { lodFor } from "../js/render/art/lod.js";
 import { drawIcon, ICON_IDS, ALIASES } from "../js/icons.js";
 import { drawBanners } from "../js/render/banners.js";
-import { drawPort, drawAirport, drawTradeMarker, MODE_STYLE } from "../js/render/art/improvements.js";
-import { drawFort, drawWonder, drawPlaque, WONDER_MOTIFS, MOTIF_LABELS } from "../js/render/art/sites.js";
+import { drawPort, drawAirport } from "../js/render/art/improvements.js";
+import { drawWonder, drawPlaque, WONDER_MOTIFS, MOTIF_LABELS } from "../js/render/art/sites.js";
 import { drawCitizen, citizenSVG, CITIZEN_KINDS, CITIZEN_ROWS } from "../js/render/art/people.js";
 import { createModel, SITE_RULES } from "../js/ext/layers/model.js";
 import { makeLayers } from "../js/ext/layers/layers.js";
@@ -458,11 +458,11 @@ async function renderBanners() {
   }
 }
 
-// --- 7. map layers (tile improvements, military, wonders, trade) ----------------------------------------------------
+// --- 7. map layers (tile improvements, wonders) --------------------------------------------------------------------
 
 // Synthetic map-layer data on the landscape scene, drawn through the real layer factories (ext/layers/layers.js), so the
 // gallery shows exactly what the app draws: roads, rail (shifted beside a road where they share links), ports,
-// airports, forts by component, a restricted range, a park with protected land, the three wonder kinds and trade arcs.
+// airports, a park with protected land and the three wonder kinds.
 function sceneLayerData(w) {
   const { grid } = w;
   const cols = grid.cols;
@@ -477,9 +477,9 @@ function sceneLayerData(w) {
     return a < b ? [a, b, cls, name] : [b, a, cls, name];
   });
   const roads = [
-    ...links(walk(at(11, 5), Array(18).fill(0)), 0, "I-1"),
-    ...links(walk(at(11, 8), [5, 5, 4, 5, 5, 4, 5]), 0, "I-2"),
-    ...links(walk(at(14, 6), [0, 0, 5, 0, 0, 0, 1, 0, 0, 0, 0, 5, 0, 0]), 1, "US 9"),
+    ...links(walk(at(11, 5), Array(18).fill(0)), 0, "1번 고속도로"),
+    ...links(walk(at(11, 8), [5, 5, 4, 5, 5, 4, 5]), 0, "2번 고속도로"),
+    ...links(walk(at(14, 6), [0, 0, 5, 0, 0, 0, 1, 0, 0, 0, 0, 5, 0, 0]), 1, "국도 9호선"),
   ];
   const rail = [
     ...links(walk(at(9, 5), [0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 5, 5, 0, 0]), 0),
@@ -490,62 +490,38 @@ function sceneLayerData(w) {
   const infrastructure = {
     roads, rail,
     ports: [
-      site(at(11, 5), { id: "p1", name: "Harbor City Port", type: "coastal", rank: 1, tons: 1.6e8, year: 2023 }),
-      site(at(8, 10), { id: "p2", name: "Lake Port", type: "great_lakes", rank: 30, tons: 9e6, year: 2023 }),
-      site(at(6, 14), { id: "p3", name: "River Landing", type: "inland", rank: 12, tons: 3e7, year: 2023 }),
+      site(at(11, 5), { id: "p1", name: "Harbor City Port", tier: 0, rank: 1, tons: 1.6e8, year: 2025 }),
+      site(at(8, 10), { id: "p2", name: "Bay Port", tier: 2, rank: 30, tons: 9e6, year: 2025 }),
+      site(at(6, 14), { id: "p3", name: "North Landing", tier: 1, rank: 12, tons: 3e7, year: 2025 }),
     ],
     airports: [
-      site(at(12, 9), { id: "AAA", name: "Harbor City International", hub: "L", enplanements: 3e7, year: 2025 }),
-      site(at(8, 15), { id: "BBB", name: "Midtown Regional", hub: "M", enplanements: 5e6, year: 2025 }),
-      site(at(4, 10), { id: "CCC", name: "Pinefield Field", hub: "N", enplanements: 4e4, year: 2025 }),
-      site(at(13, 22), { id: "DDD", name: "Cargo Field", hub: null, enplanements: null, cargo_lbs: 1e9, year: 2025 }),
+      site(at(12, 9), { id: "AAA", name: "Harbor City International", tier: 0, passengers: 3e7, year: 2025 }),
+      site(at(8, 15), { id: "BBB", name: "Midtown", tier: 1, passengers: 5e6, year: 2025 }),
+      site(at(4, 10), { id: "CCC", name: "Pinefield", tier: 2, passengers: 4e4, year: 2025 }),
     ],
-  };
-  const inst = (cell, id, component, tier, o = {}) => site(cell, { id, name: id, component, tier, status: "act", joint: false, area_km2: 100, cells: null, ...o });
-  const military = {
-    components: [],
-    installations: [
-      inst(at(13, 12), "Fort Alpha", "army", "major"),
-      inst(at(10, 5), "Naval Station Bay", "navy", "major", { joint: true }),
-      inst(at(6, 18), "Beta Air Force Base", "air_force", "major"),
-      inst(at(14, 9), "Camp Gamma", "marines", "base"),
-      inst(at(9, 20), "Guard Armory", "army_guard", "site"),
-      inst(at(13, 16), "Air Guard Station", "air_guard", "base"),
-      inst(at(3, 15), "Reserve Center", "army_reserve", "site"),
-    ],
-    ranges: [{ id: "r1", name: "Proving Ground", component: "army", area_km2: 4000, state: "BE",
-      cells: [at(4, 20), at(4, 21), at(5, 20), at(5, 21), at(5, 22), at(6, 21), at(6, 22)] }],
   };
   const wonders = {
     rules: [], wonders: [
-      site(at(3, 23), { id: "nps-X", name: "Snowcap National Park", short: "Snowcap", kind: "natural", rule: "national_park", rank: 1,
+      site(at(3, 23), { id: "park-X", name: "Snowcap National Park", short: "Snowcap", kind: "natural", rule: "national_park", rank: 1,
         metrics: {}, cells: [at(2, 23), at(3, 22), at(3, 23), at(4, 23), at(3, 24)] }),
-      site(at(12, 19), { id: "univ-1", name: "Capitol University", short: "Capitol U.", kind: "university", rule: "research_university", rank: 4, metrics: {} }),
-      site(at(9, 12), { id: "nhl-1", name: "Old Memorial", short: "Old Memorial", kind: "landmark", rule: "landmark", rank: 2, metrics: {}, curated: true }),
+      site(at(12, 19), { id: "univ-1", name: "Capitol University", short: "Capitol U.", kind: "university", rule: "university", rank: 4, metrics: {} }),
+      site(at(9, 12), { id: "whs-0", name: "Old Palace", short: "Old Palace", kind: "landmark", rule: "world_heritage", rank: 2, metrics: {} }),
     ],
   };
-  const trade = {
-    zones: [], routes: [
-      { a: "1", b: "2", rank: 1, value_musd: 60000, top_mode: "truck", path: [at(11, 8), at(12, 19)] },
-      { a: "3", b: "2", rank: 2, value_musd: 30000, top_mode: "pipeline", path: [at(4, 9), at(12, 19)] },
-      { a: "4", b: "1", rank: 3, value_musd: 18000, top_mode: "water", path: [at(8, 14), at(13, 6)] },
-      { a: "5", b: "6", rank: 4, value_musd: 20000, top_mode: "rail", path: [at(3, 12), at(14, 22)] },
-    ],
-  };
-  return { infrastructure, military, wonders, trade };
+  return { infrastructure, wonders };
 }
 
 function renderLayers() {
   const sec = section("layers", "Map layers",
     "The static map layers (<code>ext/layers/layers.js</code> over <code>render/art/improvements.js</code> and " +
-    "<code>render/art/sites.js</code>) on the synthetic landscape with made-up data: an Interstate (I-1, I-2), a major " +
+    "<code>render/art/sites.js</code>) on the synthetic landscape with made-up data: two expressways, a national " +
     "highway (dirt track, from R 18px), rail (main and secondary; beside the road where they share links), ports, " +
-    "airports, forts by component, a restricted range (red hatching), a park with protected land, the three wonder " +
-    "kinds with plaques (from R 30px) and four trade arcs (truck, pipeline, water, rail). Roads, rail and hubs start at R 10px.");
+    "airports, a park with protected land and the three wonder kinds with plaques (from R 30px). Roads, rail and " +
+    "hubs start at R 10px.");
   const w = sceneWorld();
   const model = createModel(w);
   for (const [name, data] of Object.entries(sceneLayerData(w))) model.setData(name, data);
-  const on = { roads: true, rail: true, hubs: true, military: true, wonders: true, trade: true };
+  const on = { roads: true, rail: true, hubs: true, wonders: true };
   const layers = makeLayers(model, on);
   const W = w.raw.width, H = w.raw.height;
   for (const Rpx of TIERS) {
@@ -563,30 +539,18 @@ function renderLayers() {
 function renderSites() {
   const sec = section("sites", "Sites",
     "Every site glyph at the four zoom tiers, at the size the map uses (<code>ext/layers/model.js SITE_RULES</code>): " +
-    "forts by component and tier (<code>render/art/sites.js drawFort</code>; a gold ring = joint base, greyed = caretaker " +
-    "status), wonders by kind and motif (each wonder's motif is set by its id; gold star = top three of its rule), ports by tonnage tier, airports by FAA hub " +
-    "class, trade-route markers, and a plaque.");
+    "wonders by kind and motif (each wonder's motif is set by its id; gold star = top three of its rule), ports by " +
+    "cargo tier, airports by passenger tier, and a plaque.");
   const grass = "rgb(150,170,92)";
   const groups = [
-    { name: "Forts", items: [
-      ...["army", "navy", "air", "marines"].flatMap((k) => ["major", "base"].map((t) => ({ label: `${k} ${t}`, kind: "fort", f: k, tier: t }))),
-      { label: "navy inland", kind: "fort", f: "navy", tier: "base", coastal: false },
-      { label: "naval air station", kind: "fort", f: "navy", tier: "major", airfield: true },
-      { label: "guard site", kind: "fort", f: "guard", tier: "site" }, { label: "air guard", kind: "fort", f: "air_guard", tier: "base" },
-      { label: "reserve site", kind: "fort", f: "reserve", tier: "site" }, { label: "joint", kind: "fort", f: "army", tier: "major", joint: true },
-      { label: "caretaker", kind: "fort", f: "air", tier: "base", muted: true },
-    ] },
     { name: "Wonders", items: [
       // every motif once, under the kind that uses it on the map (ext/layers/model.js WONDER_MOTIF_BY_ID)
       ...Object.entries(WONDER_MOTIFS).flatMap(([k, motifs]) =>
-        motifs.filter((mo) => k !== "natural" || !["obelisk"].includes(mo)).filter((mo) => k !== "landmark" || !["dam", "obelisk"].includes(mo))
-          .map((mo, j) => ({ label: MOTIF_LABELS[mo] || mo, kind: "wonder", w: k, motif: mo, rank: j === 0 ? 1 : 9 }))),
+        motifs.map((mo, j) => ({ label: MOTIF_LABELS[mo] || mo, kind: "wonder", w: k, motif: mo, rank: j === 0 ? 1 : 9 }))),
     ] },
     { name: "Ports & airports", items: [
-      ...[0, 1, 2].map((t) => ({ label: `port tier ${t}`, kind: "port", tier: t, type: "coastal" })),
-      { label: "Great Lakes", kind: "port", tier: 1, type: "great_lakes" }, { label: "river port", kind: "port", tier: 2, type: "inland" },
-      ...["L", "M", "S", "N", "cargo"].map((h, t) => ({ label: `airport ${h}`, kind: "airport", tier: t })),
-      ...["cart", "boat", "rail", "plane", "barrel"].map((mk) => ({ label: `marker ${mk}`, kind: "marker", mk })),
+      ...[0, 1, 2].map((t) => ({ label: `port tier ${t}`, kind: "port", tier: t })),
+      ...[0, 1, 2].map((t) => ({ label: `airport tier ${t}`, kind: "airport", tier: t })),
     ] },
   ];
   for (const Rpx of TIERS) {
@@ -612,21 +576,15 @@ function renderSites() {
         ctx.lineWidth = 1 / s;
         ctx.stroke();
         let px2 = 0;
-        if (it.kind === "fort") {
-          px2 = SITE_RULES.fort.size(it.tier, Rpx);
-          drawFort(ctx, it.f, 0, 0, px2 / s, { tier: it.tier, joint: it.joint, muted: it.muted, coastal: it.coastal !== false, airfield: !!it.airfield });
-        } else if (it.kind === "wonder") {
+        if (it.kind === "wonder") {
           px2 = SITE_RULES.wonder.size(it.rank, Rpx);
           drawWonder(ctx, it.w, 0, 0, px2 / s, { motif: it.motif, rank: it.rank });
         } else if (it.kind === "port") {
           px2 = SITE_RULES.port.size(it.tier, Rpx);
-          drawPort(ctx, 0, 0, px2 / s, { tier: it.tier, type: it.type });
-        } else if (it.kind === "airport") {
+          drawPort(ctx, 0, 0, px2 / s, { tier: it.tier });
+        } else {
           px2 = SITE_RULES.airport.size(it.tier, Rpx);
           drawAirport(ctx, 0, 0, px2 / s, { tier: it.tier });
-        } else {
-          ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-          drawTradeMarker(ctx, it.mk, px, py, 16, MODE_STYLE[{ cart: "truck", boat: "water", rail: "rail", plane: "air", barrel: "pipeline" }[it.mk]].color);
         }
         text(ctx, it.label, px, py + rowH / 2 - 7, { color: dimColor(), font: "10px -apple-system, system-ui, sans-serif" });
       });
@@ -635,10 +593,9 @@ function renderSites() {
   // plaques
   const ctx = makeCanvas(tierBlock(sec, "Plaques", "drawPlaque at scale 1 and 1.2"), 640, 60);
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  drawPlaque(ctx, "Great Smoky Mountains", 110, 8, { kind: "natural" });
-  drawPlaque(ctx, "Johns Hopkins", 290, 8, { kind: "university", scale: 1.2 });
-  drawPlaque(ctx, "Statue of Liberty", 450, 8, { kind: "landmark" });
-  drawPlaque(ctx, "Fort Bragg", 580, 8, { kind: "fort" });
+  drawPlaque(ctx, "북한산", 110, 8, { kind: "natural" });
+  drawPlaque(ctx, "서울대학교", 290, 8, { kind: "university", scale: 1.2 });
+  drawPlaque(ctx, "창덕궁", 450, 8, { kind: "landmark" });
 }
 
 function renderCitizens() {

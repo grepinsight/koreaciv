@@ -1,5 +1,5 @@
 // The city screen: a docked dashboard (a bottom sheet on phones) with the header (and its city-type badge),
-// Citizens (figure rows from citizens.json), Districts (districts.json + military.json), Economy, Workforce,
+// Citizens (figure rows from citizens.json), Districts (districts.json), Economy, Workforce,
 // Resources and Compare. Plain HTML strings + inline SVG charts; render(el, model, handlers) fills `el`. The
 // citizens and districts files load on demand (h.loadData) and fill their sections when they arrive.
 import { esc, int, pct } from "../../format.js";
@@ -170,7 +170,7 @@ function districts(m) {
   return `
   <section class="cv-sec" id="cv-districts" data-sec="districts" aria-labelledby="cv-h-districts">
     <h3 id="cv-h-districts">${icon("l-developed", "🏙", { size: 15 })}Districts</h3>
-    <div data-districts>${districtsHtml(m, undefined, null)}</div>
+    <div data-districts>${districtsHtml(m, undefined)}</div>
   </section>`;
 }
 
@@ -415,12 +415,12 @@ export function render(el, m, h) {
   }, () => { if (czHost.isConnected) czHost.innerHTML = citizensHtml(m, null); });
   const dHost = el.querySelector("[data-districts]");
   const typeSlot = el.querySelector("[data-ctype]");
-  Promise.all([h.loadData?.("districts"), Promise.resolve(h.loadData?.("military")).catch(() => null)]).then(([dd, mil]) => {
+  Promise.resolve(h.loadData?.("districts")).then((dd) => {
     if (!dHost.isConnected) return;
-    dHost.innerHTML = districtsHtml(m, dd ?? null, mil ?? null);
+    dHost.innerHTML = districtsHtml(m, dd ?? null);
     typeSlot.innerHTML = badgeHtml(m, dd ?? null);
-    h.onDistricts?.(dd ? cityDistricts(dd, mil, m.city.id) : []);
-  }, () => { if (dHost.isConnected) dHost.innerHTML = districtsHtml(m, null, null); });
+    h.onDistricts?.(dd ? cityDistricts(dd, m.city.id) : []);
+  }, () => { if (dHost.isConnected) dHost.innerHTML = districtsHtml(m, null); });
 
   // Member 시군구 arrive with counties.json (loaded once, on demand).
   const host = el.querySelector("[data-counties]");

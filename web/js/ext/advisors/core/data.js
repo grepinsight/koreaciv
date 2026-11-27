@@ -310,7 +310,7 @@ function makeLevel(def) {
 }
 
 // --- fields from files that load on demand ------------------------------------------------------------------------
-// extendData(data, names) loads the named files (military, districts, citizens) through app.loadData and adds their
+// extendData(data, names) loads the named files (districts, citizens) through app.loadData and adds their
 // columns to the levels once per data model. Missing files (null) add nothing. Returns the loaded files by name.
 const F4 = (key, label, format, o = {}) => ({ key, label, format, unit: o.unit || null, higher_is: o.higher_is || "neutral", source: o.source || "", description: o.description || "", lens: o.lens || null, group: o.group || "Other", derived: !!o.derived });
 
@@ -322,7 +322,6 @@ export async function extendData(data, names) {
     if (data.extended.has(n) || !files[n]) continue;
     data.extended.add(n);
     try {
-      if (n === "military") extendMilitary(data, files[n]);
       if (n === "districts") extendDistricts(data, files[n]);
       if (n === "citizens") extendCitizens(data, files[n]);
     } catch (err) {
@@ -330,45 +329,6 @@ export async function extendData(data, names) {
     }
   }
   return files;
-}
-
-function extendMilitary(data, mil) {
-  const { states, metros } = data.levels;
-  const v = mil.vintage || {};
-  const instBy = (k) => {
-    const m = new Map();
-    for (const it of mil.installations || []) if (it[k]) m.set(it[k], (m.get(it[k]) || 0) + 1);
-    return m;
-  };
-  const byState = instBy("state"), byMetro = instBy("cbsa");
-  const src = { personnel: "dmdc_personnel", spending: "oldcc_spending" };
-  states.addFields([
-    F4("mil_active", "Active-duty troops", "int", { unit: "people, by duty state", source: src.personnel, group: "Military", description: `Active-duty personnel of all services incl. Coast Guard, by duty state (${v.personnel || "DMDC"}). Excludes most deployed and temporary-duty personnel.` }),
-    F4("mil_guard_reserve", "Guard & Reserve", "int", { unit: "people", source: src.personnel, group: "Military", description: `National Guard and Reserve members by state (${v.personnel || "DMDC"}).` }),
-    F4("mil_civilian", "DoD civilians", "int", { unit: "people", source: src.personnel, group: "Military", description: `Civilian Defense Department employees by duty state (${v.personnel || "DMDC"}).` }),
-    F4("def_spending", "Defense spending", "money", { unit: "$ per year", source: src.spending, group: "Military", description: `Defense contracts, grants and payroll in the state (${v.spending || "OLDCC"}). Contracts follow the place of performance, not where bases are.` }),
-    F4("def_per_resident", "Defense $ per resident", "usd", { unit: "$ per resident", source: src.spending, group: "Military", description: `Defense spending ÷ residents, as published by OLDCC (${v.spending || "OLDCC"}).` }),
-    F4("def_pct_gdp", "Defense share of GDP", "pct", { unit: "of state GDP", source: src.spending, group: "Military", description: `Defense spending ÷ state GDP, as published by OLDCC (${v.spending || "OLDCC"}).` }),
-    F4("installations", "Installations", "int", { unit: "MIRTA sites", source: "mirta", group: "Military", description: `Active, semi-active and caretaker DoD installations in the state (${v.installations || "MIRTA"}), by the state MIRTA files them under. Sizes are not comparable: a site can be an office or a training range.` }),
-  ]);
-  for (const r of states.rows) {
-    const s = mil.states?.[r.key];
-    const p = s?.personnel, sp = s?.spending;
-    Object.assign(r.v, {
-      mil_active: p?.active?.total ?? null, mil_guard_reserve: p?.guard_reserve?.total ?? null, mil_civilian: p?.civilian?.total ?? null,
-      def_spending: sp?.total ?? null, def_per_resident: sp?.per_resident ?? null, def_pct_gdp: sp?.pct_gdp ?? null,
-      installations: s ? byState.get(r.key) || 0 : null,
-    });
-  }
-  metros.addFields([
-    F4("encampment", "Garrison", "text", { source: "mirta", group: "Military", description: `Fortress or garrison when the metro passes the Encampment rule; blank otherwise. ${mil.rules?.encampment || mil.rule || ""}` }),
-    F4("installations", "Installations", "int", { unit: "MIRTA sites", source: "mirta", group: "Military", description: `DoD installations (MIRTA) whose point lies in the metro's member counties (${v.installations || "MIRTA"}). Sizes are not comparable.` }),
-  ]);
-  for (const r of metros.rows) {
-    const c = mil.cities?.[r.key];
-    r.v.encampment = c ? (c.tier === "fortress" ? "Fortress" : "Garrison") + (c.naval ? " (naval)" : "") : null;
-    r.v.installations = byMetro.get(r.key) || 0;
-  }
 }
 
 function extendDistricts(data, d) {

@@ -49,7 +49,6 @@ const START_DATA = {
   states: () => null,
 };
 const START_SHAPE = { cities: Array.isArray, lenses: (d) => Array.isArray(d?.lenses), sources: Array.isArray, states: Array.isArray };
-// military.json and trade.json have no Korean builder, so they are not asked for (a request would only log a 404).
 const EAGER_DATA = ["infrastructure", "wonders"];
 const DATA_NAME = /^[a-z0-9_-]+$/;
 
@@ -825,7 +824,7 @@ async function main() {
 
   // National reports under the top-bar stats.
   const reports = initYieldReports({
-    nation, states, cities, lenses: lensFile.lenses, lensVintage: lensFile.vintage,
+    nation, states, cities, lenses: lensFile.lenses,
     // A row picked from a report opens the place's panel; keyboard focus follows it there.
     onState: (idx) => { selectState(idx, { fly: true }); focusPanel(); },
     onCity: (city) => { selectCity(city, { fly: true }); focusPanel(); },

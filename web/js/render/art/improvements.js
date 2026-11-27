@@ -1,4 +1,4 @@
-// Tile improvements: roads, railroads, ports, airports and freight "trade routes", drawn in code as strategy-map art.
+// Tile improvements: roads, railroads, ports and airports, drawn in code as strategy-map art.
 //
 // Everything here is drawn into the CACHED static map (see ext/layers/, which registers the layers), never per frame:
 //   * Roads and rail come from infrastructure.json as links between neighbouring hex centres. prepareNetwork() turns
@@ -7,18 +7,12 @@
 //     reads as one winding road rather than a zigzag; junctions and dead ends are straight spokes. Rail sharing a link
 //     with a road is shifted to one side so the two read as parallel lines.
 //   * Ports and airports are small painted glyphs (sprites, sized in css px by zoom and by the tier the data gives).
-//   * Trade routes are dashed caravan arcs between the two anchor cities (the ends of trade.json `path`), weighted by
-//     value and coloured by the dominant mode, with a cart / boat / barrel marker at the middle. Static: no animation.
 //
 // Exports
 //   prepareNetwork(w, infra) → net                     once per data load
 //   drawRoads(ctx, net, vp, o) / drawRail(ctx, net, vp, o)   world transform (km), o = the static-layer options
 //   ROAD_MIN_RPX, MAJOR_MIN_RPX                          zoom thresholds (hex radius in css px)
 //   portTier(port), drawPort(ctx, x, y, sizeKm, opts), drawAirport(ctx, x, y, sizeKm, opts)   (any transform)
-//   prepareRoutes(w, trade) → routes; drawTradeRoutes(ctx, routes, vp, o); hitRoute(routes, x, y, Rpx, s)
-//   MODE_STYLE                                          per FAF mode: colour, dash, marker kind, label
-//   routeArc(grid, cellA, cellB, bow) → arc               the trade-route arc geometry (for advisors drawing the same)
-//   drawTradeMarker(ctx, kind, x, y, sizePx)              the medallion marker (screen units)
 import { bucketPx, deviceScale, getSprite, drawSprite } from "./sprites.js";
 
 const H = Math.sqrt(3) / 2; // edge-midpoint distance in hex radii
@@ -282,14 +276,13 @@ export const portTier = (p) => (Number.isInteger(p?.tier) ? p.tier : 2);
 
 /**
  * A harbour: timber quay on the water line, a gantry crane (big ports) or a derrick (small ones), and containers
- * for coastal ports or a coal barge for Great Lakes / river ports. Painted upright; size = glyph width (user units).
+ * stacked on the quay. Painted upright; size = glyph width (user units).
  */
-export function drawPort(ctx, x, y, size, { tier = 1, type = "coastal" } = {}) {
-  const river = type === "inland" || type === "great_lakes";
-  stamp(ctx, `imp:port:${tier}:${river ? "r" : "c"}`, x, y, size, BOX, (g, upx) => paintPort(g, upx, tier, river));
+export function drawPort(ctx, x, y, size, { tier = 1 } = {}) {
+  stamp(ctx, `imp:port:${tier}`, x, y, size, BOX, (g, upx) => paintPort(g, upx, tier));
 }
 
-function paintPort(g, upx, tier, river) {
+function paintPort(g, upx, tier) {
   // water strip under the quay
   g.fillStyle = "#3f7fa6";
   g.beginPath();
@@ -312,30 +305,17 @@ function paintPort(g, upx, tier, river) {
   g.beginPath();
   for (let k = -0.8; k <= 0.85; k += 0.27) { g.moveTo(k, 0.48); g.lineTo(k, 0.6); }
   g.stroke();
-  if (river) {
-    // barge with coal heaps on the water
-    g.fillStyle = "#5a4a3a";
+  // stacked containers on the quay
+  const box = (bx, by, c) => {
+    g.fillStyle = c;
     g.beginPath();
-    g.moveTo(-0.95, 0.56); g.lineTo(0.15, 0.56); g.lineTo(0.05, 0.78); g.lineTo(-0.85, 0.78); g.closePath();
+    g.rect(bx, by, 0.36, 0.2);
     g.fill();
-    inkStroke(g, upx, 1);
-    g.fillStyle = "#24211f";
-    g.beginPath();
-    g.ellipse(-0.6, 0.57, 0.18, 0.12, 0, Math.PI, 0); g.ellipse(-0.22, 0.57, 0.18, 0.12, 0, Math.PI, 0);
-    g.fill();
-  } else {
-    // stacked containers on the quay
-    const box = (bx, by, c) => {
-      g.fillStyle = c;
-      g.beginPath();
-      g.rect(bx, by, 0.36, 0.2);
-      g.fill();
-      inkStroke(g, upx, 0.9);
-    };
-    box(-0.95, 0.08, "#c2553a"); box(-0.57, 0.08, "#3a78a8");
-    if (tier <= 1) { box(-0.76, -0.12, "#d8a23a"); box(-0.19, 0.08, "#4a8a4a"); }
-    if (tier === 0) box(-0.38, -0.12, "#c2553a");
-  }
+    inkStroke(g, upx, 0.9);
+  };
+  box(-0.95, 0.08, "#c2553a"); box(-0.57, 0.08, "#3a78a8");
+  if (tier <= 1) { box(-0.76, -0.12, "#d8a23a"); box(-0.19, 0.08, "#4a8a4a"); }
+  if (tier === 0) box(-0.38, -0.12, "#c2553a");
   // crane
   const col = "#d86a2a";
   g.strokeStyle = col;
@@ -494,271 +474,4 @@ function paintAirport(g, upx, tier) {
     }
   }
   if (tier <= 1 || tier === 4) plane(g, upx, 0.55, -0.35, tier === 0 ? 0.48 : 0.4, 0.55, tier === 4 ? "#d9dee6" : "#f4f1ea");
-}
-
-// --- trade routes ---------------------------------------------------------------------------------------------------
-
-/** Per FAF mode: line colour (saturated, to read on any terrain over a parchment halo), dash pattern (in line widths;
- * null = solid), marker kind and a label. */
-export const MODE_STYLE = {
-  truck: { color: "#ee8a1e", dash: [2.4, 1.1], marker: "cart", label: "Truck" },
-  rail: { color: "#d2402f", dash: [3.2, 0.9], marker: "rail", label: "Rail" },
-  water: { color: "#1f8ad2", dash: [2.4, 1.1], marker: "boat", label: "Water" },
-  air: { color: "#18a99a", dash: [1.4, 1.2], marker: "plane", label: "Air" },
-  multiple: { color: "#9b4fd0", dash: [2.4, 1.1], marker: "cart", label: "Multiple modes" },
-  pipeline: { color: "#3a3430", dash: null, dots: "#f0a830", marker: "barrel", label: "Pipeline" },
-  other: { color: "#7d7466", dash: [1.6, 1.4], marker: "cart", label: "Other / unknown" },
-};
-
-export const TOP_ROUTES = 10; // drawn wider and fully opaque; the rest thinner and lighter
-
-/**
- * The arc between two hexes as the map draws it (world km): a quadratic curve from the west end, bowing by `bow`
- * (a signed fraction of the chord; positive = north). Exported so an advisor can draw the same geometry.
- *   routeArc(grid, cellA, cellB, bow) → {pts: Float64Array [x,y,…], path: Path2D, ends: [ax, ay, bx, by], len, bbox}
- */
-export function routeArc(grid, ca, cb, bow = 0.16) {
-  let ax = grid.cx(ca), ay = grid.cy(ca), bx = grid.cx(cb), by = grid.cy(cb);
-  if (bx < ax) [ax, ay, bx, by] = [bx, by, ax, ay];
-  const dx = bx - ax, dy = by - ay, d = Math.hypot(dx, dy) || 1;
-  const nx = dy / d, ny = -dx / d; // left of west→east: up on the map
-  const qx = (ax + bx) / 2 + nx * bow * d, qy = (ay + by) / 2 + ny * bow * d;
-  const N = 32;
-  const pts = new Float64Array((N + 1) * 2);
-  for (let k = 0; k <= N; k++) {
-    const t = k / N, u = 1 - t;
-    pts[2 * k] = u * u * ax + 2 * u * t * qx + t * t * bx;
-    pts[2 * k + 1] = u * u * ay + 2 * u * t * qy + t * t * by;
-  }
-  let len = 0;
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (let k = 0; k < pts.length; k += 2) {
-    if (k) len += Math.hypot(pts[k] - pts[k - 2], pts[k + 1] - pts[k - 1]);
-    x0 = Math.min(x0, pts[k]); x1 = Math.max(x1, pts[k]); y0 = Math.min(y0, pts[k + 1]); y1 = Math.max(y1, pts[k + 1]);
-  }
-  const path = new Path2D();
-  path.moveTo(ax, ay);
-  path.quadraticCurveTo(qx, qy, bx, by);
-  return { pts, path, ends: [ax, ay, bx, by], len, bbox: [x0, y0, x1, y1] };
-}
-
-/**
- * trade.json → [{route, a, b, pts: Float64Array [x,y,…] (a sampled arc), path, ends, len, bbox, weight, top, bow, style}],
- * biggest first. Each route is drawn as a gentle arc between its two anchor cities (the ends of trade.json `path`),
- * like a caravan route on a strategy map: arcs keep the 40 routes legible where a road-following drawing would bundle
- * them along the same Interstates. Routes that share an anchor fan out (alternating sides, growing bow by rank) so
- * they leave it as a spray rather than a single wedge. Neither form is data: FAF assigns no route.
- */
-export function prepareRoutes(w, trade) {
-  const { grid } = w;
-  const zones = new Map((trade?.zones || []).map((z) => [z.id, z]));
-  const list = [...(trade?.routes || [])].sort((p, q) => (q.value_musd || 0) - (p.value_musd || 0));
-  const vmax = Math.max(1, ...list.map((r) => r.value_musd || 0));
-  const seen = new Map(); // anchor cell → routes so far
-  const routes = [];
-  for (const r of list) {
-    const za = zones.get(r.a), zb = zones.get(r.b);
-    const ca = Array.isArray(r.path) && r.path.length ? r.path[0] : za?.anchor?.cell;
-    const cb = Array.isArray(r.path) && r.path.length ? r.path[r.path.length - 1] : zb?.anchor?.cell;
-    if (ca == null || cb == null || ca === cb) continue;
-    const ia = seen.get(ca) || 0, ib = seen.get(cb) || 0;
-    seen.set(ca, ia + 1);
-    seen.set(cb, ib + 1);
-    const idx = Math.max(ia, ib);
-    const bow = (idx % 2 ? -1 : 1) * Math.min(0.42, 0.12 + 0.08 * Math.ceil(idx / 2));
-    const arc = routeArc(grid, ca, cb, bow);
-    routes.push({
-      route: r, a: za || null, b: zb || null, ...arc, bow,
-      weight: Math.sqrt((r.value_musd || 0) / vmax), top: routes.length < TOP_ROUTES,
-      style: MODE_STYLE[r.top_mode] || MODE_STYLE.other,
-    });
-  }
-  return routes;
-}
-
-/** Route line width in css px at a zoom. */
-export function routeWidth(rt, Rpx) {
-  const base = clamp(1.3 + Rpx * 0.04, 1.4, 3.8);
-  return base * (rt.top ? 1.1 + 1.0 * rt.weight : 0.55 + 0.5 * rt.weight);
-}
-
-// Point at fraction t along the polyline.
-function along(pts, len, t) {
-  let goal = len * t;
-  for (let k = 2; k < pts.length; k += 2) {
-    const l = Math.hypot(pts[k] - pts[k - 2], pts[k + 1] - pts[k - 1]);
-    if (goal <= l || k === pts.length - 2) {
-      const f = l ? Math.min(1, goal / l) : 0;
-      return [pts[k - 2] + (pts[k] - pts[k - 2]) * f, pts[k - 1] + (pts[k + 1] - pts[k - 1]) * f];
-    }
-    goal -= l;
-  }
-  return [pts[0], pts[1]];
-}
-
-const MARKER_EVERY_PX = 240; // one medallion per this much route on screen (up to 4)
-
-/**
- * Draw the routes (world transform). Smallest first so the biggest flows sit on top. Each is a parchment halo (with a
- * faint dark edge) under dashes in the mode colour; the top routes are wider and opaque, the rest thinner and lighter.
- * Marker medallions every ~240 css px along a route (the top routes at any zoom, the rest from the region view in).
- * opts.highlight: a route object to emphasise (others fade).
- */
-export function drawTradeRoutes(ctx, routes, vp, o, opts = {}) {
-  if (!routes?.length) return;
-  const s = vp.s, Rpx = o.Rpx;
-  const pad = 40 / s;
-  const shown = [];
-  for (let k = routes.length - 1; k >= 0; k--) {
-    const rt = routes[k];
-    const [x0, y0, x1, y1] = rt.bbox;
-    if (x1 < vp.x0 - pad || x0 > vp.x1 + pad || y1 < vp.y0 - pad || y0 > vp.y1 + pad) continue;
-    shown.push(rt);
-  }
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-  const alphaOf = (rt) => (opts.highlight && opts.highlight !== rt ? 0.3 : rt.top || opts.highlight === rt ? 1 : 0.72);
-  for (const rt of shown) {
-    const wpx = routeWidth(rt, Rpx);
-    const path = rt.path;
-    ctx.globalAlpha = alphaOf(rt);
-    const halo = wpx * 1.5 + 2;
-    ctx.strokeStyle = "rgba(30,20,8,.35)";
-    ctx.lineWidth = (halo + 1.4) / s;
-    ctx.stroke(path);
-    ctx.strokeStyle = "rgba(250,241,214,.9)";
-    ctx.lineWidth = halo / s;
-    ctx.stroke(path);
-    const st = rt.style;
-    ctx.strokeStyle = st.color;
-    ctx.lineWidth = wpx / s;
-    if (st.dash) {
-      ctx.lineCap = "butt";
-      ctx.setLineDash(st.dash.map((d) => (d * wpx) / s));
-    }
-    ctx.stroke(path);
-    ctx.setLineDash([]);
-    ctx.lineCap = "round";
-    if (st.dots) {
-      // pipeline: amber beads along a dark pipe
-      ctx.strokeStyle = st.dots;
-      ctx.lineWidth = (wpx * 0.55) / s;
-      ctx.setLineDash([0.01 / s, (wpx * 2.4) / s]);
-      ctx.stroke(path);
-      ctx.setLineDash([]);
-    }
-  }
-  ctx.globalAlpha = 1;
-  // anchor studs where routes start and end
-  ctx.fillStyle = "#f3e6c4";
-  ctx.strokeStyle = "rgba(18,12,6,.8)";
-  ctx.lineWidth = 1 / s;
-  const studs = new Set();
-  for (const rt of shown) for (const k of [0, 2]) {
-    const key = `${rt.ends[k]},${rt.ends[k + 1]}`;
-    if (studs.has(key)) continue;
-    studs.add(key);
-    ctx.beginPath();
-    ctx.arc(rt.ends[k], rt.ends[k + 1], clamp(2 + Rpx * 0.06, 2.4, 4.5) / s, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-  }
-  // markers in screen space, spaced along each route
-  const sizeFor = (rt) => clamp(10 + Rpx * 0.22, 11, 19) * (rt.top ? 0.95 + 0.25 * rt.weight : 0.78);
-  o.screen();
-  for (const rt of shown) {
-    rt._markers = [];
-    if (Rpx < 8 && !rt.top) continue;
-    const n = clamp(Math.round((rt.len * s) / MARKER_EVERY_PX), 1, 4);
-    const size = sizeFor(rt);
-    ctx.globalAlpha = alphaOf(rt);
-    for (let i = 0; i < n; i++) {
-      const [mx, my] = along(rt.pts, rt.len, (i + 0.5) / n);
-      const [sx, sy] = o.toScreen(mx, my);
-      drawTradeMarker(ctx, rt.style.marker, sx, sy, size, rt.style.color);
-      rt._markers.push([mx, my, size / 2]);
-    }
-  }
-  ctx.globalAlpha = 1;
-  o.world();
-}
-
-/** The route nearest to (x, y) km within a few css px of its line or one of its markers, or null. */
-export function hitRoute(routes, x, y, Rpx, s) {
-  let best = null, bestD = Infinity;
-  for (const rt of routes || []) {
-    const tol = (routeWidth(rt, Rpx) * 0.75 + 4) / s;
-    const [x0, y0, x1, y1] = rt.bbox;
-    if (x < x0 - tol - 30 / s || x > x1 + tol + 30 / s || y < y0 - tol - 30 / s || y > y1 + tol + 30 / s) continue;
-    for (const [mx, my, r] of rt._markers || []) {
-      if (Math.hypot(x - mx, y - my) <= (r + 2) / s) return rt;
-    }
-    const p = rt.pts;
-    for (let k = 2; k < p.length; k += 2) {
-      const d = segDist(x, y, p[k - 2], p[k - 1], p[k], p[k + 1]);
-      if (d < tol && d < bestD) { bestD = d; best = rt; }
-    }
-  }
-  return best;
-}
-
-function segDist(px, py, ax, ay, bx, by) {
-  const dx = bx - ax, dy = by - ay;
-  const l2 = dx * dx + dy * dy;
-  const t = l2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2)) : 0;
-  return Math.hypot(px - ax - t * dx, py - ay - t * dy);
-}
-
-/** A round marker for a route: a bronze-rimmed disk with a cart, boat, train, plane or barrel. Screen units. */
-export function drawTradeMarker(ctx, kind, x, y, size, ring = "#c9a45c") {
-  stamp(ctx, `imp:mk:${kind}:${ring}`, x, y, size, { x0: -1.2, y0: -1.2, x1: 1.2, y1: 1.3 }, (g, upx) => paintMarker(g, upx, kind, ring));
-}
-
-function paintMarker(g, upx, kind, ring) {
-  g.fillStyle = "rgba(10,6,2,.35)";
-  g.beginPath(); g.arc(0, 0.1, 1.02, 0, Math.PI * 2); g.fill();
-  g.fillStyle = "#2a2016";
-  g.beginPath(); g.arc(0, 0, 0.98, 0, Math.PI * 2); g.fill();
-  g.lineWidth = Math.max(1.4 / upx, 0.14);
-  g.strokeStyle = ring;
-  g.stroke();
-  g.fillStyle = "#f3e6c4";
-  g.strokeStyle = "#f3e6c4";
-  g.lineWidth = Math.max(1 / upx, 0.09);
-  g.beginPath();
-  if (kind === "boat") {
-    g.moveTo(-0.62, 0.05); g.lineTo(0.62, 0.05); g.lineTo(0.42, 0.38); g.lineTo(-0.45, 0.38); g.closePath();
-    g.fill();
-    g.beginPath(); g.rect(-0.38, -0.28, 0.3, 0.3); g.rect(-0.04, -0.28, 0.3, 0.3); g.fill();
-    g.beginPath(); g.moveTo(-0.7, 0.55); g.quadraticCurveTo(-0.35, 0.45, 0, 0.55); g.quadraticCurveTo(0.35, 0.65, 0.7, 0.55); g.stroke();
-  } else if (kind === "rail") {
-    g.rect(-0.62, -0.38, 0.7, 0.62); g.rect(0.12, -0.18, 0.5, 0.42);
-    g.fill();
-    g.fillStyle = "#2a2016";
-    g.beginPath(); g.rect(-0.5, -0.26, 0.24, 0.2); g.fill();
-    g.fillStyle = "#f3e6c4";
-    g.beginPath(); for (const cx of [-0.42, 0, 0.42]) { g.moveTo(cx + 0.14, 0.36); g.arc(cx, 0.36, 0.14, 0, Math.PI * 2); } g.fill();
-  } else if (kind === "plane") {
-    g.moveTo(0.7, 0); g.lineTo(-0.5, -0.12); g.lineTo(-0.2, -0.62); g.lineTo(-0.38, -0.62); g.lineTo(-0.72, -0.1);
-    g.lineTo(-0.72, 0.1); g.lineTo(-0.38, 0.62); g.lineTo(-0.2, 0.62); g.lineTo(-0.5, 0.12); g.closePath();
-    g.fill();
-  } else if (kind === "barrel") {
-    g.ellipse(0, -0.42, 0.4, 0.13, 0, 0, Math.PI * 2);
-    g.moveTo(-0.4, -0.42); g.lineTo(-0.4, 0.42); g.ellipse(0, 0.42, 0.4, 0.13, 0, Math.PI, 0, true); g.lineTo(0.4, -0.42);
-    g.fill();
-    g.strokeStyle = "#2a2016";
-    g.lineWidth = Math.max(0.9 / upx, 0.07);
-    g.beginPath(); g.moveTo(-0.4, -0.12); g.lineTo(0.4, -0.12); g.moveTo(-0.4, 0.16); g.lineTo(0.4, 0.16); g.stroke();
-  } else {
-    // covered cart
-    g.moveTo(-0.62, 0.15); g.lineTo(0.5, 0.15); g.lineTo(0.5, -0.1); g.quadraticCurveTo(-0.06, -0.75, -0.62, -0.1); g.closePath();
-    g.fill();
-    g.beginPath(); g.moveTo(0.5, 0.02); g.lineTo(0.78, -0.08); g.stroke();
-    g.fillStyle = "#2a2016";
-    g.beginPath(); g.moveTo(-0.38, -0.32); g.quadraticCurveTo(-0.06, -0.52, 0.26, -0.32); g.lineWidth = 0.8 / upx; g.strokeStyle = "#2a2016"; g.stroke();
-    g.fillStyle = "#f3e6c4";
-    g.beginPath(); for (const cx of [-0.38, 0.3]) { g.moveTo(cx + 0.2, 0.38); g.arc(cx, 0.38, 0.2, 0, Math.PI * 2); } g.fill();
-    g.fillStyle = "#2a2016";
-    g.beginPath(); for (const cx of [-0.38, 0.3]) { g.moveTo(cx + 0.06, 0.38); g.arc(cx, 0.38, 0.06, 0, Math.PI * 2); } g.fill();
-  }
 }

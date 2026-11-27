@@ -146,7 +146,7 @@ function sorted(list, valueOf, min = 0) {
  *  boards: {note, modes: [{id, label, hint, states: [row], metros: [row]}]},   row: {rank, kind, ref, name, sub, value, text}
  *  lens: {id, name} | null}
  */
-export function buildReport(key, { nation, states, cities, lenses, lensVintage } = {}) {
+export function buildReport(key, { nation, states, cities, lenses } = {}) {
   const def = statDefs(nation).find((d) => d.key === key);
   if (!def) return null;
   const n = nation.nation || {};
@@ -160,8 +160,7 @@ export function buildReport(key, { nation, states, cities, lenses, lensVintage }
   const lensId = LENS_FOR[key];
   const lens = lensId && Array.isArray(lenses) ? lenses.find((l) => l.id === lensId) : null;
   if (lens) {
-    const vintage = lens.source && /^acs/i.test(lens.source) && typeof lensVintage === "string" ? lensVintage : "";
-    rep.lens = { id: lens.id, name: lens.name || lens.id, unit: lens.unit || "", vintage };
+    rep.lens = { id: lens.id, name: lens.name || lens.id, unit: lens.unit || "" };
   }
 
   if (key === "population") reportPopulation(rep, n, st, metros);
@@ -377,14 +376,14 @@ function boardHtml(rows) {
 
 /**
  * Wire the top-bar buttons (rendered by topbar.js with data-report="<key>") to the dropdown #yield-report.
- * opts: {nation, states, cities, lenses (array), lensVintage, onState(index), onCity(city), onLens(lensId)}
+ * opts: {nation, states, cities, lenses (array), onState(index), onCity(city), onLens(lensId)}
  */
 export function initYieldReports(opts) {
   const bar = document.getElementById("yields");
   const pop = document.getElementById("yield-report");
   const none = { open() {}, close() {}, toggle() {}, get isOpen() { return false; }, build: () => null };
   if (!bar || !pop) return none;
-  const data = { nation: opts.nation, states: opts.states, cities: opts.cities, lenses: opts.lenses, lensVintage: opts.lensVintage };
+  const data = { nation: opts.nation, states: opts.states, cities: opts.cities, lenses: opts.lenses };
   const cityById = new Map((opts.cities || []).map((c) => [String(c.id), c]));
   const cache = new Map();
   const build = (key) => {
@@ -446,7 +445,7 @@ export function initYieldReports(opts) {
         </div>
         <p class="yr-note yr-hint">${esc(hintText(m))}</p>
         <div id="yr-board" role="tabpanel" aria-labelledby="yr-tab-${tab}">${boardHtml(m?.[tab])}</div></section>` : ""}
-      ${rep.lens ? `<div class="yr-foot"><p class="yr-note yr-lens-note">Related measure, not this total: ${esc(rep.lens.unit || rep.lens.name)}${rep.lens.vintage ? ` (${esc(rep.lens.vintage)})` : ""}.</p>
+      ${rep.lens ? `<div class="yr-foot"><p class="yr-note yr-lens-note">Related measure, not this total: ${esc(rep.lens.unit || rep.lens.name)}.</p>
         <button class="btn yr-lens" data-lens="${esc(rep.lens.id)}">${icon("layers", "🗺️", { size: 14 })}Related map: ${esc(rep.lens.name)} lens</button></div>` : ""}
       ${advisorButtons(rep.key)}`;
   }

@@ -15,11 +15,9 @@ import { icon } from "../../ui/icon.js";
 
 // `needs`: the data files an advisor is built on. One whose files are missing is not registered (no tab, no council
 // card, no link from the top-bar reports), so a partial data build shows only the advisors it can fill.
-export // The dashboards built on cities also chart the 시군구 table (counties.json): density, age, income, land. They wait
+// The dashboards built on cities also chart the 시군구 table (counties.json): density, age, income, land. They wait
 // for it instead of opening with half their sections empty.
-// usaciv also had a Military and a Commerce advisor (views/military.js, views/commerce.js). Korea has no military.json
-// or trade.json, so they are not registered: asking whether those files exist would only log a 404.
-const ADVISORS = [
+export const ADVISORS = [
   { id: "energy", needs: ["resources"], name: "Energy", role: "Minister of Power", color: "#d98a2b", dark: "#3a1f08", blurb: "Where the power comes from: plants by fuel and by 시도.", load: () => import("./views/energy.js") },
   { id: "economy", needs: ["cities", "nation", "counties"], name: "Economy", role: "Treasurer", color: "#c9a43a", dark: "#3a2c08", blurb: "Who makes what: GRDP by industry and the cities that lead it.", load: () => import("./views/economy.js") },
   { id: "people", needs: ["cities", "nation", "counties"], name: "People", role: "Keeper of the Census", color: "#c46a4f", dark: "#3a140c", blurb: "Where people live, which places grow or empty, how old they are and how many are born.", load: () => import("./views/people.js") },

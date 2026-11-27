@@ -1,10 +1,10 @@
 // City View "Districts": the city's real industry specialisation (districts.json: the economic census, KSIC codes)
-// as strategy-game districts, plus the Encampment tier from military.json when that file exists.
+// as strategy-game districts.
 //
-//   cityDistricts(ddata, mil, id) → [district]   the city's districts, strongest first, each with what the dock and
+//   cityDistricts(ddata, id) → [district]        the city's districts, strongest first, each with what the dock and
 //                                                the map plaques need ({id, name, short, color, icon, lq, emp, …})
 //   badgeOf(ddata, id) → {label, text, color, icon, district} | null | undefined   the city-type badge
-//   districtsHtml(m, ddata, mil) → HTML          the section body
+//   districtsHtml(m, ddata) → HTML               the section body
 //   badgeHtml(m, ddata) → HTML                   the header badge
 import { esc, int, pct } from "../../format.js";
 import { compact } from "./fmt.js";
@@ -16,15 +16,14 @@ import { hasIcon } from "../../icons.js";
 const FALLBACK = {
   campus: ["y-science", "🎓"], commercial_hub: ["i-finance", "💰"], industrial_zone: ["i-manufacturing", "🏭"],
   harbor: ["i-transportation", "⚓"], theater_square: ["i-arts", "🎭"], entertainment_complex: ["i-accommodation", "🎡"],
-  aerodrome: ["i-transportation", "✈️"], government_plaza: ["i-public_admin", "🏛"], encampment: [null, "⛺"],
+  aerodrome: ["i-transportation", "✈️"], government_plaza: ["i-public_admin", "🏛"],
   aqueduct: ["i-utilities", "⚡"], granary: ["y-food", "🌾"],
 };
 const SHORT = {
   campus: "Campus", commercial_hub: "Commerce", industrial_zone: "Industry", harbor: "Harbor", theater_square: "Theater",
-  entertainment_complex: "Leisure", aerodrome: "Aerodrome", government_plaza: "Gov. plaza", encampment: "Encampment",
+  entertainment_complex: "Leisure", aerodrome: "Aerodrome", government_plaza: "Gov. plaza",
   aqueduct: "Power", granary: "Granary",
 };
-const TIER = { garrison: "Garrison", fortress: "Fortress" };
 
 const catCache = new WeakMap();
 function catalog(ddata) {
@@ -39,21 +38,10 @@ export function iconFor(id, cat) {
   return f && hasIcon(f) ? f : null;
 }
 
-const instCache = new WeakMap();
-function installationsById(mil) {
-  let m = instCache.get(mil);
-  if (!m) instCache.set(mil, (m = new Map((mil?.installations || []).map((i) => [i.id, i]))));
-  return m;
-}
-
-/**
- * The city's districts: districts.json entries (strongest first), with military.json's Encampment merged in (its
- * tier label; added at the end when only military.json has one).
- */
-export function cityDistricts(ddata, mil, id) {
+/** The city's districts: districts.json entries, strongest first. */
+export function cityDistricts(ddata, id) {
   const cat = catalog(ddata);
   const row = ddata?.cities?.[id] || null;
-  const mc = mil?.cities?.[id] || null;
   const out = [];
   for (const d of row?.districts || []) {
     const c = cat.get(d.id) || {};
@@ -64,18 +52,7 @@ export function cityDistricts(ddata, mil, id) {
       // The map plaque: a speciality-qualified district is labelled by that speciality (its own LQ is the reason).
       short: spec ? c.sub?.[d.sub] || SHORT[d.id] : SHORT[d.id] || c.name || d.id,
       mapLq: spec ? d.sub_lq : d.lq,
-      military: d.id === "encampment" ? mc : null,
     });
-  }
-  if (mc && !out.some((d) => d.id === "encampment")) {
-    const c = cat.get("encampment") || {};
-    out.push({
-      id: "encampment", name: c.name || "Encampment", color: c.color || "#8a4a3a", icon: iconFor("encampment", c), emoji: "⛺",
-      cat: c, lq: null, emp: null, short: TIER[mc.tier] || "Encampment", mapLq: null, military: mc, militaryOnly: true,
-    });
-  }
-  for (const d of out) {
-    if (d.military) d.tierLabel = TIER[d.military.tier] || d.military.tier;
   }
   return out;
 }
@@ -105,7 +82,7 @@ function lqTag(lq, lb, tip) {
   return `<span class="cv-lq ${cls}" title="${esc(tip || `Location quotient: ${lq.toFixed(2)}× the national share of jobs`)}">×${ge(lb)}${lq.toFixed(1)}</span>`;
 }
 
-function districtCard(d, row, ddata, mil) {
+function districtCard(d, row, ddata) {
   const c = d.cat || {};
   const lb = !!d.lower_bound;
   const farm = c.basis === "farm";
@@ -124,25 +101,13 @@ function districtCard(d, row, ddata, mil) {
       d.sub_emp != null ? ` <small>${compact(d.sub_emp)} jobs</small>` : ""}${
       d.via === "specialty" && d.lq != null ? `<br><small>The district's industries as a whole are ${d.lq.toFixed(2)}× the national share; this speciality alone passes the rule.</small>` : ""}</p>`;
   }
-  let milHtml = "";
-  if (d.military) {
-    const mc = d.military;
-    const inst = installationsById(mil);
-    const names = (mc.installations || []).map((i) => inst.get(i)?.name).filter(Boolean);
-    milHtml = `<div class="cv-dc-mil">
-      <p><b>${esc(d.tierLabel)}</b>${mc.naval ? " (naval)" : ""}</p>
-      ${names.length ? `<p class="cv-dc-inst">${names.slice(0, 5).map((n) => `<span>${esc(n)}</span>`).join("")}${
-        mc.installation_count > Math.min(5, names.length) ? `<small>+${mc.installation_count - Math.min(5, names.length)} more</small>` : ""}</p>` : ""}
-    </div>`;
-  }
   const caveat = c.caveat ? `<p class="cv-dc-cav">${esc(c.caveat)}</p>` : "";
-  const title = d.military ? `${esc(d.name)} · ${esc(d.tierLabel)}` : esc(d.name);
   return `<div class="cv-dc" style="--dc:${esc(d.color)}" title="${esc(c.description || "")}${esc(supTip)}">
     <div class="cv-dc-h"><span class="cv-dc-hex">${icon(d.icon, d.emoji, { size: 18 })}</span>
-      <div class="cv-dc-t"><b>${title}</b><small>${esc(c.description || "")}</small></div>
+      <div class="cv-dc-t"><b>${esc(d.name)}</b><small>${esc(c.description || "")}</small></div>
       ${d.lq != null ? lqTag(d.lq, lb, `Location quotient: the city's share of ${unit} in this district is ${d.lq.toFixed(2)}× the national share.${supTip}`) : ""}</div>
     ${facts.length ? `<div class="cv-dc-f">${facts.join("")}</div>` : ""}
-    ${spec}${milHtml}${caveat}
+    ${spec}${caveat}
   </div>`;
 }
 
@@ -164,12 +129,12 @@ function topTable(row, ddata) {
 }
 
 /** The Districts section body. ddata: districts.json (undefined while loading, null when missing). */
-export function districtsHtml(m, ddata, mil) {
+export function districtsHtml(m, ddata) {
   if (ddata === undefined) return `<p class="muted cv-note">Loading districts…</p>`;
   if (!ddata) return `<p class="muted cv-note">District data is not available.</p>`;
   const id = m.city.id;
   const row = ddata.cities?.[id] || null;
-  const list = cityDistricts(ddata, mil, id);
+  const list = cityDistricts(ddata, id);
   const b = badgeOf(ddata, id);
   let lead;
   if (!row) {
@@ -179,9 +144,8 @@ export function districtsHtml(m, ddata, mil) {
       int(row.emp)} jobs at establishments${row.farm != null ? `, and ${int(row.farm)} people working family farms` : ""}.</p>`;
   }
   const cards = list.length
-    ? `<div class="cv-dcs">${list.map((d) => districtCard(d, row, ddata, mil)).join("")}</div>`
+    ? `<div class="cv-dcs">${list.map((d) => districtCard(d, row, ddata)).join("")}</div>`
     : row ? `<p class="muted cv-note">No district passes the rule here: the city's jobs are spread like the nation's.</p>` : "";
-  const milRule = mil?.rule && list.some((d) => d.military) ? `<p><b>Encampment tier</b> (military.json): ${esc(mil.rule)}</p>` : "";
   return `${lead}
     ${cards}
     ${topTable(row, ddata)}
@@ -189,7 +153,7 @@ export function districtsHtml(m, ddata, mil) {
       <p><b>◆ On the map</b> each district stands as a plaque on a city hex near the centre. The positions are schematic: they show what the city specialises in, not where the jobs are.</p>
     </div>
     <details class="cv-more cv-rule"><summary>How districts are chosen</summary>
-      <p>${esc(ddata.rule?.text || "")}</p>${milRule}
+      <p>${esc(ddata.rule?.text || "")}</p>
       <p>The census counts jobs where the establishment is, not where workers live. Family farms, the self-employed without premises and uniformed troops are not establishments.</p>
     </details>
     <p class="cv-note">${esc(ddata.vintage || "")}. ×N = location quotient; ≥ = a lower bound (the census withholds one of the district's industries here).</p>`;

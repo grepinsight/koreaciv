@@ -5,9 +5,6 @@
 // Data: infrastructure.json and wonders.json (loaded eagerly by main.js right after the first frame; app.loadData
 // returns the same promise). A missing file (null) leaves its layers off and their switches out of the menu.
 // Defaults: everything on (roads, rail and hubs only from the region view in: see each layer's minRpx).
-//
-// layers.js and model.js can also draw military sites and trade routes. Korea has no data for either (no builder
-// writes military.json or trade.json), so those layers are not registered here and have no switch.
 import { createModel } from "./model.js";
 import { makeLayers } from "./layers.js";
 import { tips } from "./tips.js";
@@ -19,12 +16,11 @@ const TOGGLES = [
   { id: "wonders", data: "wonders", label: "Wonders", icon: "w-landmark", def: true, title: "Most-visited national parks, World Heritage sites and the largest universities" },
 ];
 const DATA_FILES = ["infrastructure", "wonders"];
-const LAYER_IDS = new Set(["roads", "rail", "protected", "hubs", "wonders", "plates"]);
 
 export function install(app) {
   const model = createModel(app.w);
   const on = Object.fromEntries(TOGGLES.map((t) => [t.id, t.def]));
-  const layers = makeLayers(model, on, { tips, app }).filter((l) => LAYER_IDS.has(l.id));
+  const layers = makeLayers(model, on, { tips, app });
   for (const l of layers) app.registerStaticLayer(l);
 
   // A switch appears once its data file is known to exist: a layer with nothing to draw gets no switch.

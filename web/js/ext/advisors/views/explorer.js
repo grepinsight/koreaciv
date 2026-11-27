@@ -25,8 +25,8 @@ const SHORT = {
   foreign: "Foreign residents", bachelors: "Degrees", professionals: "Profes&shy;sionals", farmers: "Farm workers",
   transit: "Public transport", car: "Drive", long_commute: "Long commute", religion: "Largest religion",
   vote_lee_jm: "Lee Jae-myung", vote_kim_ms: "Kim Moon-soo", vote_lee_js: "Lee Jun-seok", vote_margin: "Margin",
-  // military, industry districts, citizens
-  installations: "Instal&shy;lations", encampment: "Garrison", city_type: "City type", n_districts: "Districts (n)",
+  // industry districts, citizens
+  city_type: "City type", n_districts: "Districts (n)",
   census_jobs: "Jobs (census)", top_industry: "Top industry", top_lq: "Top LQ", cz_degree: "University (city)", cz_specialist: "Top citizen",
 };
 const OPS = { num: [">", "≥", "<", "≤", "="], text: ["=", "contains", "≠"] };
@@ -38,9 +38,9 @@ const save = (s) => { try { localStorage.setItem(STORE, JSON.stringify(s)); } ca
 
 export async function mount(ctx) {
   const { app, data, el, link } = ctx;
-  // Columns from the optional files (garrisons and defense $, industry districts, citizen mixes): loaded on demand,
+  // Columns from the optional files (industry districts, citizen mixes): loaded on demand,
   // only when the Explorer opens, and added to the levels once.
-  await extendData(data, ["military", "districts", "citizens"]);
+  await extendData(data, ["districts", "citizens"]);
   const avail = ["states", "metros", "counties"].filter((k) => data.levels[k]);
   const saved = load() || {};
   const st = {
