@@ -395,6 +395,31 @@ body.panel-open #lens-area { right: calc(394px + var(--dock-right, 0px)); }
   body.dock-open #legend:not(.expanded) .lg-unit { display: block; }
 }
 
+/* ---------- starting points (app/start.js) ---------- */
+/* Wide screens: a card of one-line rows at the top left, over the open sea west of the peninsula. Narrower ones
+   (and phones): one row under the top bar that scrolls sideways, so it never reaches the middle of the map. */
+.start { position: fixed; z-index: 11; top: calc(var(--topbar-h) + 12px); left: 12px; max-width: min(470px, calc(100vw - 24px)); padding: 8px 8px 8px 10px;
+  display: grid; grid-template-columns: 1fr auto; gap: 5px 8px; align-items: center; }
+.st-title { font-family: var(--serif); font-size: 12px; letter-spacing: .16em; text-transform: uppercase; color: var(--gold); }
+.st-close { grid-column: 2; grid-row: 1; width: 22px; height: 22px; }
+.st-list { grid-column: 1 / 3; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.st-chip { display: flex; align-items: center; gap: 7px; text-align: left; cursor: pointer; white-space: nowrap; padding: 5px 9px 5px 7px; border-radius: 4px;
+  background: rgba(0,0,0,.25); border: 1px solid rgba(201,164,92,.28); color: var(--ink); font-size: 12.5px; }
+.st-chip:hover, .st-chip:focus-visible { border-color: var(--gold); background: rgba(201,164,92,.14); color: var(--gold-bright); }
+.st-ic { display: inline-flex; color: var(--gold-bright); flex: none; }
+.st-tx { overflow: hidden; text-overflow: ellipsis; }
+.help-start { margin: 14px 0 0; }
+@media (max-width: 1180px) {
+  .start { top: var(--topbar-h); left: 0; right: 0; max-width: none; padding: 5px 6px 5px 8px; border-radius: 0; border-left: none; border-right: none; border-top: none;
+    display: flex; gap: 6px; }
+  .st-title { display: none; }
+  .st-list { flex: 1; flex-direction: row; gap: 5px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); padding-right: 24px; }
+  .st-list::-webkit-scrollbar { display: none; }
+  .st-chip { flex: none; padding: 6px 10px 6px 8px; }
+  .st-close { width: 28px; height: 28px; flex: none; }
+}
+
 /* ---------- minimap ---------- */
 #minimap-wrap { position: fixed; left: calc(12px + var(--dock-left, 0px)); bottom: 12px; z-index: 11; padding: 5px; }
 #minimap { display: block; cursor: pointer; border-radius: 3px; touch-action: none; }
@@ -525,10 +550,9 @@ body.panel-open #lens-area { right: calc(394px + var(--dock-right, 0px)); }
   #minimap-wrap { display: none; bottom: 64px; left: 8px; }
   body.minimap-on #minimap-wrap { display: block; }
   .minimap-toggle {
-    display: grid; place-items: center; position: fixed; left: 8px; bottom: 60px; z-index: 11; width: 38px; height: 38px; padding: 0;
+    display: grid; place-items: center; position: fixed; right: 8px; bottom: 60px; z-index: 11; width: 38px; height: 38px; padding: 0;
     cursor: pointer; color: var(--gold-bright); border-radius: 50%;
   }
-  body.minimap-on .minimap-toggle { bottom: auto; top: calc(var(--topbar-h) + 10px); }
   body.panel-open .minimap-toggle, body.panel-open #minimap-wrap { display: none; }
 
   #city-panel {

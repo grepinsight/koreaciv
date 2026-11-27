@@ -37,8 +37,11 @@ export function buildLine(build) {
   return t("help.build", { name: esc(build.name || PRODUCT), version: esc(build.version), commit: esc(build.commit || "?"), built: esc(build.built || build.built_at || "?") });
 }
 
-/** build: the build stamp (data/build.json) or null; the version line under the credits comes from it. */
-export function initHelp(build = null) {
+/**
+ * build: the build stamp (data/build.json) or null; the version line under the credits comes from it.
+ * onStart: called by the sheet's button that brings the starting points back (app/start.js).
+ */
+export function initHelp(build = null, { onStart = null } = {}) {
   const modal = document.getElementById("help");
   if (!modal) return { open() {}, close() {}, get isOpen() { return false; } };
   const card = modal.querySelector(".help-card");
@@ -51,6 +54,7 @@ export function initHelp(build = null) {
       <section><h3>${t(`help.${title}`)}</h3>${rows.map(([keys, what]) => `
         <div class="help-row"><span class="keys">${keys.map((k) => `<kbd>${keyCap(k)}</kbd>`).join("")}</span><span>${t(`help.${what}`)}</span></div>`).join("")}
       </section>`).join("")}</div>
+    ${onStart ? `<p class="help-start"><button type="button" class="btn" data-start>${icon("terrain", "🗺️", { size: 15 })}<span>${t("start.reopen")}</span></button></p>` : ""}
     <p class="help-foot">${t("help.foot", { product: PRODUCT, credit: t("common.credit") })}</p>
     <p class="help-foot help-build" id="build-stamp">${buildLine(build)}</p>`;
   };
@@ -64,12 +68,16 @@ export function initHelp(build = null) {
     restore = null;
   };
   modal.addEventListener("click", (e) => {
-    if (e.target === modal || e.target.closest("[data-close]")) close();
+    if (e.target.closest("[data-start]")) {
+      close();
+      onStart();
+    } else if (e.target === modal || e.target.closest("[data-close]")) close();
   });
   modal.addEventListener("keydown", (e) => {
     if (e.key !== "Tab") return;
-    e.preventDefault(); // the only focusable control is the close button
-    card.querySelector("[data-close]").focus();
+    e.preventDefault(); // two focusable controls at most: the close button and the starting-points button
+    const stops = [...card.querySelectorAll("[data-close], [data-start]")];
+    stops[(stops.indexOf(document.activeElement) + (e.shiftKey ? stops.length - 1 : 1)) % stops.length].focus();
   });
 
   return {

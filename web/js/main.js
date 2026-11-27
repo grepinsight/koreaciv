@@ -19,6 +19,7 @@ import { resourceFilterSig, layerActive, layerError, Z as LAYER_Z } from "./rend
 import { installExtensions } from "./ext/index.js";
 import { initShare } from "./app/share.js";
 import { initHelp } from "./app/help.js";
+import { initStart } from "./app/start.js";
 import { setCurrency, isMoney } from "./format.js";
 import { NATION, PRODUCT, TERMS } from "./locale.js";
 import { t, getLang, initLang, onLangChange, applyDom, localize } from "./i18n.js";
@@ -133,7 +134,8 @@ async function main() {
     url.schedule();
   });
   const pedia = initPedia({ world, nation, lenses: lensFile, sources, w, resources, states, missing, build });
-  const help = initHelp(build);
+  let startStrip = null; // the starting points (app/start.js), made once the app API exists
+  const help = initHelp(build, { onStart: () => startStrip?.show() });
 
   // --- static layer cache ----------------------------------------------------------------------------------------
   // Tiles, glyphs, rivers, borders, labels and resources are rendered into an offscreen canvas covering the view
@@ -1402,6 +1404,7 @@ async function main() {
     app.invalidate();
     events.emit("lang", lang);
   });
+  const linked = location.hash.length > 1; // opened on a link to a view: the starting points stay out of its way
   resize();
   setLens(null);
   dock.render(null, null);
@@ -1413,6 +1416,8 @@ async function main() {
   const kickEager = () => { if (!eagerKicked) { eagerKicked = true; EAGER_DATA.forEach((n) => loadData(n)); } };
   requestAnimationFrame(() => setTimeout(kickEager, 0));
   setTimeout(kickEager, 400);
+  startStrip = initStart(app, { linked });
+  app.start = startStrip;
   // Extensions load after the first frame is on its way; a missing extension folder is fine.
   installExtensions(app);
 }

@@ -16,10 +16,11 @@ import panel from "./i18n/panel.js";
 import report from "./i18n/report.js";
 import search from "./i18n/search.js";
 import share from "./i18n/share.js";
+import start from "./i18n/start.js";
 import topbar from "./i18n/topbar.js";
 
 export const LANGS = ["ko", "en"];
-export const AREAS = { advisors, almanac, city, common, help, layers, lenses, map, panel, report, search, share, topbar };
+export const AREAS = { advisors, almanac, city, common, help, layers, lenses, map, panel, report, search, share, start, topbar };
 export const STORAGE_KEY = "koreaciv.lang";
 
 let lang = "en";

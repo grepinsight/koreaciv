@@ -1,0 +1,140 @@
+// The starting points: a small strip on the first screen with one line per comparison found in the data
+// (app/stories.js). A line flies the camera to the place it names and opens the lens or the panel that shows it.
+// The strip can be closed, stays closed on later visits (localStorage), and comes back from the help sheet.
+import { esc, compact, int } from "../format.js";
+import { icon, glyph } from "../ui/icon.js";
+import { formatLensValue } from "../ui/lenses.js";
+import { t, getLang, onLangChange } from "../i18n.js";
+import { computeStories } from "./stories.js";
+
+export const STORAGE_KEY = "koreaciv.start";
+const CLOSED = "closed";
+
+const stored = () => { try { return localStorage.getItem(STORAGE_KEY); } catch { return null; } };
+const store = (v) => {
+  try {
+    if (v) localStorage.setItem(STORAGE_KEY, v);
+    else localStorage.removeItem(STORAGE_KEY);
+  } catch { /* private mode: the choice lasts for this visit */ }
+};
+
+/**
+ * app: the extension API (main.js). opts.linked: the page was opened on a link to a view (a hash), which the strip
+ * must not sit on top of. Returns {show(), hide(), get isOpen()}.
+ */
+export function initStart(app, { linked = false } = {}) {
+  const el = document.getElementById("start");
+  if (!el) return { show() {}, hide() {}, get isOpen() { return false; } };
+  const { world, cities, nation, lenses, states } = app.data;
+  let wonders = null;
+  let stories = [];
+  let open = false;
+  let marked = null; // the highlight a lens story put on the map...
+  let markedLens = null; // ...and the lens it belongs to
+
+  const stateOf = (c) => (states || world.states || []).find((s) => s.fips === c.state_fips);
+  // "대구 군위군" in Korean (six 시군구 are called 중구); the romanized name in English.
+  const countyName = (index) => {
+    const c = world.counties[index];
+    return getLang() === "en" ? c.name_en || c.name : `${stateOf(c)?.abbr ?? ""} ${c.name}`.trim();
+  };
+  const placeName = (p) => (getLang() === "en" ? p.name_en || p.name : p.short || p.name);
+  const lensNumber = (lens, v) => {
+    if (lens.id === "vote_margin") return `${v >= 0 ? "+" : "−"}${formatLensValue(lens, Math.abs(v))}`;
+    return lens.format === "float" ? v.toFixed(2) : formatLensValue(lens, v);
+  };
+  const industry = (key) => String(nation.industries?.[key] || key).replace(/\s*\(.*\)\s*$/, "");
+
+  function line(s) {
+    if (s.kind === "lens") {
+      const p = { lens: s.lens.name, a: countyName(s.a.county), av: lensNumber(s.lens, s.a.v), b: countyName(s.b.county), bv: lensNumber(s.lens, s.b.v) };
+      return { ic: glyph(s.lens, 15), text: t(`start.${s.id}`, p), tip: t("start.tip_lens", { lens: s.lens.name, unit: s.lens.unit, a: p.a }) };
+    }
+    if (s.kind === "city") {
+      const a = placeName(s.city);
+      return { ic: icon("pop", "🏙️", { size: 15 }), text: t("start.specialty", { a, industry: industry(s.industry), lq: int(Math.round(s.lq)) }), tip: t("start.tip_city", { a }) };
+    }
+    const a = placeName(s.a);
+    return {
+      ic: icon("pedia", "🏛️", { size: 15 }),
+      text: t("start.wonder", { a, av: compact(s.a.metrics.visits), b: placeName(s.b), bv: compact(s.b.metrics.visits), year: s.year ?? "" }),
+      tip: t("start.tip_wonder", { a }),
+    };
+  }
+
+  function render() {
+    stories = computeStories({ world, cities, nation, lenses, wonders });
+    el.innerHTML = `<span class="st-title">${esc(t("start.title"))}</span>
+      <div class="st-list">${stories.map((s, k) => {
+        const l = line(s);
+        return `<button type="button" class="st-chip" data-k="${k}" title="${esc(l.tip)}"><span class="st-ic">${l.ic}</span><span class="st-tx">${esc(l.text)}</span></button>`;
+      }).join("")}</div>
+      <button type="button" class="icon-btn st-close" aria-label="${esc(t("start.close"))}" title="${esc(t("start.close"))}">${icon("close", "✕", { size: 12 })}</button>`;
+  }
+
+  const cellsOf = (index) => {
+    const out = [];
+    const county = world.county || [];
+    for (let i = 0; i < county.length; i++) if (county[i] === index) out.push(i);
+    return out;
+  };
+  function unmark() {
+    if (marked && app.state.highlight === marked) app.setHighlight(null);
+    marked = markedLens = null;
+  }
+  function go(s) {
+    unmark();
+    const fit = app.cam.fitScale;
+    if (s.kind === "lens") {
+      app.clearSelection();
+      app.setLens(s.lens.id);
+      const first = cellsOf(s.a.county);
+      marked = { cells: new Set([...first, ...cellsOf(s.b.county)]) };
+      markedLens = s.lens;
+      app.setHighlight(marked);
+      const b = app.highlightBounds({ cells: new Set(first) });
+      // The first place with its surroundings: a lens is read against its neighbours.
+      if (b) app.fitBounds(b.x0, b.y0, b.x1, b.y1, { padLeft: 90, padRight: 90, padTop: 90, padBottom: 90, maxScale: fit * 3.2 });
+    } else if (s.kind === "city") {
+      app.selectCity(s.city, { fly: true });
+    } else {
+      app.clearSelection();
+      app.flyTo(s.a.x, s.a.y, Math.min(app.cam.maxScale, fit * 9));
+    }
+  }
+
+  const sync = () => { el.hidden = !open || !!app.mode || !stories.length; };
+  function show() {
+    open = true;
+    store(null);
+    render();
+    sync();
+  }
+  function hide() {
+    open = false;
+    store(CLOSED);
+    unmark();
+    sync();
+  }
+
+  el.addEventListener("click", (e) => {
+    if (e.target.closest(".st-close")) return hide();
+    const chip = e.target.closest(".st-chip");
+    if (chip) go(stories[+chip.dataset.k]);
+  });
+  onLangChange(() => { if (open) render(); });
+  app.on("mode", sync);
+  // Another lens takes the map: the two outlines belong to the story's lens.
+  app.on("lens", (lens) => { if (marked && lens !== markedLens) unmark(); });
+  app.loadData("wonders").then((d) => {
+    wonders = d;
+    if (open) { render(); sync(); }
+  });
+
+  if (!linked && stored() !== CLOSED) {
+    open = true;
+    render();
+    sync();
+  }
+  return { show, hide, get isOpen() { return open && !el.hidden; } };
+}
