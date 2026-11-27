@@ -24,7 +24,7 @@ from . import counties as county_table
 from .cities import nearest_land
 
 REQUIRES = ["_world", "_county_points", "mois_population", "kosis_grdp", "nts_income", "kosis_census",
-            "kosis_occupation", "kosis_births", "kosis_foreign", "nec_election"]
+            "kosis_occupation", "kosis_births", "kosis_foreign", "nec_election", "_transit"]
 PRODUCES = ["lenses.json"]
 
 GROUPS = [
@@ -168,6 +168,26 @@ LAND_LENSES = {
                 "육각형 육지 가운데 시가화 건조지역의 비율입니다(MODIS IGBP 분류 13, 500 m). koreaciv가 계산한 값입니다."),
         },
     ),
+}
+
+
+# Distance, not a station count: a 3 km hex holds zero to five stations, so a count would show the same few
+# dozen hexes as the station dots do. Distance also shows the edge of each network and the gaps inside it.
+SUBWAY_LENS = {
+    "id": "subway_distance", "group": "life", "name": bi("Subway distance", "지하철역까지 거리"), "icon": "l-commute",
+    "emoji": "🚉", "unit": bi("km to the nearest station", "가장 가까운 역까지 km"), "format": "float", "scale": "log",
+    "ramp": ["#fff3b0", "#f6c85f", "#e07b39", "#a23b5a", "#4a2a6a", "#17142b"], "higher_is": "neutral",
+    "source": "osm_subway", "domain": [0.5, 50],
+    "note": bi("Only six metro regions have a subway. Beyond 50 km a hex is drawn in the darkest colour, which is "
+               "most of the country: dark means far from a station, not a bad score.",
+               "도시철도는 여섯 권역에만 있습니다. 50 km를 넘으면 가장 어두운 색으로 칠하며 국토 대부분이 그렇습니다. 어두운 "
+               "색은 역에서 멀다는 뜻이지 나쁜 점수가 아닙니다."),
+    "description": bi(
+        "Straight-line distance from the centre of the hex to the nearest subway, light-rail or commuter-rail "
+        "station, in km, measured across water too. Computed by koreaciv from the station points of transit.json. "
+        "The colour scale is logarithmic from 0.5 to 50 km.",
+        "육각형 중심에서 가장 가까운 지하철, 경전철, 광역전철 역까지의 직선거리(km)이며 바다도 가로질러 잽니다. "
+        "transit.json의 역 위치로 koreaciv가 계산한 값입니다. 색상은 0.5 km에서 50 km까지 로그 눈금입니다."),
 }
 
 
@@ -350,6 +370,8 @@ def build() -> None:
             )
     else:
         print("    _world has no land-cover shares (pct) yet: land lenses skipped")
+
+    lenses.append({**SUBWAY_LENS, "values": load_interim("_transit")["hex_station_km"]})
 
     for lens in lenses:
         if "domain" in lens:  # fixed by the lens itself (categorical, symmetric, or a named threshold)

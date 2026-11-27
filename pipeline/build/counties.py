@@ -27,7 +27,7 @@ from .city_model import cities_of
 from .growth import BASELINE_YEAR, Growth
 
 REQUIRES = ["_world", "kr_boundaries", "mois_population", "kosis_grdp", "nts_income", "kosis_census",
-            "kosis_occupation", "kosis_births", "kosis_foreign", "nec_election"]
+            "kosis_occupation", "kosis_births", "kosis_foreign", "nec_election", "_transit"]
 PRODUCES = ["counties.json", "_county_points"]
 
 ELDER_FROM = 65
@@ -99,6 +99,7 @@ class Units:
         self.births = load_interim("kosis_births")["counties"]
         self.foreign = load_interim("kosis_foreign")["counties"]
         self.election = load_interim("nec_election")["counties"]
+        self.transit = load_interim("_transit")["counties"]
         self.growth = Growth(self.population, self.population["year"])
         bands = self.population["five_year"]["bands"]
         self._elder = band_range(bands, ELDER_FROM, None)
@@ -129,6 +130,7 @@ class Units:
             "fertility": self.births.get(geoid),
             "foreign": self.foreign.get(geoid),
             "election": self.election.get(geoid),
+            "transit": self.transit.get(geoid),
         }
 
 
@@ -355,6 +357,24 @@ FIELDS = [
         f"Ballots cast divided by electors in the {_ELECTION.en}, including early, postal and overseas ballots. {_OURS.en}",
         f"{_ELECTION.ko}의 투표수를 선거인수로 나눈 값입니다. 사전투표, 거소투표, 재외투표를 포함하며 {_OURS.ko}"),
         lambda u: share((u["election"] or {}).get("cast"), (u["election"] or {}).get("electors"))),
+    Field("subway_stations", bi("Subway stations", "지하철역"), "int", bi("stations", "개"), "neutral", "osm_subway", bi(
+        "Subway, light-rail and commuter-rail stations whose point falls in the 시군구 (transit.json: a transfer "
+        f"station counts once). {_OURS.en} Zero outside the six metro regions.",
+        f"시군구 안에 점이 놓인 지하철, 경전철, 광역전철 역의 수입니다(transit.json 기준, 환승역은 한 번만 셉니다). {_OURS.ko} "
+        "도시철도가 있는 여섯 권역 밖에서는 0입니다."),
+        lambda u: (u.get("transit") or {}).get("stations", 0)),
+    Field("subway_boardings", bi("Subway boardings per resident", "주민 1인당 지하철 승차"), "float",
+          bi("boardings a day per resident", "주민 1명당 하루 승차"), "neutral", "seoul_subway_card", bi(
+        "Boardings a day at the 시군구's stations divided by its registered residents: riders who enter there, "
+        f"wherever they live, so office districts read far above 1. {_OURS.en} From the operators' station files "
+        "(the Seoul card files, Korail, and the 부산, 대구, 광주, 대전, 인천 and 용인 operators), each over its own "
+        "period. Stations without a file (신분당선, 김포골드라인, 의정부경전철, GTX-A, 부산김해경전철) add nothing, so a "
+        "시군구 served by them reads low. Null where no station has a figure.",
+        f"시군구 안 역의 하루 승차 인원을 주민등록인구로 나눈 값입니다. 사는 곳과 관계없이 그 역에서 타는 사람을 세므로 "
+        f"업무지구는 1을 크게 넘습니다. {_OURS.ko} 운영기관의 역별 파일(서울 교통카드, 한국철도공사, 부산, 대구, 광주, 대전, "
+        "인천, 용인)을 각 파일의 기간대로 썼습니다. 파일이 없는 역(신분당선, 김포골드라인, 의정부경전철, GTX-A, "
+        "부산김해경전철)은 더해지지 않아 그런 역이 있는 시군구는 낮게 나옵니다. 수치가 있는 역이 없으면 값이 없습니다."),
+        lambda u: share(u["transit"]["on"], u["population"]) if (u.get("transit") or {}).get("counted") else None),
     _land_field("forest"), _land_field("farmland"), _land_field("developed"),
     Field("cbsa", bi("City", "도시"), "text", None, "neutral", "kr_boundaries", bi(
         "cities.json id of the city the 시군구 belongs to: its 특별시 or 광역시 for a 구 or 군 inside one, otherwise itself.",

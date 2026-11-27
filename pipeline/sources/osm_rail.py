@@ -66,8 +66,9 @@ class OsmRail(Source):
         lines = ways_to_lines(tracks, line_name)
         if len(lines) != len(tracks):
             raise ValueError(f"{len(tracks) - len(lines)} rail ways came without geometry")
-        for ln, cls in zip(lines, classes):
+        for ln, cls, way in zip(lines, classes, tracks):
             ln["class"] = cls
+            ln["id"] = way["id"]  # the transit builder finds by id the track a subway service shares
         by_class = Counter(classes)
         hs_names = Counter(ln["name"] for ln in lines if ln["class"] == HIGH_SPEED)
         km = {c: sum(haversine_km(a, b) for ln in lines if ln["class"] == c for a, b in zip(ln["line"], ln["line"][1:]))

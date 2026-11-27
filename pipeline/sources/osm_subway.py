@@ -85,8 +85,8 @@ def group_lines(relations: list[dict], ways: dict[int, dict], nodes: dict[int, d
 
     Every relation of one line in one system lands in one line, whatever its direction or pattern; the same
     name in two systems (부산 1호선, 대구 1호선) stays two lines because the system is part of the key.
-    `ways` are the line's distinct track ways ({id, railway, line}); `stops` its distinct stop nodes
-    ({id, name, name_en, lon, lat}).
+    `ways` are the line's distinct track ways ({id, railway, line}), those of its longest relation first;
+    `stops` its distinct stop nodes ({id, name, name_en, lon, lat}).
     """
     grouped: dict[tuple[str, str], list[dict]] = defaultdict(list)
     for rel in relations:
@@ -96,22 +96,25 @@ def group_lines(relations: list[dict], ways: dict[int, dict], nodes: dict[int, d
             grouped[(system_of(name), name)].append(rel)
     lines = []
     for (system, name), rels in sorted(grouped.items()):
-        way_ids, stop_ids, longest = {}, {}, 0.0
+        way_ids, stop_ids, lengths = {}, {}, {}
         for rel in rels:
-            km = 0.0
+            track = [ways[m["ref"]] for m in rel.get("members", [])
+                     if m["type"] == "way" and m["ref"] in ways and m.get("role", "") in ("", "forward", "backward")]
+            track = [w for w in track if (w.get("tags") or {}).get("railway") in TRACK
+                     and "service" not in w["tags"] and len(w.get("geometry") or []) >= 2]
+            lengths[rel["id"]] = (sum(haversine_km((a["lon"], a["lat"]), (b["lon"], b["lat"]))
+                                      for w in track for a, b in zip(w["geometry"], w["geometry"][1:])), track)
+        # Longest relation first: the builder keeps the first track it meets on a corridor, so the full-length
+        # pattern of one direction draws the line and the other relations only add their branches.
+        for rel in sorted(rels, key=lambda r: (-lengths[r["id"]][0], r["id"])):
+            for way in lengths[rel["id"]][1]:
+                way_ids[way["id"]] = None
             for m in rel.get("members", []):
-                if m["type"] == "way" and m["ref"] in ways and m.get("role", "") in ("", "forward", "backward"):
-                    way = ways[m["ref"]]
-                    tags = way.get("tags") or {}
-                    if tags.get("railway") in TRACK and "service" not in tags and len(way.get("geometry") or []) >= 2:
-                        way_ids[m["ref"]] = None
-                        geom = way["geometry"]
-                        km += sum(haversine_km((a["lon"], a["lat"]), (b["lon"], b["lat"])) for a, b in zip(geom, geom[1:]))
-                elif m["type"] == "node" and m.get("role", "").startswith("stop") and m["ref"] in nodes:
+                if m["type"] == "node" and m.get("role", "").startswith("stop") and m["ref"] in nodes:
                     tags = nodes[m["ref"]].get("tags") or {}
                     if tags.get("name") and tags.get("railway") != "construction":
                         stop_ids[m["ref"]] = None
-            longest = max(longest, km)
+        longest = max(km for km, _ in lengths.values())
         if not way_ids or not stop_ids:
             continue
         tags = [r.get("tags") or {} for r in rels]
