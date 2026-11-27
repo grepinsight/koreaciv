@@ -48,6 +48,9 @@ NUCLEAR_SITE_WRI = {"고리": "Kori", "새울": "Shin-Kori", "월성": "Wolsong"
 NEW_UNIT_PREFIX = "신"  # 신고리, 신월성 and 신한울 units stand on the 고리, 월성 and 한울 sites
 _NOISE = re.compile(r"\s*\([^)]*\)|\s+power station$", re.I)
 
+# What a tooltip says about where a site's number comes from: [every other type, nuclear].
+SOURCE_NOTE = ("WRI Global Power Plant Database: the fleet of about 2019.",
+               "원자력안전위원회 unit list (current units); placed at the plant's point in the WRI database.")
 LEFT_OUT = ("Mines, steel mills, semiconductor fabs and shipyards are not shown: no key-free public source gives "
             "them as points with a size. Batteries and rooftop solar are not in the plant database.")
 
@@ -185,7 +188,7 @@ def cluster(type_id: str, plants: list[dict], loc: SiteLocator, min_mw: float) -
             detail = f"{len(group)} plants in this hex: " + "; ".join(
                 f"{p['name']} {p['mw']:,.0f} MW" + (f" ({p['detail']})" if p["detail"] else "") for p, _ in group)
         items.append({"type": type_id, "name": site_name([p["name"] for p, _ in group]), "value": round(total),
-                      "detail": detail, "plants": len(group), **at})
+                      "detail": detail, "plants": len(group), "source_note": SOURCE_NOTE[type_id == "nuclear"], **at})
     return items, lost
 
 
@@ -207,7 +210,7 @@ def summarize(items: list[dict], types: list[dict], national: dict) -> dict:
     return {
         "note": "Totals of the mapped sites only: each type has a size floor (see its description) and the plant "
                 "database stops at about 2019, so these are not a 시도's or the nation's full capacity. "
-                f"`published` is the nation's installed capacity at the end of each year. {LEFT_OUT}",
+                f"The published figure is the nation's installed capacity at the end of the year. {LEFT_OUT}",
         "mapped_mw": mapped,
         "published": {y: v["total"] for y, v in sorted(national["years"].items())},
         "published_by_source": national["years"][newest]["by_source"],

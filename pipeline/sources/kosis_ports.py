@@ -3,7 +3,7 @@
 
 The table is monthly, in revenue tons (R/T), for 31 ports plus 기타 (all other ports together). process()
 adds the twelve months of YEAR: all cargo, the part to and from abroad, the part between Korean ports
-(연안), and imports and exports.
+(연안), and imports and exports (the inbound and outbound rows less their coastal cargo).
 """
 
 from __future__ import annotations
@@ -37,7 +37,8 @@ def yearly(grid: kosis.Grid, year: int = YEAR) -> dict[str, dict[str, int]]:
             row.update(tons=column_sum(values, "계"), foreign=column_sum(values, "수출입계"),
                        coastal=column_sum(values, "연안"))
         elif direction in (IMPORT, EXPORT):
-            row["imports" if direction == IMPORT else "exports"] = column_sum(values, "수출입계")
+            # An inbound or outbound row counts coastal cargo too; without it, what is left crossed the border.
+            row["imports" if direction == IMPORT else "exports"] = column_sum(values, "계") - column_sum(values, "연안")
     return out
 
 
