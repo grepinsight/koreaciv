@@ -1,7 +1,8 @@
 """Cargo handled by each trade port (무역항) in one calendar year, from the port cargo table of
 해양수산부 (the Ministry of Oceans and Fisheries) on KOSIS.
 
-The table is monthly, in revenue tons (R/T), for 31 ports plus 기타 (all other ports together). process()
+The table is monthly, in revenue tons (R/T), for 30 ports by name plus 기타 (all other ports together):
+Korea designates 31 trade ports, and 서울항 has no row of its own. process()
 adds the twelve months of YEAR: all cargo, the part to and from abroad, the part between Korean ports
 (연안), and imports and exports (the inbound and outbound rows less their coastal cargo).
 """
@@ -49,7 +50,7 @@ class KosisPorts(Source):
         publisher=f"해양수산부 (Ministry of Oceans and Fisheries); KOSIS {ORG}/{TABLE}",
         homepage="https://kosis.kr/",
         license="KOGL (공공누리); see the table page on KOSIS",
-        description=f"Cargo through each of the 31 trade ports in {YEAR}, in revenue tons (R/T, the unit port "
+        description=f"Cargo through each of the 30 trade ports the table lists by name in {YEAR}, in revenue tons (R/T, the unit port "
         "dues are charged on: a ton of weight or a cubic metre of volume, whichever is larger), the twelve "
         "monthly figures added up. Foreign cargo is imports plus exports; coastal cargo moves between Korean ports.",
         used_for=["Ports"],

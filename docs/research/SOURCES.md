@@ -184,7 +184,7 @@ Status words: VERIFIED (fetched and read), PARTIAL (fetched, but incomplete cove
 
 ### C14. Ports and airports: VERIFIED
 
-- Ports: KOSIS `146 / DT_MLTM_1310` 해양수산부 "외내항 품목별 화물 입출항현황", monthly 2011-01 to 2026-09, unit R/T (revenue tons), 31 ports x 33 cargo groups x (전체, 수입, 수출). Downloaded for 2025-12: `"총계","총계","전체",136957286,116672532,12462008,104210524,20284754`; `"부산",...,39330160,...`; `"인천",...,13056992,...`; `"평택·당진",...,10952142,...`. Columns: 계, 수출입계, 국적선, 외국선, 연안. Sum 12 months for a year. No coordinates (31 names, geocode once by hand or from OSM).
+- Ports: KOSIS `146 / DT_MLTM_1310` 해양수산부 "외내항 품목별 화물 입출항현황", monthly 2011-01 to 2026-09, unit R/T (revenue tons), 30 named ports plus 기타 x 33 cargo groups x (전체, 수입, 수출). Downloaded for 2025-12: `"총계","총계","전체",136957286,116672532,12462008,104210524,20284754`; `"부산",...,39330160,...`; `"인천",...,13056992,...`; `"평택·당진",...,10952142,...`. Columns: 계, 수출입계, 국적선, 외국선, 연안. Sum 12 months for a year. No coordinates (31 names, geocode once by hand or from OSM).
 - FAILED: data.go.kr port datasets (`15050707`, `15050709`, `15050714`) are link type and redirect to PORT-MIS.
 - Airports: data.go.kr `15002610` 한국공항공사 공항별 여객실적 (2025), 2,424 bytes, CP949, 47 rows. Columns `연도,공항,노선,정기_부정기여부,여객성인도착,여객성인출발,여객유아도착,여객유아출발`. Rows: `2025,인천_INCHEON,국제선,정기,36225545,36182318,150470,162832`; `2025,김포 _GIMPO,국내선,정기,8901141,8864667,80406,81104`. Includes 인천. OSM `aeroway=aerodrome`: 101 objects for coordinates.
 - Also KOSIS `381 / DT_920005_B001` 공항별 통계 (monthly, 2005 to 2026-10), metadata only.
