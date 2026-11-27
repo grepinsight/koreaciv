@@ -581,9 +581,10 @@ body.listing-open #lens-area { right: calc(394px + var(--dock-right, 0px)); }
   .yields, .yield-parts { gap: 8px; }
   .yield { font-size: 12.5px; gap: 4px; }
   .search { flex: 0 1 150px; min-width: 112px; }
-  /* With a panel open there is no room for the dock beside the minimap: hide the minimap, give the dock the width. */
-  body.panel-open #minimap-wrap { display: none; }
-  body.panel-open #lens-area { left: calc(12px + var(--dock-left, 0px)); }
+  /* With a panel or a listing open there is no room for the dock beside the minimap: hide the minimap, give the
+     dock the width (beside a listing the dock's last buttons lay under it). */
+  body:is(.panel-open, .listing-open) #minimap-wrap { display: none; }
+  body:is(.panel-open, .listing-open) #lens-area { left: calc(12px + var(--dock-left, 0px)); }
 }
 /* The yields row gives way first when the bar is short of room (topbar.js marks it .clipped). Phones scroll the
    whole bar instead. */
