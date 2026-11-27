@@ -696,7 +696,7 @@ def build() -> None:
     stations_out = [{
         "name": s["name"], "name_en": s["name_en"] or romanize(s["name"]), "x": s["x"], "y": s["y"], "cell": s["cell"],
         "county": s["county"], "cbsa": s["cbsa"], "state": s["state"], "place": s["place"],
-        "lines": [line_index[ln] for ln in s["lines"]], "on": s["on"], "off": s["off"], "riders": s["riders"],
+        "lines": sorted(line_index[ln] for ln in s["lines"]), "on": s["on"], "off": s["off"], "riders": s["riders"],
         "by_line": s["by_line"], "uncounted": s["uncounted"],
     } for s in stations]
 
