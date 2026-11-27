@@ -36,7 +36,7 @@ def dataset():
             "cover": [{"id": 0, "key": "none", "name": "None"}]
             + [{"id": i, "key": k, "name": k, "color": "#123456"} for i, k in enumerate(check.COVER_KEYS) if i],
         },
-        "states": [{"fips": "01", "abbr": "AL", "name": "Alabama"}, {"fips": "02", "abbr": "AK", "name": "Alaska"}],
+        "states": [{"fips": "01", "abbr": "AL", "name": "Alpha"}, {"fips": "02", "abbr": "AK", "name": "Beta"}],
         "counties": [{"geoid": "01001", "name": "A County", "state_fips": "01"},
                      {"geoid": "01003", "name": "B County", "state_fips": "01"}],
         "rivers": [{"name": "Big", "rank": 1, "pts": [1.0, 1.0, 50.0, 30.0]}],
@@ -58,9 +58,9 @@ def dataset():
     small = {k: (None if v is None else v / 2) for k, v in YIELDS.items()}
     land = {k: (0.5 if k == "forest" else 0.0) for k in check.PCT_KEYS}
     energy = {"unit": "MW", "total": 100, "by_type": {"nuclear": 100}, "sites": {"nuclear": 1}, "note": "mapped sites only"}
-    states = [{"fips": "01", "abbr": "AL", "name": "Alabama", **ECON, "ranks": ranks,
+    states = [{"fips": "01", "abbr": "AL", "name": "Alpha", **ECON, "ranks": ranks,
                "label": {"x": 10, "y": 10, "angle": 0, "size": 12}, "land": land, "energy": energy},
-              {"fips": "02", "abbr": "AK", "name": "Alaska", **ECON, "yields": small,
+              {"fips": "02", "abbr": "AK", "name": "Beta", **ECON, "yields": small,
                "ranks": {k: (None if v is None else 2) for k, v in ranks.items()}, "land": None,
                "energy": {**energy, "total": 0, "by_type": {"nuclear": 0}, "sites": {"nuclear": 0}}}]
     nation = {"vintage": "Residents 2025", "year": 2025, "gdp_vintage": None, "nation": NATION, "industries": {"agriculture": "Agriculture"},
@@ -68,24 +68,24 @@ def dataset():
                          for k in check.YIELD_KEYS]}
     # Population 2000 + 1000 spread as density over full-land cells → conserves exactly.
     d0, d1 = 1000 / (2 * HEX_AREA), 2000 / (2 * HEX_AREA)
-    lenses = {"vintage": "ACS 2024 5-year", "groups": [{"id": "people", "name": "People"}],
+    lenses = {"vintage": "Census 2024", "groups": [{"id": "people", "name": "People"}],
               "lenses": [{"id": "density", "group": "people", "name": "Population", "icon": "l-people", "emoji": "*",
                           "unit": "people / km²", "format": "float", "scale": "log", "domain": [1, 2000],
-                          "ramp": ["#000000", "#ffffff"], "higher_is": "neutral", "source": "acs_5yr", "description": "d",
+                          "ramp": ["#000000", "#ffffff"], "higher_is": "neutral", "source": "census_2024", "description": "d",
                           "values": [d0, d0, None, d1, d1, None]}]}
-    sources = [{"id": "acs_5yr", "title": "ACS", "publisher": "Census", "homepage": "h", "license": "pd", "description": "d",
+    sources = [{"id": "census_2024", "title": "Census", "publisher": "Statistics Office", "homepage": "h", "license": "pd", "description": "d",
                 "used_for": ["lenses"], "vintage": "2024", "files": [{"file": "a", "url": "u", "retrieved": "t", "sha256": "s", "bytes": 1}]}]
     resources = {"types": [{"id": "nuclear", "name": "Nuclear", "category": "energy", "emoji": "*", "icon": "r-n", "color": "#e8d44d",
-                            "unit": "MW", "description": "≥ 1 MW", "source": "acs_5yr"}],
+                            "unit": "MW", "description": "≥ 1 MW", "source": "census_2024"}],
                  "items": [{"type": "nuclear", "name": "P", "x": 5.0, "y": 5.0, "cell": 0, "value": 100, "detail": "",
                             "state": "AL", "cbsa": "10000"}],
                  "summary": {"note": "mapped sites only", "national": {"nuclear": {"count": 1, "value": 100, "unit": "MW"}},
                              "states": {"AL": {"nuclear": {"count": 1, "value": 100, "unit": "MW"}}}}}
-    county_fields = [{"key": k, "label": k, "format": f, "unit": None, "higher_is": "neutral", "source": "acs_5yr",
+    county_fields = [{"key": k, "label": k, "format": f, "unit": None, "higher_is": "neutral", "source": "census_2024",
                       "description": "d"}
                      for k, f in [("geoid", "text"), ("name", "text"), ("state", "text"), ("population", "int"),
                                   ("land_km2", "km2"), ("density", "float"), ("poverty", "pct"), ("cbsa", "text")]]
-    counties = {"vintage": "ACS 2024 5-year", "fields": county_fields, "columns": [f["key"] for f in county_fields],
+    counties = {"vintage": "Census 2024", "fields": county_fields, "columns": [f["key"] for f in county_fields],
                 "rows": [["01001", "A County", "AL", 1000, 100.0, 10.0, 0.12, "10000"],
                          ["01003", "B County", "AL", 2000, 50.0, 40.0, None, None]]}
     interim = {

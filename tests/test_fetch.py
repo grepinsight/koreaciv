@@ -55,7 +55,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self.close_connection = True
                 return
             return self._send(200, BODY)
-        if path == "/table":  # sorted, pipe-delimited like an ACS table
+        if path == "/table":  # sorted, pipe-delimited like a census table
             body = b"GEO_ID|X\n0400000US01|1\n0500000US01001|2\n0500000US01003|3\n0600000US0100|4\n" + b"9" * 10000
             return self._send(200, body, "text/plain")
         if path in ("/cut-table", "/cut-table-once"):  # declares 500 bytes, hangs up inside the block

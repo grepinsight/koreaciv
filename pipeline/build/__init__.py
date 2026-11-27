@@ -53,7 +53,3 @@ def _order(mods: dict[str, ModuleType]) -> list[str]:
 _MODS = _discover()
 BUILDERS = {name: _MODS[name] for name in _order(_MODS)}
 
-
-def producers_of(outputs) -> list[str]:
-    """Builder names producing any of the given interim/web names."""
-    return [n for n, m in BUILDERS.items() if set(m.PRODUCES) & set(outputs)]
