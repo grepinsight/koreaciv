@@ -163,7 +163,18 @@ assert.equal(logTicks({ scale: "linear", domain: [0, 1] }), null);
     await cat.ensure(lens);
     assert.equal(lens.values.length, world.owner.length, `${lens.id}: one value per map cell`);
     assert.ok(lens.values.every((v, i) => v === null || world.owner[i] >= 0), `${lens.id}: values only on land`);
-    basis[lens.id] = lensStats(lens, world.owner, world.county).basis;
+    const stats = lensStats(lens, world.owner, world.county);
+    basis[lens.id] = stats.basis;
+    assert.equal(stats.own instanceof Map, stats.basis === "county", `${lens.id}: a 시군구 lens knows each 시군구's own figure`);
+    if (lens.id === "income") {
+      // Most hexes of a rural 군 hold its own figure; a hex across a border holds another value, and the tooltip
+      // must not name that hex's figure as the 군's.
+      const own = stats.own;
+      assert.ok(own.size > 100, "the own figure of most 시군구 is known");
+      let pure = 0, blended = 0;
+      world.county.forEach((c, i) => { if (c >= 0 && own.has(c) && lens.values[i] != null) (lens.values[i] === own.get(c) ? pure++ : blended++); });
+      assert.ok(pure > blended && blended > 0, `some hexes are means across a border (${blended}), most are not (${pure})`);
+    }
   }
   // The contract (docs/DATA_CONTRACTS.md, lenses.json): these use the hex's own people, shops or land.
   for (const id of ["density", "elderly", "extinction_risk", "forest", "academies", "cafes", "subway_distance"]) {

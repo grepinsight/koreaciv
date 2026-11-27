@@ -71,12 +71,16 @@ export function legendTicks(lens) {
 }
 const trimZero = (s) => s.replace(/(\d)\.0(?!\d)/, "$1");
 
-/** What a hex's tooltip says under a lens, as HTML: the value with its unit, and whose figure it is. */
-export function lensTipHtml(lens, v, stats, countyName) {
+/**
+ * What a hex's tooltip says under a lens, as HTML: the value with its unit, and whose figure it is. countyName and
+ * countyIndex: the 시군구 at the hex's centre (world.json counties).
+ */
+export function lensTipHtml(lens, v, stats, countyName, countyIndex = -1) {
   const p = { lens: esc(lens.name), value: `<b>${esc(formatLensValue(lens, v))}</b>`, county: esc(countyName || "") };
   if (!Array.isArray(lens.values)) return t("lenses.tip_loading", p);
   if (v == null || lens.format === "category") return t("lenses.tip_plain", p);
-  if (stats?.basis === "county" && countyName) return t("lenses.tip_county", p);
+  // A hex across a border holds the mean of the 시군구 in it: the name at its centre is then only where it lies.
+  if (stats?.basis === "county" && countyName) return t(stats.own?.get(countyIndex) === v ? "lenses.tip_county" : "lenses.tip_blend", p);
   return t(stats?.basis === "hex" ? "lenses.tip_hex" : "lenses.tip_plain", p);
 }
 

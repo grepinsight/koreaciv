@@ -29,7 +29,7 @@ export function showCellTooltip(mx, my, w, i, lens, showResources = true, lensSt
   if (o >= 0) {
     const county = raw.county?.[i] >= 0 ? raw.counties?.[raw.county[i]]?.name : "";
     lines.push(esc(placeLine(county, raw.states[o].name)));
-    if (lens) lines.push(`${glyph(lens, 13)} ${lensTipHtml(lens, lens.values?.[i], lensStats, county)}`);
+    if (lens) lines.push(`${glyph(lens, 13)} ${lensTipHtml(lens, lens.values?.[i], lensStats, county, raw.county?.[i] ?? -1)}`);
   } else if (o === FOREIGN) {
     lines.push(`<span class="muted">${t("map.tip_foreign")}</span>`);
   }

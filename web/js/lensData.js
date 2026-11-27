@@ -202,11 +202,15 @@ export function logTicks(lens) {
 
 const BASIS_MIN_HEXES = 8; // a 시군구 needs this many hexes to say anything about how its hexes vary
 const BASIS_SHARE = 0.3;
+const OWN_MIN_HEXES = 3;
+const OWN_SHARE = 0.5;
 
 /**
  * What a ready lens's values look like, counted once over the land cells: {n, nulls, none, beyond, basis}.
  *   none    cells a log lens holds as zero ("no shop here"); they get their own swatch
  *   beyond  cells above the top of the domain (drawn in the last colour)
+ *   own     for a "county" lens: Map<index into world.json counties, that 시군구's own figure>, for the 시군구 with
+ *           enough hexes to tell it from a border hex's mean (the others are absent)
  *   basis   "county" when a hex shows its 시군구's figure, "hex" when it shows its own. The file's `basis` wins; without
  *           it a lens counts as per 시군구 when it reports `coverage` (시군구 covered) and, inside a typical 시군구, a
  *           large share of the hexes hold the same value.
@@ -223,7 +227,7 @@ export function lensStats(lens, owner, county) {
     stats.n++;
     if (isNone(lens, v)) stats.none++;
     else if (pos(v) > 1 + 1e-9) stats.beyond++;
-    if (stats.basis || !lens.coverage || !county) continue;
+    if (stats.basis === "hex" || !county || (!stats.basis && !lens.coverage)) continue;
     const c = county[i];
     if (c == null || c < 0) continue;
     let m = perCounty.get(c);
@@ -239,6 +243,16 @@ export function lensStats(lens, owner, county) {
     }
     shares.sort((a, b) => a - b);
     stats.basis = shares.length && shares[shares.length >> 1] >= BASIS_SHARE ? "county" : "hex";
+  }
+  if (stats.basis === "county") {
+    // A hex on a border holds the mean of the 시군구 in it, so its value is not the figure of the 시군구 at its
+    // centre. A 시군구's own figure is the value most of its hexes share, where enough of them do to tell.
+    stats.own = new Map();
+    for (const [c, m] of perCounty) {
+      let total = 0, top = 0, value = null;
+      for (const [v, k] of m) { total += k; if (k > top) { top = k; value = v; } }
+      if (total >= OWN_MIN_HEXES && top / total >= OWN_SHARE) stats.own.set(c, value);
+    }
   }
   return stats;
 }
