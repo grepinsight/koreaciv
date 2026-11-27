@@ -30,6 +30,7 @@ TEXT: dict[str, list[str]] = {
         "catalog[].badge.labels.*", "cities.*.badge.label", "cities.*.badge.text", "industries.*.title", "rule.text",
         "rule.county_note", "vintage",
     ],
+    "flows.json": ["vintage.*", "rules.*"],
     "infrastructure.json": [
         "road_classes[].name", "rail_classes[].name", "port_tiers[].name", "airport_tiers[].name", "rules.*", "vintage.*",
     ],
@@ -70,6 +71,7 @@ NEUTRAL: dict[str, list[str]] = {
         "cities.*.districts[].id", "cities.*.districts[].sub", "cities.*.districts[].via", "cities.*.top[].ksic",
         "counties.*.districts[][]",
     ],
+    "flows.json": ["sources[]", "flows[].from", "flows[].to", "cities.*.to[][]", "cities.*.from[][]", "states.order[]"],
     "infrastructure.json": [
         "sources[]", "names[]", "road_classes[].id", "rail_classes[].id", "port_tiers[].id", "airport_tiers[].id",
         "ports[].id", "ports[].name", "ports[].located_by", "ports[].ref", "ports[].county", "ports[].cbsa",
