@@ -35,7 +35,8 @@ export async function sectionsFor(kind, place) {
 
 /**
  * Keeps the quick panel's extension sections in place: whenever the panel is filled (a selection, a language
- * change, a re-render), the sections for the selected place are added before its footer.
+ * change, a re-render), the sections for the selected place are added before its footer, once the footer is near
+ * the part of the panel on screen.
  */
 export function installPanelSections(app) {
   const panel = app.panels.element;
@@ -63,7 +64,20 @@ export function installPanelSections(app) {
       now.before(sec);
     }
   }
-  new MutationObserver(() => fill()).observe(panel, { childList: true });
-  changed.add(() => { panel.querySelectorAll("[data-ext-sec]").forEach((el) => el.remove()); fill(); });
-  fill();
+  // The sections stand at the foot of the panel and their files are large (the subway's is 350 kB, and for most
+  // cities it only says there is no station). They are asked for when the foot comes near the visible part of the
+  // panel, not when the panel opens: a glance at a city's numbers fetches nothing.
+  const near = typeof IntersectionObserver === "function"
+    ? new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) fill(); }, { root: panel, rootMargin: "0px 0px 240px 0px" })
+    : null;
+  const arm = () => {
+    const foot = panel.querySelector(".cp-foot");
+    if (!foot || panel.hidden) return;
+    if (!near) return void fill();
+    near.disconnect();
+    near.observe(foot);
+  };
+  new MutationObserver(arm).observe(panel, { childList: true });
+  changed.add(() => { panel.querySelectorAll("[data-ext-sec]").forEach((el) => el.remove()); arm(); });
+  arm();
 }
