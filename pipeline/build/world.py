@@ -19,6 +19,8 @@ from ..core.hexgrid import SQRT3, HexGrid
 from ..core.store import load_interim, save_interim, write_web
 from ..core.romanize import unit_name_en
 from ..core.text import bi, join
+from .cities import geometric_median, nearest_of, outline_centre
+from .city_model import cities_of
 
 REQUIRES = ["kr_boundaries", "natural_earth", "etopo", "modis_landcover", "osm_rivers", "mois_population"]
 PRODUCES = ["_world", "world.json"]
@@ -419,6 +421,41 @@ def named_island_hexes(islands: list[dict], cell_at, county_at) -> list[tuple[st
     return out
 
 
+def general_gu(bounds: dict, residents: dict[str, int], proj, grid: HexGrid, county: list[int]) -> list[dict]:
+    """The 일반구 of the 시 that the map draws as one unit, for search: [{code, name, name_en, geoid, cbsa, cell}].
+
+    `geoid` is the unit (the 시) and `cbsa` its city. `cell` is a hex of the unit: the one under the centre of
+    the 구's residents (the geometric median of its 행정동, as a city banner is placed), or the unit's hex
+    nearest to that point when the hex under it is water or another unit's. A 구 whose 시 owns no hex has no
+    cell (None)."""
+    index = {c["geoid"]: k for k, c in enumerate(bounds["counties"])}
+    city_of = {g: c.id for c in cities_of(bounds) for g in c.counties}
+    cells: dict[int, list[int]] = {}
+    for cell, k in enumerate(county):
+        if k >= 0:
+            cells.setdefault(k, []).append(cell)
+    centres: dict[str, list] = {}
+    for d in bounds["dongs"]:
+        x, y, area = outline_centre([[proj(lon, lat) for lon, lat in r] for r in d["rings"]])
+        centres.setdefault(d["code"][:5], []).append((x, y, area, residents.get(d["code"], 0)))
+    out = []
+    for c in bounds["counties"]:
+        if len(c["sgg"]) < 2:
+            continue
+        for part in c["sgg"]:
+            dongs = centres[part["code"]]
+            at = geometric_median([(x, y, pop) for x, y, _, pop in dongs])
+            if at is None:
+                total = sum(d[2] for d in dongs) or 1.0
+                at = sum(d[0] * d[2] for d in dongs) / total, sum(d[1] * d[2] for d in dongs) / total
+            under = grid.cell_at(*at)
+            cell = under if under >= 0 and county[under] == index[c["geoid"]] else nearest_of(
+                grid, cells.get(index[c["geoid"]], ()), *at)
+            out.append({"code": part["code"], "name": part["name"], "name_en": unit_name_en(part["name"]),
+                        "geoid": c["geoid"], "cbsa": city_of[c["geoid"]], "cell": cell})
+    return out
+
+
 def build() -> None:
     bounds = load_interim("kr_boundaries")
     ne = load_interim("natural_earth")
@@ -746,6 +783,7 @@ def build() -> None:
                        for s in states],
             "counties": [{"geoid": c["geoid"], "name": c["name"], "name_en": unit_name_en(c["name"]),
                           "state_fips": c["state_fips"]} for c in counties],
+            "general_gu": general_gu(bounds, residents, proj, grid, county),
             "rivers": rivers,
         },
     )

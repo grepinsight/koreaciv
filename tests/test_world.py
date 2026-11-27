@@ -136,6 +136,64 @@ class LandRuleTest(unittest.TestCase):
         self.assertEqual((world.OUTLINE_SHARE, world.OPEN_WATER_SHARE, world.GROUND_MIN_SHARE), (0.5, 0.5, 0.25))
 
 
+class GeneralGuTest(unittest.TestCase):
+    """일반구 of a 시 the map draws as one unit: the list search reads (world.json general_gu)."""
+
+    @staticmethod
+    def square(x: float, y: float, half: float = 0.2) -> list:
+        return [[(x - half, y - half), (x + half, y - half), (x + half, y + half), (x - half, y + half)]]
+
+    def bounds(self):
+        dongs = [
+            {"code": "4113510100", "rings": self.square(10, 10)}, {"code": "4113510200", "rings": self.square(90, 10)},
+            {"code": "4113110100", "rings": self.square(10, 60)},
+        ]
+        counties = [
+            {"geoid": "41130", "name": "성남시", "state_fips": "41",
+             "sgg": [{"code": "41131", "name": "수정구"}, {"code": "41135", "name": "분당구"}]},
+            {"geoid": "41150", "name": "의정부시", "state_fips": "41", "sgg": [{"code": "41150", "name": "의정부시"}]},
+        ]
+        return {"states": [{"fips": "41", "name": "경기도"}], "counties": counties, "dongs": dongs}
+
+    def test_a_gu_stands_on_the_hex_under_the_centre_of_its_residents(self):
+        grid = HexGrid.covering(200, 200, 25)
+        county = [0] * grid.size
+        got = world.general_gu(self.bounds(), {"4113510100": 100, "4113510200": 900, "4113110100": 5},
+                               lambda lon, lat: (lon, lat), grid, county)
+        self.assertEqual([(g["code"], g["name"], g["name_en"], g["geoid"], g["cbsa"]) for g in got],
+                         [("41131", "수정구", "Sujeong-gu", "41130", "41130"),
+                          ("41135", "분당구", "Bundang-gu", "41130", "41130")])
+        self.assertEqual(got[1]["cell"], grid.cell_at(90, 10))  # nine in ten of 분당's residents live there
+        self.assertEqual(got[0]["cell"], grid.cell_at(10, 60))
+
+    def test_a_centre_on_water_or_on_another_unit_moves_to_the_nearest_hex_of_its_own_city(self):
+        grid = HexGrid.covering(200, 200, 25)
+        own = grid.cell_at(160, 160)
+        county = [-1] * grid.size
+        county[grid.cell_at(90, 10)] = 1
+        county[own] = 0
+        got = world.general_gu(self.bounds(), {"4113510200": 900, "4113110100": 5}, lambda lon, lat: (lon, lat), grid,
+                               county)
+        self.assertEqual([g["cell"] for g in got], [own, own])
+
+    def test_built_world_lists_every_general_gu_of_the_boundaries(self):
+        try:
+            w = json.loads((WEB_DATA / "world.json").read_text())
+            bounds = json.loads((INTERIM / "kr_boundaries.json").read_text())["data"]
+        except FileNotFoundError as exc:
+            self.skipTest(f"not built: {exc}")
+        expected = sorted(m["code"] for c in bounds["counties"] if len(c["sgg"]) > 1 for m in c["sgg"])
+        self.assertEqual(sorted(g["code"] for g in w["general_gu"]), expected)
+        self.assertEqual(len(expected), 35)
+        city = {c["geoid"]: c["name"] for c in w["counties"]}
+        home = {g["name"]: city[g["geoid"]] for g in w["general_gu"]}
+        self.assertEqual((home["분당구"], home["일산동구"], home["영통구"], home["덕양구"]),
+                         ("성남시", "고양시", "수원시", "고양시"))
+        self.assertEqual(len(w["counties"]), 229)  # the 일반구 are beside the units, not among them
+        for g in w["general_gu"]:
+            self.assertEqual(w["counties"][w["county"][g["cell"]]]["geoid"], g["geoid"], g["name"])
+
+
 class NamedIslandTest(unittest.TestCase):
     def test_only_dokdo_is_named(self):
         self.assertEqual([i["name"] for i in world.NAMED_ISLANDS], ["독도"])  # not a rule for every islet

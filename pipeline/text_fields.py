@@ -110,7 +110,8 @@ NEUTRAL: dict[str, list[str]] = {
     ],
     "world.json": [
         "states[].fips", "states[].abbr", "states[].name", "states[].name_en", "counties[].geoid", "counties[].name",
-        "counties[].name_en", "counties[].state_fips", "rivers[].name", "tables.water[].color", "tables.cover[].key",
+        "counties[].name_en", "counties[].state_fips", "general_gu[].code", "general_gu[].name", "general_gu[].name_en",
+        "general_gu[].geoid", "general_gu[].cbsa", "rivers[].name", "tables.water[].color", "tables.cover[].key",
         "tables.cover[].color",
     ],
 }

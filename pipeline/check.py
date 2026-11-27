@@ -196,6 +196,20 @@ def check_world(r: Report, w) -> dict | None:
         if orphans:
             r.fail(f"world.json counties: {len(orphans)} have a state_fips that is not in states ({_sample(orphans)})")
 
+    gu = w.get("general_gu")
+    if not isinstance(gu, list) or not all(
+            isinstance(g, dict) and {"code", "name", "name_en", "geoid", "cbsa", "cell"} <= g.keys() for g in gu):
+        r.fail("world.json general_gu: must be a list whose entries have code, name, name_en, geoid, cbsa, cell")
+    else:
+        index = {c.get("geoid"): k for k, c in enumerate(counties) if isinstance(c, dict)}
+        county_cells = w.get("county") if isinstance(w.get("county"), list) else []
+        stray = [g["name"] for g in gu if g["geoid"] not in index or not isinstance(g["cell"], int)
+                 or not 0 <= g["cell"] < len(county_cells) or county_cells[g["cell"]] != index[g["geoid"]]]
+        if stray:
+            r.fail(f"world.json general_gu: {len(stray)} have no hex of their own 시 ({_sample(stray)})")
+        else:
+            r.ok(f"world.json general_gu: {len(gu)} 일반구 of {len({g['geoid'] for g in gu})} 시, each on a hex of its 시")
+
     ok = True
     owner = w.get("owner")
     ok &= check_cells(r, "world.json owner", owner, n, -2, len(states) - 1)

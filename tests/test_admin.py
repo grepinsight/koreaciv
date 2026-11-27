@@ -44,6 +44,7 @@ class AdminTableTest(unittest.TestCase):
         self.assertEqual((suwon["name"], suwon["state_fips"], suwon["kostat"]), ("수원시", "41", "31010"))
         self.assertEqual([m["code"] for m in suwon["sgg"]], ["41111", "41113", "41115", "41117"])
         self.assertEqual([m["kostat"] for m in suwon["sgg"]], ["31011", "31012", "31013", "31014"])
+        self.assertEqual([m["name"] for m in suwon["sgg"]], ["장안구", "권선구", "팔달구", "영통구"])
         self.assertFalse({"41111", "41113", "41115", "41117"} & set(self.by_geoid))
         self.assertEqual(self.dong_county["4111151000"], "41110")
 
@@ -61,7 +62,7 @@ class AdminTableTest(unittest.TestCase):
     def test_metropolitan_gu_stay_separate(self):
         self.assertEqual(sum(c["state_fips"] == "11" for c in self.counties), 25)
         self.assertEqual(self.by_geoid["11110"]["name"], "종로구")
-        self.assertEqual(self.by_geoid["11110"]["sgg"], [{"code": "11110", "kostat": "11010"}])
+        self.assertEqual(self.by_geoid["11110"]["sgg"], [{"code": "11110", "kostat": "11010", "name": "종로구"}])
 
     def test_unit_of(self):
         self.assertEqual(unit_of("48", "48121", "창원시의창구", "38111"), ("48120", "창원시", "38110"))

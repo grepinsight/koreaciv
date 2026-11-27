@@ -43,7 +43,7 @@ covers every string in every data file:
 | `states.json` | `[].energy.note` | `[].fips`, `[].abbr`, `[].name`, `[].name_en`, `[].energy.unit` |
 | `transit.json` | `vintage.*`, `rules.*`, `notes[]`, `kinds[].name`, `periods[].label`, `ridership[].name` | `sources[]`, `kinds[].id`, `periods[].from`, `periods[].to`, `systems[].id`, `systems[].name`, `systems[].name_en`, `lines[].id`, `lines[].name`, `lines[].name_en`, `lines[].full`, `lines[].color`, `lines[].kind`, `lines[].operator`, `lines[].yearly_rows[]`, `stations[].name`, `stations[].name_en`, `stations[].county`, `stations[].cbsa`, `stations[].state`, `stations[].place`, `ridership[].source`, `ridership[].unmatched[].line`, `ridership[].unmatched[].station`, `missing_stations[].line`, `missing_stations[].name` |
 | `wonders.json` | `notes`, `rules[].name`, `rules[].text`, `vintage.*` | `sources[]`, `rules[].id`, `rules[].kind`, `wonders[].id`, `wonders[].name`, `wonders[].short`, `wonders[].name_en`, `wonders[].kind`, `wonders[].rule`, `wonders[].ref`, `wonders[].county`, `wonders[].cbsa`, `wonders[].state`, `wonders[].place`, `wonders[].metrics.school_kind`, `unplaced.*[].name`, `capped.*[]` |
-| `world.json` | `tables.water[].name`, `tables.water[].rule`, `tables.relief[].name`, `tables.relief[].rule`, `tables.cover[].name`, `tables.cover[].rule`, `tables.notes.*` | `states[].fips`, `states[].abbr`, `states[].name`, `states[].name_en`, `counties[].geoid`, `counties[].name`, `counties[].name_en`, `counties[].state_fips`, `rivers[].name`, `tables.water[].color`, `tables.cover[].key`, `tables.cover[].color` |
+| `world.json` | `tables.water[].name`, `tables.water[].rule`, `tables.relief[].name`, `tables.relief[].rule`, `tables.cover[].name`, `tables.cover[].rule`, `tables.notes.*` | `states[].fips`, `states[].abbr`, `states[].name`, `states[].name_en`, `counties[].geoid`, `counties[].name`, `counties[].name_en`, `counties[].state_fips`, `general_gu[].code`, `general_gu[].name`, `general_gu[].name_en`, `general_gu[].geoid`, `general_gu[].cbsa`, `rivers[].name`, `tables.water[].color`, `tables.cover[].key`, `tables.cover[].color` |
 
 Rules for the copy itself:
 
@@ -216,6 +216,8 @@ Rules for the copy itself:
   },
   "states":   [{"fips": "11", "abbr": "서울", "name": "서울특별시", "name_en": "Seoul"}],          // 17, sorted by fips
   "counties": [{"geoid": "11110", "name": "종로구", "name_en": "Jongno-gu", "state_fips": "11"}], // 229, sorted by geoid
+  "general_gu": [{"code": "41135", "name": "분당구", "name_en": "Bundang-gu", "geoid": "41130", "cbsa": "41130",
+                  "cell": 6100}],                                                      // 35 일반구, sorted by code
   "rivers":   [{"name": "낙동강", "rank": 2, "pts": [x0, y0, x1, y1, ...]}]          // clipped to the map
 }
 ```
@@ -227,6 +229,22 @@ Sizes on the 2025-12-31 map: 144 x 160 = 23,040 hexes; 4,331 South Korean land h
 `state_fips` says which 시도 it is in. Nine 구 are smaller than a hex and are the `county` of no cell (`pipeline check`
 lists them); their data needs the 7-point `county_samples` in `_world`, or an anchor at their own centre. One of them,
 부산 중구 (`26110`), is hit by no sample point at all.
+
+**일반구 (`general_gu`), for search only.** The 12 시 with 일반구 (수원, 성남, 안양, 부천, 안산, 고양, 용인, 청주, 천안,
+전주, 포항, 창원) are one unit each in `counties`, so their 35 구 are listed beside the units and never among them:
+`counties` stays the 229 units that `county`, the lenses, counties.json and the Explorer index. An entry has the 구's
+5-digit 행정안전부 `code`, its `name` (분당구, without the 시) and `name_en` (romanised like a 시군구), the `geoid` of the
+unit it belongs to, the `cbsa` of that unit's city (the same id for these 12, since each is a city of its own) and a
+`cell`: the hex under the centre of the 구's residents (the geometric median of its 행정동 weighted by registered
+residents, as a city banner is placed), or the unit's hex nearest to that point when the hex under it is water or
+another unit's. `cell` is always a hex whose `county` is the unit (`pipeline check` verifies it); two 구 of one 시 can
+share a hex (수원 장안구 and 팔달구). No statistics are attached: every figure is published here for the 시.
+
+Front end: index `name`, `name_en` and the 초성 of `name` as search does for `counties`, and label a result with its 시
+(`분당구, 성남시`; the 시 is `counties[]` by `geoid`), because 남구 and 북구 of 포항 repeat names used elsewhere.
+Choosing one should fly to `cell` at the zoom a 구 of a metropolitan city gets, and select the unit `geoid` (or open
+the City View of `cbsa`) so the panel shows the 시 that holds it. Matching the 구 name without its suffix (분당, 영통,
+일산동, 덕양) is worth adding, since that is what people type.
 
 **Water.** South Korea's land is the union of its 행정동 outlines; foreign land is Natural Earth 1:10m. The outlines stop
 at the shore (tidal flats, bays, 새만금호 and 시화호 are outside them; rivers and reservoirs are inside), so they decide the

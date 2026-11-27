@@ -56,6 +56,7 @@ def dataset():
         "states": [{"fips": "01", "abbr": "AL", "name": "Alpha"}, {"fips": "02", "abbr": "AK", "name": "Beta"}],
         "counties": [{"geoid": "01001", "name": "A County", "state_fips": "01"},
                      {"geoid": "01003", "name": "B County", "state_fips": "01"}],
+        "general_gu": [{"code": "01002", "name": "East", "name_en": "East", "geoid": "01001", "cbsa": "10000", "cell": 0}],
         "rivers": [{"name": "Big", "rank": 1, "pts": [1.0, 1.0, 50.0, 30.0]}],
     }
     # Ranks: equal values keep population order; Small has the higher GDP per person (same GDP, fewer people).
@@ -190,6 +191,7 @@ class CheckTest(unittest.TestCase):
             "metro not a bool": lambda w: w["cities.json"][0].__setitem__("metro", "yes"),
             "capital not a bool": lambda w: w["cities.json"][1].__setitem__("capital", 0),
             "river rank not int": lambda w: w["world.json"]["rivers"][0].__setitem__("rank", "x"),
+            "일반구 on another unit's hex": lambda w: w["world.json"]["general_gu"][0].__setitem__("cell", 3),
             "pct on non-US cell": lambda w: w["world.json"]["pct"]["forest"].__setitem__(5, 30),
             "growth over the cap": lambda w: w["cities.json"][0].__setitem__("growth", check.GROWTH_MAX + 0.1),
             "city without net taxes": lambda w: w["cities.json"][0].pop("gdp_taxes"),

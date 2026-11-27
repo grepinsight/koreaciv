@@ -48,7 +48,8 @@ def build_admin(rows: Iterable[dict]) -> tuple[list[dict], list[dict], dict[str,
 
     Returns (states, counties, dong code → county geoid). A county carries `kostat` (the 5-digit
     Statistics Korea code that census and GRDP tables use), its member 행안부 시군구 codes with their
-    KOSTAT codes (more than one only for a 시 with 일반구), and its member 행정동 codes.
+    KOSTAT codes and names (more than one only for a 시 with 일반구, where the name is the 구's: 분당구), and
+    its member 행정동 codes.
     """
     states: dict[str, dict] = {}
     counties: dict[str, dict] = {}
@@ -63,11 +64,12 @@ def build_admin(rows: Iterable[dict]) -> tuple[list[dict], list[dict], dict[str,
         c = counties.setdefault(
             geoid, {"geoid": geoid, "name": name, "state_fips": sido, "kostat": kostat, "sgg": {}, "dongs": []}
         )
-        c["sgg"][r["sgg"]] = kostat5
+        gu = GENERAL_GU.match(r["sggnm"]) if sido not in METRO else None
+        c["sgg"][r["sgg"]] = (kostat5, gu.group(2).strip() if gu else r["sggnm"])
         c["dongs"].append(r["adm_cd2"])
         dong_county[r["adm_cd2"]] = geoid
     for c in counties.values():
-        c["sgg"] = [{"code": code, "kostat": k} for code, k in sorted(c["sgg"].items())]
+        c["sgg"] = [{"code": code, "kostat": k, "name": n} for code, (k, n) in sorted(c["sgg"].items())]
         c["dongs"].sort()
     return [states[k] for k in sorted(states)], [counties[k] for k in sorted(counties)], dong_county
 
