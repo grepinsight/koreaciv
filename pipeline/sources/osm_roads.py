@@ -2,7 +2,9 @@
 
 Two queries, one per road class, each fetched once: `highway=motorway` (고속국도, the tolled expressway
 network) and `highway=trunk` (일반국도 and the urban expressways OSM maps at the same level). Slip roads
-(`*_link`) are not asked for. process() keeps each way's class, a route name and a thinned centre line.
+(`*_link`) are not asked for. A third query lists OSM's route relations of the national highway network
+(`network=KR:national`): their numbers say which numbered trunk roads are 일반국도. process() keeps each
+way's class, a route name and a thinned centre line.
 """
 
 from __future__ import annotations
@@ -17,12 +19,8 @@ from ..core.source import Source, SourceInfo
 EXPRESSWAY, NATIONAL = "expressway", "national"
 FILES = {EXPRESSWAY: ("motorway.json", "motorway"), NATIONAL: ("trunk.json", "trunk")}
 MIN_VERTEX_KM = 0.15  # a twentieth of a hex radius: finer bends cannot change which hex a road crosses
-# 일반국도 route numbers (일반국도 노선 지정령). A numbered trunk road outside this list is a provincial or
-# city route, and is named by its road name instead.
-NATIONAL_ROUTES = frozenset({
-    1, 2, 3, 4, 5, 6, 7, 13, 14, 15, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36,
-    37, 38, 39, 40, 42, 43, 44, 45, 46, 47, 48, 56, 58, 59, 67, 75, 77, 79, 82, 87, 88,
-})
+ROUTES_FILE = "national_routes.json"
+NATIONAL_NETWORK = "KR:national"
 _NUMBER = re.compile(r"^\d+$")
 
 
@@ -35,11 +33,19 @@ def _first_name(name: str | None, suffix: str = "") -> str | None:
     return next((p for p in parts if p.endswith(suffix)), parts[0] if parts else None)
 
 
-def route_name(cls: str, tags: dict) -> str | None:
+def national_route_numbers(relations: list[dict]) -> frozenset[int]:
+    """The 일반국도 numbers: the `ref` of every OSM route relation in the national highway network."""
+    return frozenset(
+        n for r in relations if (r.get("tags") or {}).get("network") == NATIONAL_NETWORK for n in _numbers(r["tags"].get("ref"))
+    )
+
+
+def route_name(cls: str, tags: dict, national_routes: frozenset[int] = frozenset()) -> str | None:
     """The Korean name a reader knows the road by, from the way's tags.
 
     Expressways carry their name (경부고속도로); one without a name is 고속국도 N호선 from its number.
-    A national highway is N번 국도 from its route number. A motor-vehicle-only road (`motorroad=yes`:
+    A trunk road whose number is in `national_routes` is N번 국도; a numbered trunk road outside it is a
+    provincial or city route and goes by its road name. A motor-vehicle-only road (`motorroad=yes`:
     올림픽대로, 강변북로) keeps its own name even when it has a number, because city routes reuse
     national route numbers (서울 올림픽대로 is city route 88, not 국도 88).
     """
@@ -50,7 +56,7 @@ def route_name(cls: str, tags: dict) -> str | None:
     name = _first_name(tags.get("name"))
     if tags.get("motorroad") == "yes" and name:
         return name
-    national = [n for n in numbers if n in NATIONAL_ROUTES]
+    national = [n for n in numbers if n in national_routes]
     if national:
         return f"{national[0]}번 국도"
     if name:
@@ -88,7 +94,8 @@ class OsmRoads(Source):
         license="ODbL 1.0. © OpenStreetMap contributors",
         description="Centre lines of every way tagged highway=motorway (expressways, 고속국도) and highway=trunk "
         "(national highways, 일반국도, and the urban expressways mapped at the same level) in South Korea. "
-        "Slip roads are left out. Route names come from the ways' own name and number tags.",
+        "Slip roads are left out. Route names come from the ways' own name and number tags; a numbered road is called "
+        "a 국도 when OpenStreetMap has a national-network route relation (network=KR:national) with that number.",
         used_for=["Roads on the map"],
     )
 
@@ -96,12 +103,18 @@ class OsmRoads(Source):
         for file, highway in FILES.values():
             query = overpass.korea_query(f'way["highway"="{highway}"](area.kr);out tags geom qt;')
             overpass.download(self.id, query, file, force=force)
+        relations = overpass.korea_query(
+            f'relation["type"="route"]["route"="road"]["network"="{NATIONAL_NETWORK}"](area.kr);out tags;', timeout_s=120)
+        overpass.download(self.id, relations, ROUTES_FILE, force=force)
 
     def process(self):
-        roads, dates = [], []
+        relations, routes_when = overpass.load(self.raw_dir / ROUTES_FILE)
+        national = national_route_numbers(relations)
+        print(f"    national highway numbers from {len(relations)} route relations: {len(national)} ({min(national)} to {max(national)})")
+        roads, dates = [], [routes_when]
         for cls, (file, _) in FILES.items():
             elements, when = overpass.load(self.raw_dir / file)
-            lines = ways_to_lines(elements, lambda tags, cls=cls: route_name(cls, tags))
+            lines = ways_to_lines(elements, lambda tags, cls=cls: route_name(cls, tags, national))
             for ln in lines:
                 ln["class"] = cls
             roads += lines
@@ -110,4 +123,5 @@ class OsmRoads(Source):
             km = sum(haversine_km(a, b) for ln in lines for a, b in zip(ln["line"], ln["line"][1:]))
             print(f"    {cls}: {len(lines)} ways, {km:,.0f} km of carriageway, {len(named)} route names, "
                   f"{sum(1 for ln in lines if not ln['name'])} ways unnamed")
-        return {"vintage": f"OpenStreetMap, data of {min(dates)}", "_files": [f for f, _ in FILES.values()], "roads": roads}
+        return {"vintage": f"OpenStreetMap, data of {min(dates)}", "_files": [f for f, _ in FILES.values()] + [ROUTES_FILE],
+                "national_routes": sorted(national), "roads": roads}

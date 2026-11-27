@@ -18,13 +18,23 @@ class RoadNameTest(unittest.TestCase):
         self.assertIsNone(name())
 
     def test_national_highways_are_numbered_and_city_expressways_named(self):
-        name = lambda **tags: osm_roads.route_name(osm_roads.NATIONAL, tags)
+        national = osm_roads.national_route_numbers([
+            {"type": "relation", "tags": {"network": "KR:national", "ref": "1", "name": "국도 제1호선 (평택-파주)"}},
+            {"type": "relation", "tags": {"network": "KR:national", "ref": "1"}},
+            {"type": "relation", "tags": {"network": "KR:national", "ref": "38"}},
+            {"type": "relation", "tags": {"network": "KR:national", "ref": "88"}},
+            {"type": "relation", "tags": {"network": "KR:local", "ref": "61"}},
+            {"type": "relation", "tags": {"network": "KR:national"}},
+        ])
+        self.assertEqual(national, {1, 38, 88})
+        name = lambda **tags: osm_roads.route_name(osm_roads.NATIONAL, tags, national)
         self.assertEqual(name(ref="1", name="경수대로"), "1번 국도")
         self.assertEqual(name(ref="38;77"), "38번 국도")
         self.assertEqual(name(ref="88", name="올림픽대로", motorroad="yes"), "올림픽대로")   # city route 88, not 국도 88
         self.assertEqual(name(ref="61", name="동부간선도로"), "동부간선도로")                  # 61 is no 국도
         self.assertEqual(name(ref="309"), "309번 지방도")
         self.assertIsNone(name(ref="61"))
+        self.assertEqual(osm_roads.route_name(osm_roads.NATIONAL, {"ref": "1", "name": "경수대로"}), "경수대로")  # no list, no 국도
 
     def test_lines_are_thinned_but_keep_their_ends(self):
         geom = [{"lon": 127.0 + k * 0.0002, "lat": 37.0} for k in range(40)]   # about 18 m apart
