@@ -56,7 +56,7 @@ class HiraDoctors(Source):
             f"{AS_OF} 말 기준으로 병의원에서 일하는 의사 수를 의료기관 소재지 시군구별로 센 통계입니다. 의료기관이 "
             "건강보험심사평가원에 신고한 인력 현황이며 인턴과 레지던트를 포함하고 치과의사와 한의사는 포함하지 않습니다. "
             "의사나 환자가 사는 곳이 아니라 의사가 일하는 곳 기준입니다."),
-        used_for=[bi("Doctors per 1,000 residents lens and Explorer columns", "인구 천 명당 의사 수 렌즈와 탐색기 열")],
+        used_for=[bi("Doctors per 1,000 residents lens and Explorer columns", "인구 1,000명당 의사 수 렌즈와 탐색기 열")],
     )
 
     def fetch(self, force=False):

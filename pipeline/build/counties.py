@@ -23,12 +23,14 @@ from ..core.text import Bi, bi, same
 from ..sources import (kosis_births, kosis_census, kosis_foreign, kosis_grdp, kosis_migration, kosis_occupation,
                        mois_population, nec_election, nts_income)
 from ..sources import sbiz_shops
+from . import county_living
 from .cities import city_positions, nearest_land, outline_centre
 from .city_model import cities_of
 from .growth import BASELINE_YEAR, Growth
 
 REQUIRES = ["_world", "kr_boundaries", "mois_population", "kosis_grdp", "nts_income", "kosis_census",
             "kosis_occupation", "kosis_births", "kosis_foreign", "nec_election", "_transit", "kosis_migration", "_shops"]
+REQUIRES += county_living.REQUIRES
 PRODUCES = ["counties.json", "_county_points"]
 
 ELDER_FROM = 65
@@ -103,6 +105,7 @@ class Units:
         self.transit = load_interim("_transit")["counties"]
         self.migration = migration_by_unit(load_interim("kosis_migration"))
         self.shops = shops_by_unit(load_interim("_shops"))
+        self.living = county_living.Living()
         self.growth = Growth(self.population, self.population["year"])
         bands = self.population["five_year"]["bands"]
         self._elder = band_range(bands, ELDER_FROM, None)
@@ -136,6 +139,7 @@ class Units:
             "transit": self.transit.get(geoid),
             "migration": self.migration.get(geoid),
             "shops": self.shops.get(geoid),
+            **self.living.raw(geoid),
         }
 
 
@@ -463,6 +467,7 @@ FIELDS = [
         "부산김해경전철)은 더해지지 않아 그런 역이 있는 시군구는 낮게 나옵니다. 수치가 있는 역이 없으면 값이 없습니다."),
         lambda u: share(u["transit"]["on"], u["population"]) if (u.get("transit") or {}).get("counted") else None),
     *_shop_fields(),
+    *county_living.fields(Field, _POP),
     _land_field("forest"), _land_field("farmland"), _land_field("developed"),
     Field("cbsa", bi("City", "도시"), "text", None, "neutral", "kr_boundaries", bi(
         "cities.json id of the city the 시군구 belongs to: its 특별시 or 광역시 for a 구 or 군 inside one, otherwise itself.",
@@ -562,7 +567,10 @@ def build() -> None:
         }
         rows.append([row[col] for col in columns])
 
-    write_web("counties.json", {"vintage": pop_payload["vintage"], "fields": fields(), "columns": columns, "rows": rows})
+    meta = fields()
+    for j, f in enumerate(meta):
+        f["coverage"] = county_living.coverage([r[j] for r in rows])
+    write_web("counties.json", {"vintage": pop_payload["vintage"], "fields": meta, "columns": columns, "rows": rows})
     empty = {col: sum(1 for r in rows if r[j] is None) for j, col in enumerate(columns)}
     total_km2 = sum(p["km2"] for p in points.values())
     print(f"    {len(rows)} 시군구 × {len(columns)} columns; total area {total_km2:,.0f} km²")

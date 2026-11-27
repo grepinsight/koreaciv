@@ -10,8 +10,10 @@ standardised to the national age structure (표준화율), kept in the interim f
 A 시 with several 보건소 has a row of its own, which is used as published. Its district rows are never
 averaged into a city figure: a survey estimate needs the survey's weights.
 
-The survey states each indicator's definition in the table's footnote. DEFINITIONS quotes them, and
-`process` stops when the publisher's footnote no longer contains the quoted sentence.
+The survey states each indicator's definition in the table's footnote. INDICATORS quotes it, with the
+standard error of the median 시군구 that the descriptions cite. `process` stops when the footnote no longer
+contains the quoted sentence or the downloaded table no longer gives that standard error, so the copy cannot
+drift from the data.
 """
 
 from __future__ import annotations
@@ -31,6 +33,7 @@ ORG = "177"
 REGION_CLASS = "CHS_CT"
 ITEMS = {"N": "respondents", "CR": "rate", "CR_SE": "se", "SR": "std_rate", "SR_SE": "std_se"}
 ADULT_FROM = 19
+RESPONDENTS = 900  # adults interviewed per 시군구, to the nearest hundred
 Z95 = 1.96
 
 
@@ -38,7 +41,8 @@ Z95 = 1.96
 class Indicator:
     key: str
     tbl: str
-    definition: str  # the survey's own sentence, as the table's footnote states it
+    definition: str    # the survey's own sentence, as the table's footnote states it
+    typical_se: float  # standard error of the crude rate at the median 시군구, in percentage points
 
     @property
     def file(self) -> str:
@@ -59,14 +63,14 @@ class Indicator:
 
 INDICATORS = [
     Indicator("smoking", "DT_H_SM",
-              '평생 일반담배(궐련)를 5갑(100개비) 이상 흡연한 사람으로서 현재 흡연("매일 피움" 또는 "가끔 피움")하는 분율(%)'),
-    Indicator("obesity", "DT_H_OBE_OBE", "자가보고 체질량지수(kg/㎡)가 25 이상인 분율(%)"),
+              '평생 일반담배(궐련)를 5갑(100개비) 이상 흡연한 사람으로서 현재 흡연("매일 피움" 또는 "가끔 피움")하는 분율(%)', 1.4),
+    Indicator("obesity", "DT_H_OBE_OBE", "자가보고 체질량지수(kg/㎡)가 25 이상인 분율(%)", 1.7),
     Indicator("depression", "DT_H_MENTAL_DEPRESS",
-              "최근 1년 동안 연속적으로 2주 이상 일상생활에 지장이 있을 정도의 우울감(슬픔이나 절망감 등)을 경험한 사람의 분율(%)"),
+              "최근 1년 동안 연속적으로 2주 이상 일상생활에 지장이 있을 정도의 우울감(슬픔이나 절망감 등)을 경험한 사람의 분율(%)", 0.9),
     Indicator("drinking", "DT_117075_H_DR_HIGH_WH",
               "최근 1년 동안 남자는 한 번의 술자리에서 7잔 이상(또는 맥주 5캔 정도), 여자는 5잔 이상(또는 맥주 3캔 정도)를 주 2회 이상 "
-              "음주하는 분율(%)"),
-    Indicator("walking", "DT_H_EX_WALK", "최근 1주일 동안 1회 10분 이상, 1일 30분 이상 걷기를 주 5일 이상 실천한 분율(%)"),
+              "음주하는 분율(%)", 1.1),
+    Indicator("walking", "DT_H_EX_WALK", "최근 1주일 동안 1회 10분 이상, 1일 30분 이상 걷기를 주 5일 이상 실천한 분율(%)", 1.9),
 ]
 BY_KEY = {i.key: i for i in INDICATORS}
 
@@ -139,6 +143,10 @@ class KdcaHealth(Source):
             people = [c["respondents"] for c in folded.counties.values() if c["respondents"]]
             summary = {"median_rate": statistics.median(rates), "median_se": statistics.median(ses), "max_se": max(ses),
                        "median_respondents": statistics.median(people), "min_respondents": min(people)}
+            if round(summary["median_se"], 1) != i.typical_se or round(summary["median_respondents"], -2) != RESPONDENTS:
+                raise ValueError(f"{i.ref}: the descriptions cite a standard error of {i.typical_se} and about "
+                                 f"{RESPONDENTS} respondents; the table gives {summary['median_se']} and "
+                                 f"{summary['median_respondents']:.0f}. Update INDICATORS.")
             print(f"    {folded.report(f'{i.ref} {i.key}', total)}")
             print(f"      map {walk.edition}; median of the units {summary['median_rate']}%; standard error median "
                   f"{summary['median_se']}, largest {summary['max_se']} points; respondents median "

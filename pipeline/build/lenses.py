@@ -24,9 +24,11 @@ from ..core.store import load_interim, load_interim_payload, write_web
 from ..core.text import bi, join
 from ..sources import sbiz_shops, worldpop
 from . import counties as county_table
+from . import county_living
 
 REQUIRES = ["_world", "_residents", "_shops", "mois_population", "kosis_grdp", "nts_income", "kosis_census",
             "kosis_occupation", "kosis_births", "kosis_foreign", "nec_election", "_transit", "kosis_migration"]
+REQUIRES += county_living.REQUIRES
 PRODUCES = ["lenses.json", "lenses2.json"]
 
 GROUPS = [
@@ -34,6 +36,7 @@ GROUPS = [
     {"id": "prosperity", "name": bi("Prosperity", "번영")},
     {"id": "knowledge", "name": bi("Knowledge", "지식")},
     {"id": "life", "name": bi("Daily life", "일상")},
+    *county_living.GROUPS,
     {"id": "shops", "name": bi("Shops", "가게")},
     {"id": "faith", "name": bi("Faith", "신앙")},
     {"id": "politics", "name": bi("Politics", "정치")},
@@ -157,6 +160,7 @@ COUNTY_LENSES = [
     _lens("turnout", "politics", bi("Turnout", "투표율"), "l-turnout", "✅", "linear",
           ["#14161f", "#2e2a4a", "#5b3466", "#93405f", "#cf6a4a", "#f4b860"]),
 ]
+COUNTY_LENSES += county_living.lenses(_lens)
 
 # Land lenses from the world builder's per-hex land-cover shares (MODIS IGBP), 0..100 → 0..1.
 LAND_LENSES = {
@@ -433,6 +437,7 @@ def build() -> None:
             "unit": f.unit, "format": f.format, "scale": spec["scale"], "ramp": spec["ramp"], "higher_is": f.higher_is,
             "source": f.source,
             "description": join([f.description, HEX_OWN if own else HEX_MEAN, spec["how"]]),
+            "coverage": county_living.coverage(cvals),
             "values": values,
         }
         if spec["note"]:
