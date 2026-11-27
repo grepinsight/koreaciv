@@ -1,6 +1,7 @@
 import { css } from "../color.js";
 import { esc } from "../format.js";
 import { isCapital } from "../world.js";
+import { t, placeName } from "../i18n.js";
 import { yieldGrid, amenities, economyRows, industries, gdpRow, popLine, growthSpan, sourceLine, showPanel, hidePanel } from "./infoPanel.js";
 
 /**
@@ -16,7 +17,7 @@ export function openCityPanel(city, ctx) {
   const states = (city.states || [])
     .map((abbr) => ({ abbr, i: w.raw.states.findIndex((s) => s.abbr === abbr) }))
     .map(({ abbr, i }) => (i >= 0 && ctx.onState
-      ? `<button class="chip" data-state="${i}" title="Open ${esc(w.raw.states[i].name)}">${esc(abbr)}</button>`
+      ? `<button class="chip" data-state="${i}" title="${esc(t("panel.open_state", { name: w.raw.states[i].name }))}">${esc(abbr)}</button>`
       : `<span class="chip">${esc(abbr)}</span>`))
     .join("");
 
@@ -24,18 +25,18 @@ export function openCityPanel(city, ctx) {
 
   showPanel({
     kind: "city",
-    kindLabel: city.metro === false ? "군" : "City",
+    kindLabel: t(city.metro === false ? "panel.kind_gun" : "panel.kind_city"),
     stripe: col,
     title: city.name,
-    titleHtml: `${isCapital(city) ? `<span class="cap" title="National capital">★</span> ` : ""}${esc(city.name)}`,
+    titleHtml: `${isCapital(city) ? `<span class="cap" title="${t("panel.capital")}">★</span> ` : ""}${esc(placeName(city))}`,
     sub: `${esc(city.full || "")}${states ? `<div class="chips">${states}</div>` : ""}`,
     headExtra: popLine(city, growth),
     sections: [
-      { title: "Yields", html: `<div class="yield-grid">${yieldGrid(nation, city.yields)}</div>` },
-      { title: "Economy", html: gdpRow(city) + economyRows(city, n) + amenities(city, n) },
-      { title: "Jobs by industry, where the work is", html: industries(city, nation) },
+      { title: t("panel.sec_yields"), html: `<div class="yield-grid">${yieldGrid(nation, city.yields)}</div>` },
+      { title: t("panel.sec_economy"), html: gdpRow(city) + economyRows(city, n) + amenities(city, n) },
+      { title: t("panel.sec_jobs_city"), html: industries(city, nation) },
     ],
-    foot: `${sourceLine(nation)} Green ×N = this industry's share of jobs is N× the national share.`,
+    foot: `${sourceLine(nation)} ${t("panel.foot_lq")}`,
     onClose: ctx.onClose,
     onPedia: ctx.onPedia,
     wire(panel) {

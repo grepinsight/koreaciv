@@ -553,3 +553,26 @@ body.panel-open #lens-area { right: calc(394px + var(--dock-right, 0px)); }
   .yr-total > b { font-size: 30px; }
   .yr-row { padding: 7px 8px; }
 }
+
+/* --- language switch -------------------------------------------------------------------------------------------- */
+.lang-switch { display: flex; flex: none; border: 1px solid var(--gold); border-radius: 4px; overflow: hidden; }
+.lang-switch button {
+  font: inherit; font-size: 12px; line-height: 1; padding: 5px 8px; border: 0; background: transparent; color: var(--ink-dim); cursor: pointer; white-space: nowrap;
+}
+.lang-switch button + button { border-left: 1px solid rgba(201,164,92,.5); }
+.lang-switch button:hover { color: var(--ink); }
+.lang-switch button[aria-pressed="true"] { background: linear-gradient(180deg, #5a4a24, #3a2f15); color: var(--gold-bright); }
+.lang-switch .lg-short { display: none; }
+@media (max-width: 1200px) {
+  .lang-switch .lg-full { display: none; }
+  .lang-switch .lg-short { display: inline; }
+  .lang-switch button { padding: 5px 7px; }
+}
+.turn-src { margin-left: 8px; }
+.cp-pop .growth { margin-left: 6px; }
+.noscript { position: fixed; inset: auto 0 40% 0; text-align: center; color: var(--ink); }
+
+/* Capitals and wide tracking are a Latin heading style. Hangul has no capitals, and tracking pulls its syllable
+   blocks apart. :lang(ko) is the whole page in Korean, and in English any element marked lang="ko" because it holds a
+   Korean place name. !important because some 70 rules across three stylesheets set these two properties. */
+:lang(ko) { letter-spacing: 0 !important; text-transform: none !important; }

@@ -1,5 +1,7 @@
-// Number formatting. Counts read in K / M / B (the interface is English); money reads in the data's own currency,
-// and won reads in 만 / 억 / 조 because Western thousands make won amounts unreadable (2,404조, not 2.4Q).
+// Number formatting. Counts read in K / M / B in English and in 만 / 억 / 조 in Korean; money reads in the data's own
+// currency, and won reads in 만 / 억 / 조 in both languages because Western thousands make won amounts unreadable
+// (2,404조, not 2.4Q).
+import { getLang } from "./i18n.js";
 
 const group = (n) => Math.round(n).toLocaleString("en-US");
 const trim0 = (s) => s.replace(/\.0$/, "");
@@ -24,8 +26,12 @@ function compactRaw(n) {
   return String(Math.round(n));
 }
 
+const korean = () => getLang() === "ko";
+
+/** A count to about three figures: 1.7M or 172만, 51M or 5,112만. */
 export function compact(n) {
   if (n == null || Number.isNaN(n)) return "–";
+  if (korean()) return (n < 0 ? "-" : "") + myriads(Math.abs(n));
   return rollover(n, compactRaw);
 }
 
@@ -34,16 +40,31 @@ function popRaw(n) {
   if (n >= 1e6) return (n / 1e6).toFixed(1) + "M";
   return Math.round(n / 1e3) + "K";
 }
-export const popShort = (n) => rollover(n, popRaw);
+export const popShort = (n) => (korean() ? myriads(n) : rollover(n, popRaw));
+
+/**
+ * Reads a number as a person types it in either language: "1,234", "1.5M", "320K", "5,112만", "3억", "2조 4,000억".
+ * Returns NaN for anything else.
+ */
+export function parseAmount(text) {
+  const s = String(text ?? "").replace(/[,\s₩$%]|명|개|원/g, "");
+  if (!s) return NaN;
+  const western = /^([+-]?\d*\.?\d+)([KMBT])?$/i.exec(s);
+  if (western) return Number(western[1]) * ({ K: 1e3, M: 1e6, B: 1e9, T: 1e12 }[(western[2] || "").toUpperCase()] ?? 1);
+  const m = /^([+-])?(?:(\d*\.?\d+)조)?(?:(\d*\.?\d+)억)?(?:(\d*\.?\d+)만)?(\d*\.?\d+)?$/.exec(s);
+  if (!m) return NaN;
+  const total = Number(m[2] || 0) * 1e12 + Number(m[3] || 0) * 1e8 + Number(m[4] || 0) * 1e4 + Number(m[5] || 0);
+  return m[1] === "-" ? -total : total;
+}
 
 export const int = (n) => (n == null ? "–" : group(n));
 export const pct = (x, d = 1) => (x == null ? "–" : (x * 100).toFixed(d) + "%");
 
 // --- money ----------------------------------------------------------------------------------------------------
 
-// Won, rounded to the unit a reader would say aloud: 2,404조, 12.3조, 8,300억, 4,215만. Each step rounds first and
-// then picks its unit, so 9,999.6억 reads 1조 and not 10,000억.
-function wonShort(a) {
+// An amount in the unit a Korean reader would say aloud: 2,404조, 12.3조, 8,300억, 4,215만. Each step rounds first
+// and then picks its unit, so 9,999.6억 reads 1조 and not 10,000억. Won uses it in both languages; counts in Korean.
+function myriads(a) {
   if (a < 1e4) return group(a);
   const man = a / 1e4;
   if (Math.round(man) < 1e4) return man < 10 ? trim0(man.toFixed(1)) + "만" : group(man) + "만";
@@ -62,12 +83,12 @@ function wonLong(a) {
   };
   if (a >= 1e12 - 5e7) return split(1e12, 1e8, "조", "억");
   if (a >= 1e8 - 5e3) return split(1e8, 1e4, "억", "만");
-  return wonShort(a);
+  return myriads(a);
 }
 
 const CURRENCIES = {
   usd: { sign: "$", short: (a) => compact(a), long: (a) => group(a) },
-  krw: { sign: "₩", short: wonShort, long: wonLong },
+  krw: { sign: "₩", short: myriads, long: wonLong },
 };
 
 let active = CURRENCIES.krw;

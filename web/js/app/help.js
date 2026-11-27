@@ -1,50 +1,61 @@
 // Keyboard & mouse cheat-sheet.
 import { icon } from "../ui/icon.js";
 import { esc } from "../format.js";
-import { CREDIT, PRODUCT, TERMS } from "../locale.js";
+import { PRODUCT } from "../locale.js";
+import { t, onLangChange } from "../i18n.js";
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "");
 const MOD = isMac ? "⌘" : "Ctrl";
 
 const ROWS = [
-  ["Move", [
-    [["Drag", "←↑→↓", "WASD"], "Pan the map"],
-    [["Scroll", "+", "–"], "Zoom in and out"],
-    [["Double-click"], "Zoom in on a spot"],
-    [["Two fingers"], "Pinch to zoom, drag to pan (touch)"],
-    [["Minimap"], "Click or drag to jump"],
+  ["group_move", [
+    [["key_drag", "←↑→↓", "WASD"], "do_pan"],
+    [["key_scroll", "+", "–"], "do_zoom"],
+    [["key_double"], "do_zoom_spot"],
+    [["key_fingers"], "do_pinch"],
+    [["key_minimap"], "do_jump"],
   ]],
-  ["Explore", [
-    [["Click city"], "Open the city screen"],
-    [["Click land"], `Open that ${TERMS.state}`],
-    [["/", `${MOD} K`], `Search cities and ${TERMS.states}`],
-    [["L", "Shift L"], "Next / previous lens"],
-    [["Legend"], "Hover or drag the scale to show only that range"],
-    [["R"], "Show or hide resources"],
+  ["group_explore", [
+    [["key_city"], "do_city"],
+    [["key_land"], "do_state"],
+    [["/", `${MOD} K`], "do_search"],
+    [["L", "Shift L"], "do_lens"],
+    [["key_legend"], "do_legend"],
+    [["R"], "do_resources"],
   ]],
-  ["Panels", [
-    [["?"], "This help"],
-    [["Esc"], "Close help, search, Almanac, then the panel"],
+  ["group_panels", [
+    [["?"], "do_help"],
+    [["Esc"], "do_esc"],
   ]],
 ];
+// A key is either a dictionary id ("key_drag") or the key cap itself ("WASD").
+const keyCap = (k) => (k.startsWith("key_") ? t(`help.${k}`) : k);
 
-/** build: the build stamp (data/build.json) or null; its label is the version line under the credits. */
+/** The version line: composed here from the stamp's fields, so it follows the language. */
+export function buildLine(build) {
+  if (!build?.version) return t("help.no_build");
+  return t("help.build", { name: esc(build.name || PRODUCT), version: esc(build.version), commit: esc(build.commit || "?"), built: esc(build.built || build.built_at || "?") });
+}
+
+/** build: the build stamp (data/build.json) or null; the version line under the credits comes from it. */
 export function initHelp(build = null) {
   const modal = document.getElementById("help");
   if (!modal) return { open() {}, close() {}, get isOpen() { return false; } };
   const card = modal.querySelector(".help-card");
   let restore = null;
-  card.innerHTML = `
-    <button class="icon-btn help-close" data-close aria-label="Close help">${icon("close", "✕", { size: 13 })}</button>
-    <h2 id="help-title">${icon("help", "?", { size: 22 })}<span>Controls</span></h2>
+  const render = () => {
+    card.innerHTML = `
+    <button class="icon-btn help-close" data-close aria-label="${t("help.close")}">${icon("close", "✕", { size: 13 })}</button>
+    <h2 id="help-title">${icon("help", "?", { size: 22 })}<span>${t("help.title")}</span></h2>
     <div class="help-cols">${ROWS.map(([title, rows]) => `
-      <section><h3>${title}</h3>${rows.map(([keys, what]) => `
-        <div class="help-row"><span class="keys">${keys.map((k) => `<kbd>${k}</kbd>`).join("")}</span><span>${what}</span></div>`).join("")}
+      <section><h3>${t(`help.${title}`)}</h3>${rows.map(([keys, what]) => `
+        <div class="help-row"><span class="keys">${keys.map((k) => `<kbd>${keyCap(k)}</kbd>`).join("")}</span><span>${t(`help.${what}`)}</span></div>`).join("")}
       </section>`).join("")}</div>
-    <p class="help-foot">Every number traces back to public data: open the <b>Almanac</b> for sources.
-      The link in the address bar always reopens this exact view.
-      ${PRODUCT}: ${CREDIT}.</p>
-    <p class="help-foot help-build" id="build-stamp">${build?.label ? esc(build.label) : "No build stamp: run the pipeline's build step to write one."}</p>`;
+    <p class="help-foot">${t("help.foot", { product: PRODUCT, credit: t("common.credit") })}</p>
+    <p class="help-foot help-build" id="build-stamp">${buildLine(build)}</p>`;
+  };
+  render();
+  onLangChange(render);
 
   const close = () => {
     if (modal.hidden) return;

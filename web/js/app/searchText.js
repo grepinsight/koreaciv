@@ -41,15 +41,17 @@ export function normalizeQuery(raw) {
 }
 
 /**
- * How well a normalized query matches an entry {n: name, full: longer name, abbr?}; lower is better, -1 is no match.
- * 0 exact name or abbreviation, 1 name prefix, 2 / 3 word prefix in the name / full name, 4 / 5 anywhere in them.
+ * How well a normalized query matches an entry {n: name, full: longer name, abbr?, en?: English name}; lower is
+ * better, -1 is no match. 0 exact name or abbreviation, 1 name prefix, 2 / 3 word prefix in the name / full name,
+ * 4 / 5 anywhere in them. The English name scores like the name.
  */
 export function matchScore(e, q) {
   if (e.abbr && e.abbr === q) return 0;
   if (e.n.startsWith(q)) return e.n === q ? 0 : 1;
-  if ((" " + e.n).includes(" " + q)) return 2;
+  if (e.en?.startsWith(q)) return e.en === q ? 0 : 1;
+  if ((" " + e.n).includes(" " + q) || (e.en && (" " + e.en).includes(" " + q))) return 2;
   if ((" " + e.full).includes(" " + q)) return 3;
-  if (e.n.includes(q)) return 4;
+  if (e.n.includes(q) || e.en?.includes(q)) return 4;
   if (e.full.includes(q)) return 5;
   return -1;
 }

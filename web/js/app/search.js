@@ -3,6 +3,7 @@
 import { esc, popShort } from "../format.js";
 import { icon } from "../ui/icon.js";
 import { TERMS } from "../locale.js";
+import { t, onLangChange, placeName } from "../i18n.js";
 import { normalize as norm, normalizeQuery, matchScore, initials, initialsQuery, matchInitials } from "./searchText.js";
 
 const MAX = 8;
@@ -16,19 +17,19 @@ export function initSearch(opts) {
   if (!input || !box) return { focus() {}, close() {}, get isOpen() { return false; } };
   // The full placeholder only fits the wide search box; narrower ones say just "Search".
   const narrow = matchMedia("(max-width: 1120px)");
-  const setPlaceholder = () => (input.placeholder = narrow.matches ? "Search" : `Search cities & ${TERMS.states}`);
+  const setPlaceholder = () => (input.placeholder = t(narrow.matches ? "search.placeholder_short" : "search.placeholder"));
   setPlaceholder();
   narrow.addEventListener?.("change", setPlaceholder);
 
   const entries = [];
   for (const c of opts.cities || []) {
-    entries.push({ kind: "city", city: c, name: c.name, n: norm(c.name), full: norm(c.full), ini: initials(c.name), iniFull: initials(c.full),
-      pop: c.population || 0, sub: c.full || "", label: c.name });
+    entries.push({ kind: "city", city: c, place: c, n: norm(c.name), full: norm(c.full), en: norm(c.name_en), ini: initials(c.name), iniFull: initials(c.full),
+      pop: c.population || 0 });
   }
   (opts.states || []).forEach((s, index) => {
     if (!s) return;
-    entries.push({ kind: "state", index, name: s.name, n: norm(s.name), full: norm(s.abbr), abbr: norm(s.abbr), ini: initials(s.name), iniFull: initials(s.abbr),
-      pop: s.population || 0, sub: TERMS.state, label: s.name });
+    entries.push({ kind: "state", index, place: s, n: norm(s.name), full: norm(s.abbr), abbr: norm(s.abbr), en: norm(s.name_en), ini: initials(s.name), iniFull: initials(s.abbr),
+      pop: s.population || 0 });
   });
 
   let results = [];
@@ -58,7 +59,7 @@ export function initSearch(opts) {
 
   function render() {
     if (!results.length) {
-      box.innerHTML = input.value.trim() ? `<div class="sr-empty">No place matches “${esc(input.value.trim())}”</div>` : "";
+      box.innerHTML = input.value.trim() ? `<div class="sr-empty">${t("search.empty", { q: esc(input.value.trim()) })}</div>` : "";
       box.hidden = !input.value.trim();
       input.setAttribute("aria-expanded", String(!box.hidden));
       input.removeAttribute("aria-activedescendant");
@@ -68,7 +69,7 @@ export function initSearch(opts) {
     box.innerHTML = results
       .map((e, i) => `<div class="sr-item ${i === sel ? "sel" : ""}" role="option" id="sr-${i}" aria-selected="${i === sel}" data-i="${i}">
         <span class="sr-ic">${e.kind === "state" ? icon("terrain", "🗺️", { size: 16 }) : icon("pop", "🏙️", { size: 16 })}</span>
-        <span class="sr-main"><b>${esc(e.label)}</b><span class="sr-sub">${esc(e.sub)}</span></span>
+        <span class="sr-main"><b>${esc(placeName(e.place))}</b><span class="sr-sub">${esc(e.kind === "state" ? TERMS.state : e.city.full || "")}</span></span>
         <span class="sr-pop">${e.pop ? popShort(e.pop) : ""}</span></div>`)
       .join("");
     box.hidden = false;
@@ -143,6 +144,10 @@ export function initSearch(opts) {
     }
   });
   window.addEventListener("resize", () => !box.hidden && position());
+  onLangChange(() => {
+    setPlaceholder();
+    if (!box.hidden) render();
+  });
 
   return {
     focus() {

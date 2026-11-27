@@ -21,6 +21,10 @@ import { initShare } from "./app/share.js";
 import { initHelp } from "./app/help.js";
 import { setCurrency, isMoney } from "./format.js";
 import { NATION, PRODUCT, TERMS } from "./locale.js";
+import { t, getLang, initLang, onLangChange, applyDom, localize } from "./i18n.js";
+
+const chooseLang = initLang();
+applyDom(document);
 
 const { drawStatic, drawOverlay, OCEAN_BG } = mapRender;
 
@@ -28,7 +32,7 @@ async function loadJSON(name, optional = false) {
   try {
     const r = await fetch(`data/${name}.json`);
     if (!r.ok) throw new Error(`data/${name}.json: HTTP ${r.status}`);
-    return await r.json();
+    return localize(await r.json());
   } catch (err) {
     if (optional) return null;
     throw err;
@@ -558,16 +562,15 @@ async function main() {
   const stateName = (idx) => states?.[idx]?.name || w.raw.states[idx]?.name || TERMS.state;
 
   function describeCanvas() {
-    const parts = [`Hex map of ${NATION.name}`, state.lens ? `coloured by the ${state.lens.name} lens` : "showing terrain"];
-    if (state.selectedCity) parts.push(`${state.selectedCity.name} selected`);
-    else if (state.selectedState != null) parts.push(`${stateName(state.selectedState)} selected`);
-    canvas.setAttribute("aria-label", parts.join(", "));
+    const base = state.lens ? t("map.canvas_lens", { nation: NATION.name, lens: state.lens.name }) : t("map.canvas_terrain", { nation: NATION.name });
+    const selected = state.selectedCity?.name ?? (state.selectedState != null ? stateName(state.selectedState) : null);
+    canvas.setAttribute("aria-label", selected ? t("map.canvas_selected", { base, name: selected }) : base);
   }
 
   const panelCtx = () => ({
     w, nation, states, cities,
     onClose: () => clearSelection(),
-    onPedia: () => pedia.open("Yields"),
+    onPedia: () => pedia.open("yields"),
     onState: (idx) => selectState(idx, { fly: true }),
     onCity: (city) => selectCity(city, { fly: true }),
   });
@@ -578,7 +581,7 @@ async function main() {
     state.selectedState = null;
     app.panels.city(city, panelCtx());
     if (fly && city.cell != null) focusCity(city);
-    announce(`${city.name} selected. ${city.full || ""}`);
+    announce(t("map.announce_city", { name: city.name, full: city.full || "" }));
     afterSelect();
   }
 
@@ -588,7 +591,7 @@ async function main() {
     state.selectedState = idx;
     app.panels.state(idx, panelCtx());
     if (fly) focusState(idx);
-    announce(`${stateName(idx)} selected.`);
+    announce(t("map.announce_state", { name: stateName(idx) }));
     afterSelect();
   }
 
@@ -597,7 +600,7 @@ async function main() {
     state.selectedCity = null;
     state.selectedState = null;
     app.panels.close();
-    if (had) announce("Selection closed.");
+    if (had) announce(t("map.announce_closed"));
     afterSelect();
   }
 
@@ -685,16 +688,27 @@ async function main() {
     if (b) b.innerHTML = html;
     return b;
   };
-  setBtn("btn-share", `${icon("share", "🔗", { size: 15 })}<span class="lbl">Share</span>`);
+  // The buttons whose labels follow the language; run again on each change.
+  function renderChrome() {
+    setBtn("btn-share", `${icon("share", "🔗", { size: 15 })}<span class="lbl">${t("topbar.share")}</span>`);
+    setBtn("btn-pedia", `${icon("pedia", "📖", { size: 16 })}<span class="lbl">${t("topbar.almanac")}</span>`);
+    setBtn("btn-res", `${icon("resources", "⛏️", { size: 15 })}<span>${t("map.resources")}</span>`);
+    const mm = document.getElementById("btn-minimap");
+    mm?.setAttribute("aria-label", t(document.body.classList.contains("minimap-on") ? "map.minimap_hide" : "map.minimap_show"));
+    for (const b of document.querySelectorAll("#lang-switch [data-lang]")) b.setAttribute("aria-pressed", String(b.dataset.lang === getLang()));
+  }
+  renderChrome();
   setBtn("btn-help", icon("help", "?", { size: 15 }));
-  setBtn("btn-pedia", `${icon("pedia", "📖", { size: 16 })}<span class="lbl">Almanac</span>`);
   const searchIc = document.querySelector(".search-ic");
   if (searchIc) searchIc.innerHTML = icon("search", "🔍", { size: 14 });
-  document.querySelector(".search-kbd")?.setAttribute("title", "Press / or Ctrl K to search");
+  document.getElementById("lang-switch")?.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-lang]");
+    if (b) chooseLang(b.dataset.lang);
+  });
 
   const search = initSearch({
     cities,
-    states: w.raw.states.map((s, i) => ({ name: states?.[i]?.name || s.name, abbr: s.abbr, population: states?.[i]?.population })),
+    states: w.raw.states.map((s, i) => ({ name: states?.[i]?.name || s.name, name_en: states?.[i]?.name_en || s.name_en, abbr: s.abbr, population: states?.[i]?.population })),
     onPick(r) {
       if (r.kind === "city") selectCity(r.city, { fly: true });
       else selectState(r.index, { fly: true });
@@ -844,7 +858,6 @@ async function main() {
   const resBtn = document.getElementById("btn-res");
   if (resBtn) {
     resBtn.hidden = !w.resources;
-    resBtn.innerHTML = `${icon("resources", "⛏️", { size: 15 })}<span>Resources</span>`;
     const sync = () => {
       resBtn.classList.toggle("active", state.showResources);
       resBtn.setAttribute("aria-pressed", String(state.showResources));
@@ -863,7 +876,7 @@ async function main() {
       const on = !document.body.classList.contains("minimap-on");
       document.body.classList.toggle("minimap-on", on);
       mmBtn.setAttribute("aria-pressed", String(on));
-      mmBtn.setAttribute("aria-label", on ? "Hide the minimap" : "Show the minimap");
+      mmBtn.setAttribute("aria-label", t(on ? "map.minimap_hide" : "map.minimap_show"));
       minimap.draw();
     };
   }
@@ -1284,6 +1297,19 @@ async function main() {
 
   // --- go --------------------------------------------------------------------------------------------------------
   if (!missing.has("nation")) renderTopbar(nation);
+  // A language change redraws everything that holds words: the page's own markup, the bar, the open panel, the
+  // lens dock and legend, and the map (labels and numbers on banners). Modules with their own DOM listen themselves.
+  onLangChange((lang) => {
+    applyDom(document);
+    renderChrome();
+    if (!missing.has("nation")) renderTopbar(nation);
+    if (state.selectedCity) app.panels.city(state.selectedCity, panelCtx());
+    else if (state.selectedState != null) app.panels.state(state.selectedState, panelCtx());
+    dock.render(state.lens, state.band);
+    describeCanvas();
+    app.invalidate();
+    events.emit("lang", lang);
+  });
   resize();
   setLens(null);
   dock.render(null, null);
@@ -1304,5 +1330,5 @@ main().catch((err) => {
   const el = document.getElementById("loading");
   if (!el) return;
   el.classList.add("error");
-  el.textContent = `Could not load the map data (${err.message}). Run "uv run python -m pipeline all" and serve web/ over HTTP.`;
+  el.textContent = t("map.load_error", { message: err.message });
 });

@@ -2,6 +2,7 @@ import { css } from "../color.js";
 import { esc, popShort } from "../format.js";
 import { isCapital } from "../world.js";
 import { TERMS } from "../locale.js";
+import { t, placeName } from "../i18n.js";
 import { yieldGrid, amenities, economyRows, industries, gdpRow, popLine, growthSpan, sourceLine, showPanel } from "./infoPanel.js";
 
 /**
@@ -24,29 +25,30 @@ export function openStatePanel(idx, ctx) {
   const cityRows = cities.length
     ? `<div class="city-list">${cities
         .map((c) => {
-          const multi = (c.states || []).length > 1 ? `<span class="muted"> · ${esc(c.states.join("–"))}</span>` : "";
+          const multi = (c.states || []).length > 1 ? `<span class="muted"> (${esc(c.states.join("–"))})</span>` : "";
           return `<button class="city-row" data-city="${esc(c.id)}" title="${esc(c.full || c.name)}">
-            <span class="cr-name">${isCapital(c) ? "★ " : ""}${esc(c.name)}${multi}</span>
+            <span class="cr-name">${isCapital(c) ? "★ " : ""}${esc(placeName(c))}${multi}</span>
             <span class="cr-pop">${popShort(c.population)}</span><span class="cr-go" aria-hidden="true">›</span></button>`;
         })
         .join("")}</div>`
-    : `<p class="muted">No cities in this ${TERMS.state}'s data.</p>`;
+    : `<p class="muted">${t("panel.no_cities")}</p>`;
 
   const hasEcon = st.population != null || st.yields;
   showPanel({
     kind: "state",
     stripe: css(w.stateColor[idx] || [190, 190, 190]),
     title: name,
-    sub: `${esc(abbr)}${geo.fips ? ` · code ${esc(geo.fips)}` : ""}`,
+    titleHtml: esc(placeName({ name, name_en: st.name_en || geo.name_en })),
+    sub: geo.fips ? t("panel.state_sub", { abbr: esc(abbr), code: esc(geo.fips) }) : esc(abbr),
     headExtra: hasEcon ? popLine(st, growthSpan(st, n)) : "",
     sections: [
-      st.yields && { title: `Yields · rank among ${TERMS.states}`, html: `<div class="yield-grid">${yieldGrid(nation, st.yields, st.ranks, count)}</div>` },
-      hasEcon && { title: "Economy", html: gdpRow(st) + economyRows(st, n) + amenities(st, n) },
-      st.jobs && { title: "Top industries, where the work is", html: industries(st, nation, 8) },
-      { title: "Biggest cities", html: cityRows },
-      !hasEcon && { title: "Data", html: `<p class="muted">${TERMS.state} statistics are not in this data build (states.json is missing).</p>` },
+      st.yields && { title: t("panel.sec_yields_rank"), html: `<div class="yield-grid">${yieldGrid(nation, st.yields, st.ranks, count)}</div>` },
+      hasEcon && { title: t("panel.sec_economy"), html: gdpRow(st) + economyRows(st, n) + amenities(st, n) },
+      st.jobs && { title: t("panel.sec_jobs_state"), html: industries(st, nation, 8) },
+      { title: t("panel.sec_cities"), html: cityRows },
+      !hasEcon && { title: t("panel.sec_data"), html: `<p class="muted">${t("panel.no_state_data")}</p>` },
     ],
-    foot: `${sourceLine(nation)} Ranks are among the ${count} mapped ${TERMS.states} (1 = largest).`,
+    foot: `${sourceLine(nation)} ${t("panel.foot_ranks", { count })}`,
     onClose: ctx.onClose,
     onPedia: ctx.onPedia,
     wire(panel) {

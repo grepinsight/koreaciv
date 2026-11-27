@@ -1,66 +1,76 @@
 <!doctype html>
-<html lang="en">
+<html lang="ko">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>koreaciv: South Korea as a strategy game</title>
-  <meta name="description" content="The real South Korea drawn like a 4X strategy map: hex terrain, cities with yields, lenses and resources, all from public data. A fork of usaciv by Andrej Karpathy.">
+  <title>koreaciv: 전략 게임 지도로 보는 대한민국 | South Korea as a strategy game</title>
+  <meta name="description" content="공개 데이터로 그린 대한민국 전략 게임 지도: 육각 지형, 도시별 산출량, 렌즈, 자원. | The real South Korea drawn like a 4X strategy map: hex terrain, cities with yields, lenses and resources, all from public data. A fork of usaciv by Andrej Karpathy.">
+  <meta name="tool-qc:languages" content="ko en">
   <meta name="theme-color" content="#131e2a">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='31' fill='%23120d06'/%3E%3Ccircle cx='32' cy='32' r='29' fill='%23c9a45c'/%3E%3Ccircle cx='32' cy='32' r='24' fill='%230047a0'/%3E%3Cpath fill='%23cd2e3a' d='M8 32a24 24 0 0 1 48 0a12 12 0 0 1-24 0a12 12 0 0 0-24 0z'/%3E%3C/svg%3E">
   <!-- Not published: no canonical address and no social-card image. -->
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="koreaciv">
-  <meta property="og:title" content="South Korea as a strategy-game map">
-  <meta property="og:description" content="The real South Korean economy drawn like a 4X strategy map: hex terrain, cities with yields, lenses and resources, all from public data.">
+  <meta property="og:title" content="전략 게임 지도로 보는 대한민국 | South Korea as a strategy-game map">
+  <meta property="og:description" content="공개 데이터로 그린 대한민국 전략 게임 지도: 육각 지형, 도시별 산출량, 렌즈, 자원. | The real South Korean economy drawn like a 4X strategy map: hex terrain, cities with yields, lenses and resources, all from public data.">
+  <meta property="og:locale" content="ko_KR">
+  <meta property="og:locale:alternate" content="en_US">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="전략 게임 지도로 보는 대한민국 | South Korea as a strategy-game map">
+  <meta name="twitter:description" content="공개 데이터로 그린 대한민국 전략 게임 지도. | The real South Korea drawn like a 4X strategy map, all from public data.">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
   <header id="topbar">
-    <div class="brand" title="koreaciv: South Korea as a strategy game"><span class="brand-emblem" aria-hidden="true"></span><span class="brand-text">South Korea</span></div>
-    <div id="yields" class="yields" aria-label="National yields"></div>
+    <div class="brand" data-i18n-title="common.tagline"><span class="brand-emblem" aria-hidden="true"></span><span class="brand-text" data-i18n="common.nation"></span></div>
+    <div id="yields" class="yields" data-i18n-aria-label="topbar.yields_label"></div>
     <div class="spacer"></div>
     <div class="search" role="search">
       <span class="search-ic" aria-hidden="true"></span>
-      <input id="search-input" name="q" type="search" placeholder="Search cities &amp; 시도" autocomplete="off" spellcheck="false"
-        role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="search-results" aria-label="Search cities and 시도 (/ or Ctrl K)">
-      <kbd class="search-kbd" aria-hidden="true">/</kbd>
+      <input id="search-input" name="q" type="search" autocomplete="off" spellcheck="false"
+        role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="search-results" data-i18n-aria-label="search.label">
+      <kbd class="search-kbd" aria-hidden="true" data-i18n-title="search.kbd_title">/</kbd>
     </div>
     <div id="turn" class="turn"></div>
     <div class="tb-buttons">
-      <button id="btn-share" class="btn" aria-haspopup="dialog" aria-expanded="false" aria-label="Share this view" title="Share: copy a link or download an image"></button>
-      <button id="btn-help" class="btn btn-icon" aria-label="Keyboard and mouse help" title="Help (?)"></button>
-      <button id="btn-pedia" class="btn" aria-label="Open the Almanac" title="What every number means and where it comes from"></button>
+      <div id="lang-switch" class="lang-switch" role="group" data-i18n-aria-label="topbar.lang_group">
+        <button type="button" data-lang="ko" lang="ko" aria-pressed="false"><span class="lg-full" data-i18n="topbar.lang_ko"></span><span class="lg-short" data-i18n="topbar.lang_ko_short"></span></button>
+        <button type="button" data-lang="en" lang="en" aria-pressed="false"><span class="lg-full" data-i18n="topbar.lang_en"></span><span class="lg-short" data-i18n="topbar.lang_en_short"></span></button>
+      </div>
+      <button id="btn-share" class="btn" aria-haspopup="dialog" aria-expanded="false" data-i18n-aria-label="topbar.share_label" data-i18n-title="topbar.share_title"></button>
+      <button id="btn-help" class="btn btn-icon" data-i18n-aria-label="topbar.help_label" data-i18n-title="topbar.help_title"></button>
+      <button id="btn-pedia" class="btn" data-i18n-aria-label="topbar.almanac_label" data-i18n-title="topbar.almanac_title"></button>
     </div>
   </header>
 
-  <canvas id="map" role="img" aria-label="Hex map of South Korea"></canvas>
+  <canvas id="map" role="img"></canvas>
 
   <div id="tooltip" class="tooltip" hidden></div>
-  <aside id="city-panel" class="panel" hidden role="region" aria-label="Details"></aside>
+  <aside id="city-panel" class="panel" hidden role="region" data-i18n-aria-label="panel.details_label"></aside>
 
   <div id="lens-area">
-    <div id="lens-picker" class="panel lens-picker" hidden role="dialog" aria-label="Choose a lens"></div>
-    <div id="legend" class="panel legend" hidden role="group" aria-label="Lens legend"></div>
-    <div id="lens-dock" class="panel lens-dock" role="toolbar" aria-label="Map lenses">
-      <button id="btn-res" class="lens-btn res-toggle" aria-pressed="true" aria-label="Resources on tiles (R)" title="Show or hide resources on tiles (R)" hidden></button>
+    <div id="lens-picker" class="panel lens-picker" hidden role="dialog" data-i18n-aria-label="lenses.picker_label"></div>
+    <div id="legend" class="panel legend" hidden role="group" data-i18n-aria-label="lenses.legend_label"></div>
+    <div id="lens-dock" class="panel lens-dock" role="toolbar" data-i18n-aria-label="lenses.dock_label">
+      <button id="btn-res" class="lens-btn res-toggle" aria-pressed="true" data-i18n-aria-label="map.resources_label" data-i18n-title="map.resources_title" hidden></button>
       <div id="lens-quick" class="lens-quick"></div>
       <button id="btn-lenses" class="lens-btn lens-more" aria-haspopup="dialog" aria-expanded="false" aria-controls="lens-picker"></button>
     </div>
   </div>
 
-  <div id="minimap-wrap" class="panel"><canvas id="minimap" aria-label="Minimap: click to jump" role="img"></canvas></div>
-  <button id="btn-minimap" class="panel minimap-toggle" aria-pressed="false" aria-controls="minimap-wrap" aria-label="Show the minimap"></button>
+  <div id="minimap-wrap" class="panel"><canvas id="minimap" data-i18n-aria-label="map.minimap_label" role="img"></canvas></div>
+  <button id="btn-minimap" class="panel minimap-toggle" aria-pressed="false" aria-controls="minimap-wrap"></button>
 
-  <div id="search-results" class="panel search-results" role="listbox" aria-label="Search results" hidden></div>
-  <div id="share-pop" class="panel share-pop" role="dialog" aria-label="Share" hidden></div>
-  <div id="yield-report" class="panel yield-report" role="dialog" aria-label="National report" tabindex="-1" hidden></div>
+  <div id="search-results" class="panel search-results" role="listbox" data-i18n-aria-label="search.results_label" hidden></div>
+  <div id="share-pop" class="panel share-pop" role="dialog" data-i18n-aria-label="share.dialog_label" hidden></div>
+  <div id="yield-report" class="panel yield-report" role="dialog" data-i18n-aria-label="report.dialog_label" tabindex="-1" hidden></div>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   <div id="announce" class="sr-only" aria-live="polite" aria-atomic="true"></div>
 
   <div id="pedia" class="modal" hidden>
-    <div class="modal-card panel" role="dialog" aria-modal="true" aria-label="Almanac">
-      <button class="close icon-btn" data-close aria-label="Close the Almanac">✕</button>
-      <nav id="pedia-nav" aria-label="Almanac pages"></nav>
+    <div class="modal-card panel" role="dialog" aria-modal="true" data-i18n-aria-label="almanac.title">
+      <button class="close icon-btn" data-close data-i18n-aria-label="almanac.close">✕</button>
+      <nav id="pedia-nav" data-i18n-aria-label="almanac.pages_label"></nav>
       <article id="pedia-body"></article>
     </div>
   </div>
@@ -69,7 +79,8 @@
     <div class="help-card panel" role="dialog" aria-modal="true" aria-labelledby="help-title"></div>
   </div>
 
-  <div id="loading">Surveying the land…</div>
+  <div id="loading" data-i18n="map.loading"></div>
+  <noscript><p class="noscript" lang="ko">이 지도는 자바스크립트가 필요해요.</p><p class="noscript" lang="en">This map needs JavaScript.</p></noscript>
   <script type="module" src="js/main.js"></script>
 </body>
 </html>
