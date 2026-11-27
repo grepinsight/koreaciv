@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 from pipeline.core import datagokr, kosis, overpass, wikidata
-from pipeline.sources import academyinfo, kosis_airports, kosis_ports, nssc_nuclear, osm_rail, osm_roads, unlocode, wikidata_points
+from pipeline.sources import academyinfo, kosis_airports, kosis_ports, nssc_nuclear, osm_power, osm_rail, osm_roads, unlocode, wikidata_points
 
 
 class RoadNameTest(unittest.TestCase):
@@ -35,6 +35,19 @@ class RoadNameTest(unittest.TestCase):
         self.assertEqual(name(ref="309"), "309번 지방도")
         self.assertIsNone(name(ref="61"))
         self.assertEqual(osm_roads.route_name(osm_roads.NATIONAL, {"ref": "1", "name": "경수대로"}), "경수대로")  # no list, no 국도
+
+    def test_power_plants_keep_a_korean_name_a_point_and_a_capacity(self):
+        plants = osm_power.named_plants([
+            {"type": "way", "center": {"lat": 36.4, "lon": 126.49}, "tags": {"name": "보령화력발전소", "name:en": "Boryeong Power Plant",
+                                                                          "plant:source": "coal;gas", "plant:output:electricity": "5350 MW"}},
+            {"type": "node", "lat": 37.0, "lon": 127.0, "tags": {"name": "작은 연료전지", "plant:source": "gas", "plant:output:electricity": "300 kW"}},
+            {"type": "way", "center": {"lat": 35.0, "lon": 127.0}, "tags": {"name": "Parking 7", "plant:source": "solar"}},
+            {"type": "relation", "tags": {"name": "점 없는 발전소"}},
+        ])
+        self.assertEqual([(p["name"], p["sources"], p["mw"]) for p in plants],
+                         [("보령화력발전소", ["coal", "gas"], 5350.0), ("작은 연료전지", ["gas"], 0.3)])
+        self.assertEqual((plants[0]["lon"], plants[0]["lat"]), (126.49, 36.4))
+        self.assertIsNone(osm_power.output_mw("yes"))
 
     def test_lines_are_thinned_but_keep_their_ends(self):
         geom = [{"lon": 127.0 + k * 0.0002, "lat": 37.0} for k in range(40)]   # about 18 m apart

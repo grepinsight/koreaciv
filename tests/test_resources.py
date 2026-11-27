@@ -78,6 +78,36 @@ class NuclearTest(unittest.TestCase):
         self.assertEqual((plants, missing), ([], []))
 
 
+class KoreanNameTest(unittest.TestCase):
+    """Points are (lon, lat) degrees here: 0.01 degrees of latitude is about 1.1 km."""
+
+    @staticmethod
+    def wri(id, name, fuel, mw, lat):
+        return {"id": id, "name": name, "fuel": fuel, "mw": mw, "lon": 126.5, "lat": lat}
+
+    @staticmethod
+    def osm(name, sources, mw, lat):
+        return {"name": name, "name_en": None, "sources": sources, "mw": mw, "lon": 126.5, "lat": lat}
+
+    def test_the_nearest_plant_of_the_same_fuel_and_size_gives_its_name(self):
+        osm = [self.osm("신보령 연료전지", ["gas"], 7.5, 36.401),          # beside the plant, far too small
+               self.osm("신보령화력발전소", ["coal"], 2000, 36.402),        # close in size, another fuel
+               self.osm("보령복합화력발전소", ["gas"], 1350, 36.41)]
+        names = resources.korean_names([self.wri("K1", "Boryeong (CC)", "Gas", 1800, 36.4)], osm)
+        self.assertEqual(names, {"K1": "보령복합화력"})
+
+    def test_a_plant_with_no_fitting_neighbour_keeps_its_name(self):
+        osm = [self.osm("먼 화력발전소", ["coal"], 500, 36.5), self.osm("크기 모름", ["coal"], None, 36.415)]
+        self.assertEqual(resources.korean_names([self.wri("K2", "Honam", "Coal", 500, 36.4)], osm), {})
+        near = [self.osm("호남화력발전본부", ["coal"], None, 36.405)]   # no capacity tag: has to stand within 1 km
+        self.assertEqual(resources.korean_names([self.wri("K2", "Honam", "Coal", 500, 36.4)], near), {"K2": "호남화력"})
+
+    def test_korean_names_replace_the_romanised_ones(self):
+        p = {**plant("Hadong", 4000, 3), "id": "K3"}
+        self.assertEqual(resources.wri_plants([p], 2019, {"K3": "하동화력"})["coal_plant"][0]["name"], "하동화력")
+        self.assertEqual(resources.wri_plants([p], 2019)["coal_plant"][0]["name"], "Hadong")
+
+
 class ClusterTest(unittest.TestCase):
     def test_plants_in_one_hex_are_one_site_and_the_floor_applies_to_the_hex(self):
         a, b = GRID.index(2, 2), GRID.index(5, 3)

@@ -337,12 +337,15 @@ takes its value, unit, format, source and description from its column) and from 
 ## resources.json
 
 Built by `pipeline/build/resources.py` from `wri_power` (WRI Global Power Plant Database, the fleet of about 2019),
-`nssc_nuclear` (the regulator's reactor units, current) and `kpx_capacity` (published national capacity). Power plants
+`nssc_nuclear` (the regulator's reactor units, current), `kpx_capacity` (published national capacity) and `osm_power`
+(Korean plant names: the nearest OpenStreetMap plant of the same fuel and a similar size; a plant without one keeps WRI's
+romanised name). Power plants
 only: mines, steel mills, fabs and shipyards have no key-free point data with a size and are left out (`notes`).
 
 ```jsonc
 {
-  "version": 1, "vintage": {"plants": "…", "nuclear": "…"}, "sources": ["wri_power", "nssc_nuclear", "kpx_capacity"],
+  "version": 1, "vintage": {"plants": "…", "nuclear": "…", "names": "…"},
+  "sources": ["wri_power", "nssc_nuclear", "kpx_capacity", "osm_power"],
   "notes": "Mines, steel mills … are not shown …",
   "types": [{"id": "nuclear", "name": "Nuclear plant", "category": "energy", "emoji": "☢️", "icon": "r-nuclear",
              "color": "#e8d44d", "unit": "MW", "description": "… the rule and the floor …", "source": "nssc_nuclear"}],

@@ -6,7 +6,8 @@ and a site is shown when its hex total reaches the type's threshold, stated in t
 
 Nuclear sites come from the regulator's list of reactor units (current status and capacity), placed at the
 plant's point in the WRI database. Every other plant comes from the WRI Global Power Plant Database, which
-describes the fleet of about 2019.
+describes the fleet of about 2019. WRI names plants in romanised English; a plant takes its Korean name
+from the OpenStreetMap plant of the same fuel and size standing at the same place (korean_names).
 
 Each item is tagged with its 시군구, city and 시도, and `summary` totals the mapped sites per type, nationally
 and per 시도, beside the published national capacity.
@@ -20,10 +21,11 @@ from __future__ import annotations
 import re
 from collections import Counter, defaultdict
 
+from ..core.geo import haversine_km
 from ..core.store import load_interim, load_interim_payload, write_web
 from .sites import SiteLocator
 
-REQUIRES = ["_world", "kr_boundaries", "wri_power", "nssc_nuclear", "kpx_capacity"]
+REQUIRES = ["_world", "kr_boundaries", "wri_power", "nssc_nuclear", "kpx_capacity", "osm_power"]
 PRODUCES = ["resources.json"]
 
 WRI, NSSC = "wri_power", "nssc_nuclear"
@@ -47,6 +49,16 @@ PUMPED_STORAGE = {"Yangyang", "Yecheon", "Sancheong", "Cheongsong", "Muju", "Sam
 NUCLEAR_SITE_WRI = {"고리": "Kori", "새울": "Shin-Kori", "월성": "Wolsong", "한빛": "Hanbit", "한울": "Hanul"}
 NEW_UNIT_PREFIX = "신"  # 신고리, 신월성 and 신한울 units stand on the 고리, 월성 and 한울 sites
 _NOISE = re.compile(r"\s*\([^)]*\)|\s+power station$", re.I)
+
+# WRI fuel → the OpenStreetMap `plant:source` values that mean the same fuel.
+FUEL_KIND = {
+    "Coal": {"coal"}, "Gas": {"gas"}, "Oil": {"oil"}, "Biomass": {"biomass", "biofuel"}, "Waste": {"waste", "biogas"},
+    "Hydro": {"hydro"}, "Wind": {"wind"}, "Solar": {"solar"}, "Wave and Tidal": {"tidal"},
+}
+NAME_MATCH_KM = 4.0  # a WRI point and the OSM plant it names are both somewhere on the same plant site
+NAME_MATCH_SIZE = 2.0  # and their capacities agree within this factor (a fuel cell beside a coal plant is not it)
+UNSIZED_MATCH_KM = 1.0  # an OSM plant without a capacity tag has to stand this close
+_PLANT_SUFFIX = re.compile(r"\s*(발전소|발전본부)$")
 
 # What a tooltip says about where a site's number comes from: [every other type, nuclear].
 SOURCE_NOTE = ("WRI Global Power Plant Database: the fleet of about 2019.",
@@ -141,15 +153,42 @@ def nuclear_plants(units: list[dict], wri: list[dict]) -> tuple[list[dict], list
     return plants, missing
 
 
-def wri_plants(wri: list[dict], year: int) -> dict[str, list[dict]]:
-    """type → plants ({name, mw, lon, lat, detail})."""
+def korean_names(wri: list[dict], osm: list[dict]) -> dict[str, str]:
+    """WRI plant id → Korean name, for the plants an OpenStreetMap plant can name.
+
+    The name comes from the nearest OSM plant within NAME_MATCH_KM that burns the same fuel and, where OSM
+    tags a capacity, agrees in size within a factor of NAME_MATCH_SIZE. An OSM plant without a capacity tag
+    has to stand within UNSIZED_MATCH_KM. A plant with no such neighbour keeps WRI's name.
+    """
+    out = {}
+    for p in wri:
+        kind = FUEL_KIND.get(p["fuel"], set())
+        best = None
+        for o in osm:
+            if not kind & set(o["sources"]):
+                continue
+            km = haversine_km((p["lon"], p["lat"]), (o["lon"], o["lat"]))
+            if o["mw"] and p["mw"]:
+                ok = km <= NAME_MATCH_KM and max(o["mw"], p["mw"]) / min(o["mw"], p["mw"]) <= NAME_MATCH_SIZE
+            else:
+                ok = km <= UNSIZED_MATCH_KM
+            if ok and (best is None or km < best[0]):
+                best = (km, o["name"])
+        if best:
+            out[p["id"]] = _PLANT_SUFFIX.sub("", best[1])
+    return out
+
+
+def wri_plants(wri: list[dict], year: int, korean: dict[str, str] | None = None) -> dict[str, list[dict]]:
+    """type → plants ({name, mw, lon, lat, detail}); `korean` (WRI id → name) replaces WRI's romanised names."""
+    korean = korean or {}
     out: dict[str, list[dict]] = defaultdict(list)
     for p in wri:
         t = plant_type(p)
         if t is None:
             continue
         bits = [b for b in (p["owner"], f"online {p['commissioned']}" if p["commissioned"] else None) if b]
-        out[t].append({"name": tidy(p["name"]), "mw": p["mw"], "lon": p["lon"], "lat": p["lat"],
+        out[t].append({"name": korean.get(p["id"]) or tidy(p["name"]), "mw": p["mw"], "lon": p["lon"], "lat": p["lat"],
                        "detail": "; ".join(bits)})
     return out
 
@@ -227,7 +266,9 @@ def build() -> None:
     wri, year = wri_p["data"]["plants"], wri_p["data"]["data_year"]
     national = load_interim("kpx_capacity")
 
-    by_type = wri_plants(wri, year)
+    osm_p = load_interim_payload("osm_power")
+    korean = korean_names(wri, osm_p["data"]["plants"])
+    by_type = wri_plants(wri, year, korean)
     by_type["nuclear"], missing = nuclear_plants(nssc_p["data"]["units"], wri)
     items, lost, below = [], 0, Counter()
     for t in TYPES:
@@ -243,8 +284,8 @@ def build() -> None:
     types = [dict(t, description=t["description"].format(year=year)) for t in TYPES if t["id"] in present]
     doc = {
         "version": 1,
-        "vintage": {"plants": wri_p["vintage"], "nuclear": nssc_p["vintage"]},
-        "sources": [WRI, NSSC, "kpx_capacity"],
+        "vintage": {"plants": wri_p["vintage"], "nuclear": nssc_p["vintage"], "names": osm_p["vintage"]},
+        "sources": [WRI, NSSC, "kpx_capacity", "osm_power"],
         "notes": LEFT_OUT,
         "types": types,
         "items": items,
@@ -258,5 +299,10 @@ def build() -> None:
           + ", ".join(f"{y}: {v:,} MW" for y, v in s["published"].items()))
     print(f"    {sum(below.values())} plants sit in hexes below their type's floor; {lost} had no land hex nearby; "
           f"{len(untagged)} sites without a 시군구 or city")
+    others = [p for p in wri if plant_type(p)]
+    drawn = [n for it in items if it["type"] != "nuclear" for n in re.split(r" \+ | \(\+", it["name"])[:2]]
+    print(f"    Korean names from OpenStreetMap: {sum(1 for p in others if p['id'] in korean)} of {len(others)} "
+          f"non-nuclear plants ({sum(p['mw'] for p in others if p['id'] in korean) / sum(p['mw'] for p in others):.0%} of "
+          f"their MW); {sum(1 for n in drawn if re.search('[가-힣]', n))} of {len(drawn)} names on drawn sites")
     if missing:
         print(f"    ! nuclear sites without a WRI point (not drawn): {', '.join(missing)}")
