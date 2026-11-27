@@ -37,7 +37,7 @@ Browse Korea the way you would browse a strategy-game map, in Korean or English,
 | Workers by industry | The 2020 economic census only: panels and the City View districts | The newest table with every 시군구, the 구 of metropolitan cities included |
 | Coast | The 행정동 outline decides land and water (4 of a hex's 7 sample points, or half of its 92 land-cover points). Open water inside the outline takes a hex back out; open water in a 읍면동 with 1,000 or more residents per km² counts as ground | The outlines follow the shore and include reclaimed land, which the elevation grid and the land cover's water mask of about 2000 do not (송도, 영도) |
 | Residents per hex | 읍면동 counts (December 2025) divided among the hexes each 읍면동 covers, in proportion to the WorldPop 2020 1 km grid; people are whole and every official total is kept | A 시군구 average painted over its hexes hides where people live. The grid supplies the shape inside a 읍면동, never a count |
-| Lenses | 36 lenses in 10 groups (people, prosperity, knowledge, daily life, housing, health, shops, faith, politics, land). Population, ageing, extinction risk and the shop counts are per hex; the rest colour a hex by its 시군구 | The list in the README is generated from the built data |
+| Lenses | 36 lenses in 10 groups (people, prosperity, knowledge, daily life, housing, health, shops, faith, politics, land). Population, ageing, extinction risk, the shop counts, subway distance and land cover are figures of the hex itself; the rest colour a hex by its 시군구, and each lens says which (`basis`). The index of all lenses loads with the map and a lens's values when it is opened | The list in the README is generated from the built data. One file per lens keeps 650 kB out of the first load |
 | Descriptions | A figure koreaciv computes says so; a definition is quoted from the table's own footnote, cached beside the download, and processing stops when the footnote changes | The KOSIS terms ask that derived figures are not presented as the agency's; a definition written from memory drifts from the publisher's |
 | Dependencies | Python standard library only, no API keys | Inherited property; anyone can rebuild the data |
 
@@ -77,10 +77,10 @@ Each phase ended with `pipeline all` and `pipeline check` green and the result l
 
 1. **Base map.** Done. Boundaries, elevation, land cover, rivers → `world.json`. The front end lost its US assumptions (branding, Hangul search and labels, won formatting, US regional art).
 2. **Cities and yields.** Done. Population, GRDP, jobs → `cities.json`, `nation.json`, `states.json`: banners, the top bar, yield reports.
-3. **Lenses and City View.** Done. `counties.json`, `lenses.json`, `citizens.json`, `districts.json`.
+3. **Lenses and City View.** Done. `counties.json`, the lens files (`lenses2.json` and `lenses/<id>.json`), `citizens.json`, `districts.json`.
 4. **Sites.** Done. Roads and rail, ports and airports, power plants, wonders.
 5. **Ship 0.1.0.** Done. README, CHANGELOG.
-6. **0.2.0.** Done. Korean and English; yields from value added; subway (`transit.json`) and migration (`flows.json`); residents and shops per hex; housing, health and local-finance lenses (`lenses2.json`); listing pages, starting points and the phone layout; the coast by 행정동 outline.
+6. **0.2.0.** Done. Korean and English; yields from value added; subway (`transit.json`) and migration (`flows.json`); residents and shops per hex; housing, health and local-finance lenses, each lens in a file of its own; listing pages, starting points and the phone layout; the coast by 행정동 outline.
 
 ## Trade-offs made
 

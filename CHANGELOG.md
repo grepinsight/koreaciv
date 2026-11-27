@@ -16,7 +16,10 @@ to [Semantic Versioning](https://semver.org).
 - Housing and health lenses: apartments, one-person households, vacant and old homes, home ownership, smoking, obesity, depressive mood, doctors and the fiscal independence of local governments. 36 lenses in 10 groups, with a chooser that shows every group.
 - Listing pages: every category label and rank figure opens a sortable list of the places behind it.
 - Seven starting points on the first screen, each a question answered from the data.
-- Search finds the 구 and 군 of the metropolitan cities by name or 초성.
+- Search finds the 구 and 군 of the metropolitan cities by name or 초성, and the 35 일반구 of the larger 시 (분당구 opens 성남) by name, 초성 or English name.
+- The lens chooser has a search box: a lens is found by its name in either language, its group or 초성.
+- City and 시도 panels have a subway section and a migration section. A station, a line or an arc opens a card with a link of its own, and a line's stations are listed in the order trains call, branches after the trunk.
+- Every station has an English name: the official one for 940 of 947.
 
 ### 추가 (한국어)
 
@@ -27,7 +30,10 @@ to [Semantic Versioning](https://semver.org).
 - 주거와 건강 렌즈: 아파트, 1인 가구, 빈집과 노후주택, 자가 점유, 흡연, 비만, 우울감, 의사 수, 지방자치단체 재정자립도. 렌즈는 10개 묶음 36개이며 모든 묶음을 보여 주는 선택 창이 있습니다.
 - 목록 페이지: 분류 이름과 순위 숫자를 누르면 해당하는 곳을 정렬해서 볼 수 있는 목록이 열립니다.
 - 첫 화면의 출발점 일곱 개: 각각 자료로 답하는 질문입니다.
-- 특별시와 광역시의 구와 군을 이름이나 초성으로 검색할 수 있습니다.
+- 특별시와 광역시의 구와 군을 이름이나 초성으로 검색할 수 있고, 큰 시의 일반구 35곳(분당구를 고르면 성남이 열립니다)도 이름, 초성, 영어 이름으로 찾을 수 있습니다.
+- 렌즈 선택 창에 검색 상자가 있습니다. 한국어나 영어 이름, 묶음 이름, 초성으로 렌즈를 찾습니다.
+- 도시와 시도 패널에 지하철 항목과 인구이동 항목이 있습니다. 역, 노선, 곡선을 누르면 고유 주소가 있는 카드가 열리고, 노선의 역 목록은 열차가 서는 순서대로 본선 다음에 지선을 보여 줍니다.
+- 모든 역에 영어 이름이 있습니다. 947곳 가운데 940곳은 공식 이름입니다.
 
 ### Changed
 
@@ -36,6 +42,9 @@ to [Semantic Versioning](https://semver.org).
 - The doctors lens no longer reads as good or bad: doctors are counted where they work, so hospital districts lead because patients travel there.
 - The first screen reads on a phone: controls wrap, the top bar names each national number, and 20 city plates show at the home view.
 - Money reads in 조 and 억 in Korean and in trillions and billions in English.
+- A lens's values load when the lens is first opened. The first screen fetches a 121 kB index of the 36 lenses in place of 785 kB, and the files loaded before the first frame come to 1.65 MB in place of 2.30 MB.
+- The legend says whether a hex shows its own figure or the figure of its 시군구, as the data now states for each lens, and a unit printed after a number is a unit: subway distance reads 6.1 km.
+- The starting point about 신안 names what the place does, quarrying and salt, without loading the district file.
 
 ### 변경 (한국어)
 
@@ -44,6 +53,9 @@ to [Semantic Versioning](https://semver.org).
 - 의사 수 렌즈는 더 이상 좋고 나쁨을 나타내지 않습니다. 의사는 일하는 곳 기준으로 세므로 환자가 찾아오는 병원 밀집 지역이 높게 나옵니다.
 - 첫 화면을 휴대전화에서도 읽을 수 있습니다. 조작 버튼이 줄바꿈되고, 상단 표시줄의 전국 수치마다 이름이 붙으며, 기본 화면에 도시 이름표 20개가 보입니다.
 - 금액은 한국어에서 조와 억으로, 영어에서 trillion과 billion으로 표시합니다.
+- 렌즈 값은 그 렌즈를 처음 열 때 불러옵니다. 첫 화면은 785 kB 대신 렌즈 36개의 121 kB 색인만 받고, 첫 화면 전에 받는 파일은 2.30 MB에서 1.65 MB로 줄었습니다.
+- 범례는 육각형이 자기 값을 보여 주는지 속한 시군구의 값을 보여 주는지 알려 주며, 이제 자료가 렌즈마다 이를 밝힙니다. 숫자 뒤에 붙는 단위는 단위만 적습니다. 지하철역까지 거리는 6.1 km로 읽힙니다.
+- 신안 출발점은 특수지구 파일을 받지 않고도 그곳이 하는 일(채석, 소금)을 이름으로 보여 줍니다.
 
 ### Fixed
 

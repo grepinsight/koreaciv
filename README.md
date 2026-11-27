@@ -84,7 +84,7 @@ koreaciv is a fork of usaciv by Andrej Karpathy (MIT), which he [announced here]
 - **Listings.** Every category label and rank figure opens a sortable list of the places behind it.
 - **Map layers.** Expressways and national highways, railways and high-speed lines, subway lines, migration arcs, trade ports by cargo, airports by passengers, power plant sites and wonders: the 12 most-visited national parks, 17 UNESCO World Heritage sites and the 15 largest universities.
 - **Starting points.** The first screen offers seven questions to begin from, each computed from the data.
-- **Search.** `/` or Ctrl/Cmd K. Type a name of a city, 시도, 구 or 군, or only the first consonant of each syllable: `ㅅㅇ` finds 서울 and 수원.
+- **Search.** `/` or Ctrl/Cmd K. Type a name of a city, 시도, 구 or 군 (the 일반구 of the larger 시 included: 분당구 opens 성남), or only the first consonant of each syllable: `ㅅㅇ` finds 서울 and 수원. The lens chooser searches the lenses the same way.
 - **Almanac.** What each number means, its source, publisher, licence, download address and retrieval date, plus the changelog and the build's version, commit and build time.
 
 ## Quick start
@@ -119,6 +119,7 @@ publishers ──fetch──▶ data/raw/<source>/      cached downloads + manif
 - `pipeline/core/text.py`: every text the data carries is written once in English and once in Korean with `bi(en, ko)`; `pipeline check` fails a string that is neither such a text nor on the list of language-neutral fields.
 - `pipeline/check.py`: the contract checks and the data-quality report. `pipeline all` exits non-zero on any FAIL.
 - `pipeline/stamp.py`: writes `web/data/build.json` from `pyproject.toml`, git and `CHANGELOG.md`.
+- What the page loads: seven files before the first frame (the map, cities, 시도, the nation, resources, sources and the lens index), 1.65 MB, or 0.30 MB with gzip. The lens index `web/data/lenses2.json` describes all 36 lenses in 121 kB without their values; the values of a lens are its own file, `web/data/lenses/<id>.json` (9 to 39 kB), fetched when the lens is first opened. Subway, migration, citizens, districts and the 시군구 table load when something asks for them.
 - `web/`: a static site. `web/js/main.js` owns input and state, `web/js/render/` draws the map, `web/js/ext/` holds the City View, the advisors and the map layers, `web/js/i18n/` the interface text in both languages.
 - `web/dev/art.html`: a gallery of every piece of map art at four zoom levels.
 
