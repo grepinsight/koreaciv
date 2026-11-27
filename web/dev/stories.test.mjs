@@ -7,11 +7,11 @@ const load = (name) => JSON.parse(readFileSync(new URL(`../data/${name}.json`, i
 import { createLensCatalogue } from "../js/lensData.js";
 const catalogue = createLensCatalogue({ size: 0, landCells: () => [], load: () => Promise.reject(new Error("unused")) });
 catalogue.adopt(load("lenses2"));
-const data = { world: load("world"), cities: load("cities"), nation: load("nation"), lenses: catalogue.file, counties: load("counties"), wonders: load("wonders"), districts: load("districts") };
+const data = { world: load("world"), cities: load("cities"), nation: load("nation"), lenses: catalogue.file, counties: load("counties"), wonders: load("wonders"), districts: load("districts"), flows: load("flows") };
 const stories = computeStories(data);
 const byId = new Map(stories.map((s) => [s.id, s]));
 
-assert.deepEqual(stories.map((s) => s.id), ["risk", "income", "specialty", "shops", "vote", "wonder"], "six stories, in display order");
+assert.deepEqual(stories.map((s) => s.id), ["risk", "income", "specialty", "shops", "vote", "wonder", "moves"], "seven stories, in display order");
 
 for (const id of ["risk", "income", "vote"]) {
   const s = byId.get(id);
@@ -57,6 +57,11 @@ const w = byId.get("wonder");
 assert.ok(w.a.metrics.visits >= w.b.metrics.visits && w.a.name && w.b.name);
 assert.equal(w.a.metrics.visits, Math.max(...data.wonders.wonders.map((x) => x.metrics?.visits ?? 0)));
 
+const mv = byId.get("moves");
+assert.equal(mv.count, Math.max(...data.flows.flows.map((f) => f.count)), "the pair with the most movers one way");
+assert.ok(mv.count >= mv.back && mv.a.id === data.flows.flows[0].from && mv.b.id === data.flows.flows[0].to, "from the city more people left");
+assert.ok(!computeStories({ ...data, flows: null }).some((s) => s.id === "moves"), "no flows.json, no moves line");
+
 assert.deepEqual(computeStories({ world: data.world, cities: [], nation: data.nation, lenses: { lenses: [] }, counties: null, wonders: null }), [], "no data, no stories");
-assert.deepEqual(computeStories({ ...data, counties: null }).map((s) => s.id), ["specialty", "wonder"], "without the 시군구 table the four comparisons are left out");
+assert.deepEqual(computeStories({ ...data, counties: null }).map((s) => s.id), ["specialty", "wonder", "moves"], "without the 시군구 table the four comparisons are left out");
 console.log(`stories: ${stories.length} starting points, each from the data`);

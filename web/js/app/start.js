@@ -27,7 +27,7 @@ export function initStart(app, { linked = false } = {}) {
   const el = document.getElementById("start");
   if (!el) return { show() {}, hide() {}, get isOpen() { return false; } };
   const { world, cities, nation, lenses, states } = app.data;
-  let wonders = null, counties = null, districts = null; // all arrive after the first frame
+  let wonders = null, counties = null, districts = null, flows = null; // all arrive after the first frame
   let folded = false; // a line was picked: only the title shows (wide screens; css)
   let stories = [];
   let open = false;
@@ -65,6 +65,10 @@ export function initStart(app, { linked = false } = {}) {
       const a = placeName(s.city);
       return { ic: icon("pop", "🏙️", { size: 15 }), text: t("start.specialty", { a, industry: inSentence(s.label || industry(s.industry)), lq: int(Math.round(s.lq)) }), tip: t("start.tip_city", { a }) };
     }
+    if (s.kind === "flow") {
+      const p = { a: placeName(s.a), b: placeName(s.b) };
+      return { ic: icon("l-net_migration", "🧳", { size: 15 }), text: t("flows.story", { ...p, n: int(s.count), back: int(s.back), year: s.year }), tip: t("flows.story_tip", p) };
+    }
     const a = placeName(s.a);
     return {
       ic: icon("pedia", "🏛️", { size: 15 }),
@@ -74,7 +78,7 @@ export function initStart(app, { linked = false } = {}) {
   }
 
   function render() {
-    stories = computeStories({ world, cities, nation, lenses, counties, wonders, districts });
+    stories = computeStories({ world, cities, nation, lenses, counties, wonders, districts, flows });
     el.classList.toggle("folded", folded);
     el.innerHTML = `<span class="st-title">${esc(t("start.title"))}</span>
       <button type="button" class="st-reopen" aria-expanded="${!folded}" title="${esc(t("start.unfold"))}">${icon("layers", "▤", { size: 13 })}<span>${esc(t("start.title"))}</span><span class="caret" aria-hidden="true">▾</span></button>
@@ -110,6 +114,12 @@ export function initStart(app, { linked = false } = {}) {
       if (b) app.fitBounds(b.x0, b.y0, b.x1, b.y1, { padLeft: 90, padRight: 90, padTop: 90, padBottom: 90, maxScale: fit * 3.2 });
     } else if (s.kind === "city") {
       app.selectCity(s.city, { fly: true });
+    } else if (s.kind === "flow") {
+      // The arcs between the two cities: the migration layer on, both ends in view.
+      app.clearSelection();
+      app.ui.setMapToggle?.("migration", true);
+      const b = app.highlightBounds({ cells: new Set([s.a.cell, s.b.cell]) });
+      if (b) app.fitBounds(b.x0, b.y0, b.x1, b.y1, { padLeft: 140, padRight: 140, padTop: 160, padBottom: 160, maxScale: fit * 6 });
     } else {
       app.clearSelection();
       app.flyTo(s.a.x, s.a.y, Math.min(app.cam.maxScale, fit * 9));
@@ -153,10 +163,11 @@ export function initStart(app, { linked = false } = {}) {
   // The strip is drawn once, when the lens file and its three files are in (77 KB compressed, fetched only while it
   // is wanted), so the lines do not shuffle as they arrive.
   let loading = null;
-  const load = () => (loading ??= Promise.all([app.loadData("wonders"), app.loadData("counties"), app.loadData("districts"), app.loadData("lenses")]).then(([w, c, d]) => {
+  const load = () => (loading ??= Promise.all([app.loadData("wonders"), app.loadData("counties"), app.loadData("districts"), app.loadData("lenses"), app.loadData("flows")]).then(([w, c, d, , f]) => {
     wonders = w;
     counties = c;
     districts = d;
+    flows = f;
   }, () => {}));
   const draw = () => load().then(() => { if (open) { render(); sync(); } });
 

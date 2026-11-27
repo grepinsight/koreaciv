@@ -12,6 +12,7 @@
 //             named by its strongest speciality in districts.json where it has one: 신안's mining and quarrying
 //             jobs are salt works, and the district catalogue says so
 //   wonder    the two wonders with the most visits (wonders.json metrics.visits)
+//   moves     the pair of cities between which the most people moved in a year (flows.json, its first record)
 import { specialty } from "../render/banners.js";
 
 /** One column of counties.json as [{index into world.counties, v}], for the 시군구 that have a value. */
@@ -66,8 +67,9 @@ export function namedSpeciality(districts, cityId) {
  *   {id: "specialty", kind: "city", city, industry, lq, label}   label: the speciality's name, or null
  *   {id: "shops", kind: "rate", lens, unit, a: {county, v}, national}
  *   {id: "wonder", kind: "wonder", a: wonder, b: wonder, year}
+ *   {id: "moves", kind: "flow", a: city, b: city, count, back, year}   the largest pair of flows.json
  */
-export function computeStories({ world, cities, nation, lenses, counties, wonders, districts }) {
+export function computeStories({ world, cities, nation, lenses, counties, wonders, districts, flows }) {
   const out = [];
   const byId = new Map((lenses?.lenses || []).map((l) => [l.id, l]));
   const lensStory = (def) => {
@@ -99,5 +101,9 @@ export function computeStories({ world, cities, nation, lenses, counties, wonder
   LENS_STORIES.slice(2).forEach(lensStory);
   const visited = (wonders?.wonders || []).filter((x) => Number.isFinite(x.metrics?.visits)).sort((p, q) => q.metrics.visits - p.metrics.visits);
   if (visited.length >= 2) out.push({ id: "wonder", kind: "wonder", a: visited[0], b: visited[1], year: visited[0].metrics.year ?? null });
+  // flows.json lists its pairs largest first; a pair points the way more people went.
+  const top = flows?.flows?.[0];
+  const from = top && (cities || []).find((c) => c.id === top.from), to = top && (cities || []).find((c) => c.id === top.to);
+  if (from && to) out.push({ id: "moves", kind: "flow", a: from, b: to, count: top.count, back: top.back, year: flows.year });
   return out;
 }
