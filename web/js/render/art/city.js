@@ -1,5 +1,5 @@
 // City-tile art: the city-centre hex (a village, or a pseudo-isometric street grid that grows from a small town into
-// a dense skyline), the capital's domed landmark, the small marker used for cities when hexes are too small for a
+// a dense skyline), the capital's palace landmark, the small marker used for cities when hexes are too small for a
 // tile, and the suburban-fringe art that terrain.js can stamp on urban cells.
 //
 // Interface (used by render/map.js, render/art/terrain.js and web/dev/gallery.js):
@@ -15,7 +15,7 @@
 //     x, y, R    hex centre and radius in km
 //     Rpx        hex radius in css px; s css px per km; lod "far"|"mid"|"near"|"close" (optional)
 //     selected   true for the selected city; the selection ring itself is drawn by render/map.js drawOverlay
-//     stateColor [r, g, b] of the owning state (rim, accent roofs, crowns, steeples, water towers, dot)
+//     stateColor [r, g, b] of the owning state (rim, accent roofs, crowns, hall roofs, apartment roofs, dot)
 //     seed       per-city integer for deterministic variation (map.js passes city.cell)
 //   Draws a dot or a tile according to cityIsDot(); the caller checks cityTileVisible() first.
 //   SUBURB_ART = {ground, build}: sprite definitions {box, paint(g, upx, v, kind)} in R units (1 unit = the hex
@@ -23,18 +23,18 @@
 //     a parking lot or a school field; build = rows of houses, tree clumps, a strip mall or a school.
 //
 // How a city tile is made:
-//   village      6-10 houses along one or two country roads, a church with a steeple or a water tower, garden
+//   village      6-10 houses along one or two country roads, a tile-roofed hall or a row of apartment slabs, garden
 //                trees and a few crop fields around it, straight on the terrain (no paving), within ~45% of the hex.
 //   town+        the hex gets a lawn base; the built-up area is a paved pad (an asphalt street grid with a lighter
 //                kerb and a short soft feather) made of iso blocks packed edge to edge. Each block has a sidewalk
 //                and becomes: core (a podium filling the block with one or two towers), mid-rise (1, 2 or 4 parcels
 //                of packed buildings), residential (a lawn block with houses at its corners and a tree), a park
-//                (paths, trees, a pond), a plaza (fountain) or a civic church. Bigger classes have smaller blocks,
+//                (paths, trees, a pond), a plaza (fountain) or a civic hall. Bigger classes have smaller blocks,
 //                a bigger pad and taller towers; outside the pad the hex has scattered houses and trees.
 //   Buildings are boxes with a lit top, a half-lit south-west face and a shaded south-east face (light from the
 //   upper left), cast shadows to the lower right (one fill, so overlaps don't darken twice), gable roofs, set-backs,
-//   crowns in the state colour, a spire on the tallest tower, windows at close zoom. The capital gets a domed
-//   capitol on a stone plaza at the head of a tree-lined mall with an obelisk, and a low skyline around it.
+//   crowns in the state colour, a spire on the tallest tower, windows at close zoom. The capital gets a
+//   palace hall (two tiled roofs on a stone terrace) at the head of a tree-lined avenue with a gate, and a low skyline around it.
 //
 // Every tile is painted once into an offscreen sprite keyed by (city seed, class, colour, capital, zoom bucket,
 // device scale) and blitted with drawImage afterwards; an LRU with a pixel budget bounds the memory. Close-zoom tiles
@@ -89,7 +89,7 @@ export const cityTileVisible = (city, Rpx) => !(Rpx < 9 && city.population < (Rp
 //   ragged   chance that an outer block is left out (an irregular edge)
 //   grey     how grey the lawn base of the hex is (0 green … 1 concrete)
 //   fringe   houses and trees on the unpaved rest of the hex
-//   civic    one block becomes a church / meeting house
+//   civic    one block becomes a tile-roofed hall
 export const CITY_CLASSES = [
   { id: "village", min: 0, village: true },
   { id: "town", min: 1.5e5, extent: 0.66, lot: 0.2, core: 0.9, mid: 0.55, height: 0.2, park: 0.05, ragged: 0.4, grey: 0.08, fringe: true, civic: true },
@@ -117,7 +117,7 @@ const P = {
   roofs: [[170, 78, 56], [124, 82, 60], [92, 98, 112], [184, 110, 66], [70, 82, 100]],
   stone: [[208, 196, 172], [188, 178, 160], [168, 98, 74], [196, 188, 176], [150, 118, 96]],
   glass: [[118, 160, 190], [96, 128, 158], [150, 178, 196], [196, 170, 112], [128, 170, 176]],
-  marble: [240, 236, 224], dome: [246, 244, 236], white: [244, 240, 230],
+  marble: [240, 236, 224], white: [244, 240, 230],
 };
 
 // --- geometry ------------------------------------------------------------------------------------------------------
@@ -379,88 +379,36 @@ class Painter {
 
 // --- landmarks -----------------------------------------------------------------------------------------------------
 
-/** A white church with a gabled nave along A and a steeple at its front (lower right) end. */
-function drawChurch(p, x, y, sz, accent) {
-  const g = p.g;
-  const roof = mix([88, 92, 104], accent, 0.35);
-  const F = foot(x, y, sz, sz * 0.55);
-  const hw = sz * 0.62;
-  p.shadow(F, hw + sz * 0.4);
-  gable(g, F, hw, sz * 0.48, P.white, roof, 0, p.detail >= 1 ? p.px(0.5) : 0);
-  // steeple: a square tower, a belfry band and a spire in the state colour, a gold finial
-  const [tx, ty] = iso(sz * 0.95, 0);
-  const t = sz * 0.3, th = sz * 1.55, sh = sz * 1.15;
-  const Ft = foot(x + tx, y + ty, t, t);
-  p.shadow(Ft, th + sh * 0.6);
-  const top = p.box(Ft, 0, th, P.white);
-  if (p.detail >= 1) {
-    const [, E, S, W] = Ft.map((q) => up(q, th * 0.72));
-    const bh = th * 0.14;
-    fillPoly(g, [W, S, up(S, bh), up(W, bh)], "rgba(60,52,44,.7)");
-    fillPoly(g, [S, E, up(E, bh), up(S, bh)], "rgba(30,26,22,.75)");
-  }
-  const tip = [x + tx, y + ty - th - sh];
-  fillPoly(g, [top.W, top.S, tip], css(shade(accent, 0.12)));
-  fillPoly(g, [top.S, top.E, tip], css(shade(accent, -0.3)));
-  g.beginPath();
-  g.arc(tip[0], tip[1], Math.max(p.px(0.7), sz * 0.07), 0, Math.PI * 2);
-  g.fillStyle = "#f0d27a";
-  g.fill();
+const TILE = [66, 74, 88]; // 기와, the dark blue-grey roof tile
+const PALACE_RED = [150, 58, 44]; // 단청 red of palace pillars and walls
+
+/**
+ * A tile-roofed hall centred at (x, y) with half sizes a, b: walls from height z0 up hw, then a gabled 기와 roof
+ * (ridge along A) whose eaves overhang the walls.
+ */
+function tiledHall(p, x, y, a, b, z0, hw, hr, wall, roof = TILE) {
+  p.box(foot(x, y, a, b), z0, hw, wall, { outline: false });
+  const eaves = foot(x, y, a * 1.22, b * 1.3).map((q) => up(q, z0 + hw));
+  gable(p.g, eaves, 0, hr, roof, roof, 0, p.detail >= 1 ? p.px(0.5) : 0);
 }
 
-/** A water tower: four legs, a white tank with a band in the state colour and a conical cap. */
-function drawWaterTower(p, x, y, sz, accent) {
-  const g = p.g;
-  const z = sz * 1.9, rx = sz * 0.62, ry = rx * 0.5, th = sz * 0.7;
-  g.beginPath();
-  g.ellipse(x + z * 0.5, y + z * 0.2, rx * 1.1, ry * 0.9, 0, 0, Math.PI * 2);
-  g.fillStyle = "rgba(22,18,12,.22)";
-  g.fill();
-  // legs (back pair darker)
-  const lw = Math.max(p.px(0.7), sz * 0.07);
-  for (const [lx, ly, a] of [[-0.45, -0.18, 0.55], [0.45, -0.18, 0.55], [-0.5, 0.2, 0.9], [0.5, 0.2, 0.9]]) {
-    g.beginPath();
-    g.moveTo(x + lx * rx, y + ly * rx);
-    g.lineTo(x + lx * rx * 0.55, y - z + ly * ry * 0.5);
-    g.strokeStyle = `rgba(70,74,80,${a})`;
-    g.lineWidth = lw;
-    g.stroke();
+/** A village hall under a tiled roof (a 마을회관 or 향교), its roof tinted with the state colour. */
+function drawHall(p, x, y, sz, accent) {
+  const hw = sz * 0.46;
+  p.shadow(foot(x, y, sz, sz * 0.55), hw + sz * 0.4);
+  tiledHall(p, x, y, sz, sz * 0.55, 0, hw, sz * 0.5, P.white, mix(TILE, accent, 0.3));
+}
+
+/** Three apartment slabs side by side, roofs in the state colour: the skyline of every Korean town. */
+function drawApartments(p, x, y, sz, accent) {
+  for (const k of [-1, 0, 1]) {
+    const [dx, dy] = iso(0, k * sz * 0.78);
+    const h = sz * (k === 0 ? 2.5 : 2.1);
+    const F = foot(x + dx, y + dy, sz * 0.9, sz * 0.24);
+    p.shadow(F, h);
+    p.box(F, 0, h, P.white, { top: shade(accent, -0.05) });
+    p.windows(F, 0, h, false);
   }
-  const cy = y - z;
-  const body = g.createLinearGradient(x - rx, 0, x + rx, 0);
-  body.addColorStop(0, "#fbfaf6");
-  body.addColorStop(0.5, "#e6e4de");
-  body.addColorStop(1, "#9c9a96");
-  g.beginPath();
-  g.ellipse(x, cy, rx, ry, 0, 0, Math.PI);
-  g.lineTo(x - rx, cy - th);
-  g.ellipse(x, cy - th, rx, ry, 0, Math.PI, 2 * Math.PI);
-  g.closePath();
-  g.fillStyle = body;
-  g.fill();
-  // band in the state colour
-  const b0 = cy - th * 0.38, bh = th * 0.28;
-  g.beginPath();
-  g.ellipse(x, b0, rx, ry, 0, 0, Math.PI);
-  g.lineTo(x - rx, b0 - bh);
-  g.ellipse(x, b0 - bh, rx, ry, 0, Math.PI, 0, true);
-  g.closePath();
-  g.fillStyle = css(accent);
-  g.fill();
-  // cap
-  g.beginPath();
-  g.ellipse(x, cy - th, rx, ry, 0, 0, Math.PI);
-  g.lineTo(x, cy - th - sz * 0.55);
-  g.closePath();
-  g.fillStyle = "#d2d0ca";
-  g.fill();
-  g.beginPath();
-  g.moveTo(x - rx, cy - th);
-  g.lineTo(x, cy - th - sz * 0.55);
-  g.lineTo(x - rx * 0.1, cy - th + ry);
-  g.closePath();
-  g.fillStyle = "rgba(255,255,255,.55)";
-  g.fill();
 }
 
 // --- village -------------------------------------------------------------------------------------------------------
@@ -494,8 +442,8 @@ function paintVillage(p, seed, accent, Rpx) {
   spots.sort((a, b) => a.d - b.d);
 
   // The landmark sits behind the main road near the crossroads; spots too close to it are dropped.
-  const church = r() < 0.62;
-  const lm = { u: cu + S * 1.1, v: v0 - side - hs * (church ? 0.5 : 0.2) };
+  const hall = r() < 0.5;
+  const lm = { u: cu + S * 1.1, v: v0 - side - hs * (hall ? 0.5 : 0.2) };
   const free = spots.filter((sp) => Math.hypot(sp.u - lm.u, sp.v - lm.v) > hs * 3.2);
   const houses = free.slice(0, nHouses);
 
@@ -508,7 +456,7 @@ function paintVillage(p, seed, accent, Rpx) {
   }
   {
     const [x, y] = iso(lm.u, lm.v);
-    items.push({ y, draw: () => (church ? drawChurch(p, x, y, hs * 1.35, accent) : drawWaterTower(p, x, y, hs * 1.1, accent)) });
+    items.push({ y, draw: () => (hall ? drawHall(p, x, y, hs * 1.35, accent) : drawApartments(p, x, y, hs * 1.1, accent)) });
   }
   // Garden trees between and behind the houses, away from the roads and the buildings.
   const roadDist = (u, v) => Math.min(Math.abs(v - v0), cross && Math.abs(v) <= cross.v1 + S ? Math.abs(u - cross.u) : Infinity);
@@ -659,7 +607,7 @@ function gridLayout(cls, seed, R, Rpx, capital) {
   return { L, sw, half, bh, lots, fringe };
 }
 
-// --- the capitol complex ---------------------------------------------------------------------------------------
+// --- the capital complex ---------------------------------------------------------------------------------------
 
 function capitolExtent(R, Rpx) {
   const q = R * 0.1 * Math.max(1, Math.min(1.5, 26 / Rpx)); // grows a bit when zoomed out, to stay legible
@@ -677,7 +625,7 @@ function paintCapitolGround(p, C) {
   // stone plaza
   fillPoly(g, foot(0, 0, C.half, C.half), css(P.plaza));
   fillPoly(g, foot(0, 0, C.half * 0.82, C.half * 0.82), css(P.plazaInner));
-  // the mall: lawn with two gravel walks and rows of trees
+  // the avenue in front of the palace: lawn with two gravel walks and rows of trees
   const mu = (C.mallFrom + C.mallTo) / 2, mh = (C.mallTo - C.mallFrom) / 2;
   const [mx, my] = iso(mu, 0);
   fillPoly(g, foot(mx, my, mh, C.mallHalf), css(P.lawn));
@@ -691,13 +639,10 @@ function paintCapitolGround(p, C) {
       g.lineWidth = Math.max(p.px(1), C.q * 0.12);
       g.stroke();
     }
-    // reflecting pool near the far end
-    const [rx, ry] = iso(C.mallTo - C.q * 1.6, 0);
-    fillPoly(g, foot(rx, ry, C.q * 0.9, C.q * 0.22), "rgba(110,170,210,.95)");
   }
 }
 
-/** Items to draw in depth order for the capitol complex: [{y, draw()}]. */
+/** Items to draw in depth order for the capital complex: [{y, draw()}]. */
 function capitolItems(p, C) {
   const items = [];
   const q = C.q;
@@ -712,118 +657,25 @@ function capitolItems(p, C) {
       }
     }
   }
-  // the obelisk at the far end of the mall
+  // the gate at the far end of the avenue: a stone base under a tiled roof
   const [ox, oy] = iso(C.mallTo - q * 0.4, 0);
   items.push({
     y: oy,
     draw: () => {
-      const a = Math.max(q * 0.13, p.px(1.2)), h = q * 2.1;
-      const F = foot(ox, oy, a, a);
-      p.shadow(F, h);
-      const t = p.box(F, 0, h, P.marble, { outline: false });
-      const tip = [ox, oy - h - a * 2.4];
-      fillPoly(p.g, [t.W, t.S, tip], css(shade(P.marble, 0.05)));
-      fillPoly(p.g, [t.S, t.E, tip], css(shade(P.marble, -0.3)));
+      const a = Math.max(q * 0.2, p.px(1.6)), b = a * 2.6, baseH = q * 0.45;
+      p.shadow(foot(ox, oy, a, b), baseH + q * 0.6);
+      p.box(foot(ox, oy, a, b), 0, baseH, P.marble, { outline: false });
+      tiledHall(p, ox, oy, a * 0.8, b * 0.85, baseH, q * 0.22, q * 0.3, PALACE_RED);
     },
   });
-  // the capitol: a long marble block (long axis along B), a portico toward the mall, a drum and a dome
+  // the palace hall: a stone terrace, red-pillared walls and a two-tier tiled roof, facing the avenue
   items.push({
     y: 0,
     draw: () => {
-      const g = p.g;
-      const wingH = q * 0.55;
-      const F = foot(0, 0, q * 0.95, q * 2.5);
-      p.shadow(F, q * 1.4);
-      p.box(F, 0, wingH, P.marble);
-      // centre block, a little taller
-      const Fc = foot(0, 0, q * 1.05, q * 0.95);
-      p.box(Fc, 0, wingH * 1.25, P.marble);
-      // portico on the SE face with columns
-      const Fp = foot(q * 1.25, 0, q * 0.3, q * 0.6);
-      const por = p.box(Fp, 0, wingH * 1.1, shade(P.marble, -0.02));
-      // pediment
-      const ped = [por.S, por.E, [(por.S[0] + por.E[0]) / 2, (por.S[1] + por.E[1]) / 2 - q * 0.28]];
-      fillPoly(g, ped, css(shade(P.marble, -0.12)));
-      if (p.detail >= 1) {
-        const [, E, S] = Fp;
-        g.beginPath();
-        for (let k = 1; k < 6; k++) {
-          const t = k / 6;
-          const bx = S[0] + (E[0] - S[0]) * t, by = S[1] + (E[1] - S[1]) * t;
-          g.moveTo(bx, by - q * 0.05);
-          g.lineTo(bx, by - wingH * 1.0);
-        }
-        g.strokeStyle = "rgba(255,255,250,.85)";
-        g.lineWidth = Math.max(p.px(0.6), q * 0.05);
-        g.stroke();
-      }
-      // drum (a short cylinder) on the centre block
-      const z = wingH * 1.25;
-      const rx = q * 0.78, ry = rx * 0.5, dh = q * 0.55;
-      const cy = -z;
-      const drum = g.createLinearGradient(-rx, 0, rx, 0);
-      drum.addColorStop(0, css(shade(P.dome, 0.0)));
-      drum.addColorStop(0.45, css(shade(P.dome, -0.08)));
-      drum.addColorStop(1, css(shade(P.dome, -0.4)));
-      g.beginPath();
-      g.ellipse(0, cy, rx, ry, 0, 0, Math.PI);
-      g.lineTo(-rx, cy - dh);
-      g.ellipse(0, cy - dh, rx, ry, 0, Math.PI, 2 * Math.PI);
-      g.closePath();
-      g.fillStyle = drum;
-      g.fill();
-      g.beginPath();
-      g.ellipse(0, cy - dh, rx, ry, 0, 0, Math.PI * 2);
-      g.fillStyle = css(shade(P.dome, -0.12));
-      g.fill();
-      if (p.detail >= 1) {
-        g.beginPath();
-        for (let k = 1; k < 10; k++) {
-          const a = Math.PI - (k * Math.PI) / 10;
-          const cx = Math.cos(a) * rx;
-          g.moveTo(cx, cy + Math.sin(a) * ry - q * 0.04);
-          g.lineTo(cx, cy + Math.sin(a) * ry - dh + q * 0.04);
-        }
-        g.strokeStyle = "rgba(120,110,95,.45)";
-        g.lineWidth = Math.max(p.px(0.5), q * 0.035);
-        g.stroke();
-      }
-      // dome: a tall half-ellipse with a highlight from the upper left
-      const dy = cy - dh, dr = rx * 0.9, dhh = q * 1.05;
-      const dome = g.createRadialGradient(-dr * 0.35, dy - dhh * 0.6, dr * 0.05, 0, dy - dhh * 0.3, dr * 1.25);
-      dome.addColorStop(0, "#ffffff");
-      dome.addColorStop(0.5, css(P.dome));
-      dome.addColorStop(1, css(shade(P.dome, -0.42)));
-      g.beginPath();
-      g.ellipse(0, dy, dr, ry * 0.9, 0, 0, Math.PI);
-      g.ellipse(0, dy, dr, dhh, 0, Math.PI, 0);
-      g.closePath();
-      g.fillStyle = dome;
-      g.fill();
-      g.strokeStyle = "rgba(60,50,40,.4)";
-      g.lineWidth = p.px(0.6);
-      g.stroke();
-      if (p.detail >= 1) {
-        // ribs
-        g.beginPath();
-        for (const f of [-0.55, 0, 0.55]) {
-          g.moveTo(dr * f, dy + ry * 0.9 * Math.sqrt(1 - f * f) * 0.9);
-          g.quadraticCurveTo(dr * f * 0.95, dy - dhh * 0.7, 0, dy - dhh);
-        }
-        g.strokeStyle = "rgba(150,140,120,.45)";
-        g.lineWidth = p.px(0.5);
-        g.stroke();
-      }
-      // lantern and statue
-      const lw = Math.max(q * 0.16, p.px(1.2)), lh = q * 0.36;
-      g.fillStyle = css(shade(P.dome, -0.05));
-      g.fillRect(-lw, dy - dhh - lh, lw * 2, lh + q * 0.04);
-      g.fillStyle = css(shade(P.dome, -0.35));
-      g.fillRect(0, dy - dhh - lh, lw, lh + q * 0.04);
-      g.beginPath();
-      g.arc(0, dy - dhh - lh - lw * 0.5, lw * 0.75, 0, Math.PI * 2);
-      g.fillStyle = "#c9a45c";
-      g.fill();
+      p.shadow(foot(0, 0, q * 1.2, q * 2.4), q * 1.9);
+      p.box(foot(0, 0, q * 1.5, q * 2.7), 0, q * 0.28, P.marble);
+      tiledHall(p, 0, 0, q * 1.0, q * 2.1, q * 0.28, q * 0.55, q * 0.55, PALACE_RED);
+      tiledHall(p, 0, 0, q * 0.62, q * 1.4, q * 1.2, q * 0.3, q * 0.5, PALACE_RED);
     },
   });
   return items;
@@ -847,7 +699,7 @@ function paintTile(g, city, R, Rpx, dev, detail, col, seed, capital) {
   for (const it of items) it.draw();
 
   // No hex rim: the built-up area fades into the land around it, and the state shows only through accents (roof
-  // trims, crowns, steeples, water-tower bands). Up close a faint hairline keeps the city hex findable.
+  // trims, crowns, hall and apartment roofs). Up close a faint hairline keeps the city hex findable.
   if (detail >= 2 && !cls.village) {
     hexPath(g, 0, 0, R, 0.95);
     g.lineJoin = "round";
@@ -1022,7 +874,7 @@ function paintGrid(p, cls, seed, Rpx, capital) {
     } else if (l.type === "plaza") {
       items.push({ y, draw: () => drawPlaza(p, x, y, bh, accent) });
     } else if (l.type === "civic") {
-      items.push({ y, draw: () => drawChurch(p, x, y, bh * 0.5, accent) });
+      items.push({ y, draw: () => drawHall(p, x, y, bh * 0.5, accent) });
     }
   }
   // Fringe: houses and trees on the lawn outside the pad.
@@ -1417,6 +1269,27 @@ function suburbRoads(g, plan, px) {
   g.fill(bulbP);
 }
 
+/** A flat-roofed apartment slab of height H on footprint F, with floor lines on both faces once it is big enough. */
+function apartmentSlab(g, F, H, wall, px) {
+  const [, E, S, W] = F;
+  const [Nt, Et, St, Wt] = F.map((q) => up(q, H));
+  fillPoly(g, [W, S, St, Wt], css(wall));
+  fillPoly(g, [S, E, Et, St], css(shade(wall, -0.3)));
+  fillPoly(g, [Nt, Et, St, Wt], css([124, 136, 150]));
+  const floors = Math.min(8, Math.floor(H / (px * 3)));
+  if (floors < 3) return;
+  g.beginPath();
+  for (let f = 1; f < floors; f++) {
+    const z = (H * f) / floors;
+    g.moveTo(W[0], W[1] - z);
+    g.lineTo(S[0], S[1] - z);
+    g.lineTo(E[0], E[1] - z);
+  }
+  g.strokeStyle = "rgba(52,62,82,.42)";
+  g.lineWidth = px * 0.8;
+  g.stroke();
+}
+
 function paintSuburbBuild(g, upx, v, kind) {
   const plan = suburbPlan(v, kind === "small");
   const px = 1 / upx;
@@ -1430,13 +1303,22 @@ function paintSuburbBuild(g, upx, v, kind) {
   }
   const items = [];
   const shadows = new Path2D();
-  for (const h of plan.houses) {
+  plan.houses.forEach((h, k) => {
+    // Two lots in five hold an apartment slab instead of a house: a Korean neighbourhood is low houses among 아파트.
+    if ((k * 7 + v) % 5 < 2) {
+      const long = h.ridge === 0;
+      const F = foot(h.x, h.y, long ? h.s * 1.15 : h.s * 0.36, long ? h.s * 0.36 : h.s * 1.15);
+      const H = Math.max(h.s * 2.3, px * 5);
+      poly(shadows, shadowOf(F, H));
+      items.push({ y: h.y, draw: () => apartmentSlab(g, F, H, h.wall, px) });
+      return;
+    }
     const a = h.ridge === 0 ? h.s : h.s * 0.72, b = h.ridge === 0 ? h.s * 0.72 : h.s;
     const F = foot(h.x, h.y, a, b);
     const hw = Math.max(h.s * 0.55, px * 2), hr = Math.max(h.s * 0.45, px * 1.5);
     poly(shadows, shadowOf(F, hw + hr * 0.6));
     items.push({ y: h.y, draw: () => gable(g, F, hw, hr, h.wall, h.roof, h.ridge, upx * h.s > 14 ? px * 0.8 : 0) });
-  }
+  });
   for (const t of plan.trees) {
     const rad = Math.max(t.h * 0.6, px * 2);
     items.push({ y: t.y, draw: () => treeShape(g, t.x, t.y, rad, t.conifer, true) });
@@ -1625,7 +1507,7 @@ export function drawCityDot(ctx, x, y, R, { Rpx, s, capital = false, population 
   if (capital) drawCapitalLandmark(ctx, x, y - r * 0.05, r * 4.2, { s });
 }
 
-/** The capital marker used with dots: a small gold star (the full tile has the domed capitol instead). */
+/** The capital marker used with dots: a small gold star (the full tile has the palace hall instead). */
 export function drawCapitalLandmark(ctx, x, y, R, { s = 1 } = {}) {
   ctx.beginPath();
   star(ctx, x, y, Math.max(R * 0.2, 3.2 / s));

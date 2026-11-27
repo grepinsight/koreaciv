@@ -100,6 +100,7 @@ function synthWorld(cols, rows, cell, { rivers = [], states = 2 } = {}) {
     tables: resolveTables(null),
     states: [{ fips: "90", abbr: "AL", name: "Alpha" }, { fips: "91", abbr: "BE", name: "Beta" }].slice(0, states),
     counties: [], rivers,
+    art: { mesas: true, basins: true, pivots: true }, // the regional stamps real worlds leave off (render/art/terrain.js)
   };
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {

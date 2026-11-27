@@ -22,20 +22,19 @@
 // How it is drawn (fast enough to re-render the static layer on every zoom settle):
 //   1. Texture: one world-anchored repeating pattern per texture family (grass strokes, canopy dapples, sand
 //      ripples, rock speckle, marsh streaks, snow), filled through one Path2D of hexes per family.
-//   2. Fields: cropland is one world-anchored patchwork pattern (big fields, furrows, windbreaks), so fields run on
-//      across neighbouring hexes. Its orientation follows the survey grid: west of ~82.5°W the fields are squared
-//      to the meridians (the township-and-range grid), rotated per 3° band by the projection's convergence; in the
-//      East each ~280 km region gets its own irregular direction.
+//   2. Fields: cropland is one world-anchored patchwork pattern of small paddies and dry fields (levees, furrows,
+//      a few plastic greenhouses), so fields run on across neighbouring hexes. Each region about eleven hexes
+//      across gets its own irregular direction.
 //   3. Stamps: every piece of art is a sprite (render/art/sprites.js) painted once per (kind, variant, zoom
 //      bucket) in "R units" (1 unit = the hex radius) and blitted with drawImage. Ground-level stamps (pastures,
 //      marsh pools, centre pivots) go first; upright stamps (trees, hills, mountains, houses) are then sorted by
 //      their base line so nearer things overlap farther ones, also across cells.
 //   Relief is composed per cell, not stamped once: 1–3 jittered, rescaled massifs or mounds, plus "bridge"
 //   stamps on the edges shared with neighbours of the same relief so ranges run on across hexes. Wooded hills
-//   are earthy mounds strung along the local ridge direction (Appalachian Valley-and-Ridge) with single trees on
-//   their crests and flanks; desert ranges are grey-brown fault-block mountains, lined up north–south and broken
-//   by sage basins in the Great Basin; snow follows the highest sample (elev_max); mesas and buttes only appear on
-//   the Colorado Plateau between 1,400 and 2,400 m.
+//   are earthy mounds strung along the local ridge direction with single trees on
+//   their crests and flanks; desert ranges are grey-brown fault-block mountains; snow follows the highest sample
+//   (elev_max). The regional landforms usaciv drew for the American West (mesas and buttes, basin-and-range
+//   country, centre-pivot fields) are off unless the world asks for them (see REGIONAL ART below).
 //   Sprites are never mirrored: the light always comes from the upper left, so variety comes from variants,
 //   jitter, scale and composition instead.
 //   LOD: far = texture, fields, mountains, hills and one clump per forest; mid = + marsh, suburbs, sparse scrub;
@@ -43,8 +42,6 @@
 //   windows, cattails) also scales with the sprite's pixel size.
 //   Everything is deterministic per cell (hash01(cell, salt)), so tiles never shimmer between renders.
 //
-// Geography: lon/lat come from the world projection (world.json `projection` {min_x, max_y, margin} when present,
-// else the constants of the shipped grid). Worlds without one (the dev gallery) fall back to hash-based choices.
 import { hash01 } from "../../hex.js";
 import { COVER } from "../../terrain.js";
 import { FOREIGN } from "../../world.js";
@@ -368,73 +365,26 @@ function speckle(g, S, r, n, dark, light) {
   }
 }
 
-// --- geography (lon/lat of a cell) ---------------------------------------------------------------------------------
+// --- regional art ----------------------------------------------------------------------------------------------------
 
-// Albers equal-area conic of the pipeline (pipeline/core/geo.py Albers + MapProjection); keep in sync.
-const RAD = Math.PI / 180;
-const ALBERS = (() => {
-  const RE = 6371.0088, p1 = 29.5 * RAD, p2 = 45.5 * RAD, p0 = 37.5 * RAD;
-  const n = (Math.sin(p1) + Math.sin(p2)) / 2;
-  const c = Math.cos(p1) ** 2 + 2 * n * Math.sin(p1);
-  return { RE, n, c, rho0: (RE * Math.sqrt(c - 2 * n * Math.sin(p0))) / n, lon0: -96 };
-})();
-// The shipped grid's projection (data/interim/_world.json), used when world.json does not carry `projection`.
-const SHIPPED_PROJ = { min_x: -2350.109311515341, max_y: 1559.2228881834299, margin: 200, grid: [25, 117, 90] };
-const geoTables = new WeakMap();
+// usaciv placed three landforms by longitude and latitude boxes: Colorado Plateau mesas, Great Basin basin-and-range
+// and High Plains centre pivots. Korea has none of them, so a world gets them only by asking in `art`
+// ({mesas, basins, pivots}); world.json does not, the dev gallery's synthetic worlds do.
+const regional = (w, key) => w.raw.art?.[key] === true;
 
-function geoTable(w) {
-  let t = geoTables.get(w);
-  if (t === undefined) {
-    const raw = w.raw, g = w.grid, sp = SHIPPED_PROJ;
-    const p = raw.projection
-      || (raw.margin === sp.margin && g.R === sp.grid[0] && g.cols === sp.grid[1] && g.rows === sp.grid[2] ? sp : null);
-    t = p ? { p, lon: new Float32Array(g.size).fill(NaN), lat: new Float32Array(g.size) } : null;
-    geoTables.set(w, t);
-  }
-  return t;
-}
-
-/** The geo table with cell i's lon/lat filled in, or null when the world has no known projection. */
-function geo(w, i) {
-  const t = geoTable(w);
-  if (t && Number.isNaN(t.lon[i])) {
-    const { RE, n, c, rho0, lon0 } = ALBERS;
-    const X = w.grid.cx(i) + t.p.min_x - t.p.margin, Y = t.p.max_y + t.p.margin - w.grid.cy(i);
-    const dy = rho0 - Y, rho = Math.hypot(X, dy);
-    const s = (c - ((rho * n) / RE) ** 2) / (2 * n);
-    t.lon[i] = lon0 + Math.atan2(X, dy) / n / RAD;
-    t.lat[i] = Math.asin(Math.max(-1, Math.min(1, s))) / RAD;
-  }
-  return t;
-}
-
-/** Colorado Plateau (canyon country): the only place mesas and buttes are drawn. */
+/** Canyon country: tablelands between the low desert and the high ranges, where mesas and buttes are drawn. */
 function onPlateau(w, i) {
   const e = w.raw.elev[i];
-  if (e < 1400 || e > 2400) return false; // tablelands, not the high ranges or the low desert
-  const t = geo(w, i);
-  if (!t) return hash01(i, 97) < 0.5; // synthetic worlds (the dev gallery): some high desert
-  const lon = t.lon[i], lat = t.lat[i];
-  return lat > 35.8 && lat < 38.6 && lon > -112.6 && lon < -107.8;
+  return regional(w, "mesas") && e >= 1400 && e <= 2400 && hash01(i, 97) < 0.5;
 }
 
-/** The Great Basin (Nevada, western Utah, eastern Oregon and California): basin-and-range country. */
-function inGreatBasin(w, i) {
-  const t = geo(w, i);
-  if (!t) return false;
-  const lon = t.lon[i], lat = t.lat[i];
-  return lat > 36.2 && lat < 43.6 && lon > -120.3 && lon < -111.8;
-}
-
-/** Centre-pivot irrigation belongs to the dry High Plains and the West (west of ~98°W). */
-function pivotCountry(w, i) {
-  const t = geo(w, i);
-  return !t || t.lon[i] < -98;
-}
+const inGreatBasin = (w) => regional(w, "basins");
+const pivotCountry = (w) => regional(w, "pivots");
 
 // --- 2. cropland patchwork ----------------------------------------------------------------------------------------
 
-const FIELD_T = 256; // km per pattern tile (about six hexes across, so the repeat is hard to spot)
+const RAD = Math.PI / 180;
+const FIELD_T = 256; // map units per pattern tile (about six hexes across, so the repeat is hard to spot)
 const FIELD_TILE_MAX_PX = 2048;
 const FIELD_ALPHA = { far: 0.6, mid: 0.9, near: 1, close: 1 };
 
@@ -445,17 +395,8 @@ function isFieldCell(w, i, Rpx) {
   return !city || cityIsDot(city, Rpx);
 }
 
-/** Field orientation region of a cell: {key, ang (rad), ox, oy (km pattern offset)}. */
+/** Field orientation region of a cell: {key, ang (rad), ox, oy (pattern offset)}. An irregular direction per region. */
 function fieldRegion(w, i) {
-  const t = geo(w, i);
-  if (t && t.lon[i] < -82.5) {
-    // Township-and-range country: fields squared to the meridians. Rotating north by the Albers convergence
-    // n·(lon − lon0) per 3° band keeps them aligned with the real section lines.
-    const band = Math.floor((t.lon[i] + 130) / 3);
-    const lonMid = band * 3 - 130 + 1.5;
-    return { key: `p${band}`, ang: -ALBERS.n * (lonMid - ALBERS.lon0) * RAD, ox: band * 37.3, oy: band * 23.9 };
-  }
-  // Metes-and-bounds country (or no projection): an irregular direction per ~280 km region.
   const bx = Math.floor(w.grid.cx(i) / 280), by = Math.floor(w.grid.cy(i) / 280);
   const id = bx * 7919 + by * 104729;
   const ang = [-0.42, -0.2, 0.12, 0.3, 0.52, -0.08][Math.floor(hash01(id, 5) * 6)];
@@ -491,14 +432,15 @@ function drawFields(ctx, cells, w, s, dpr, lod, Rpx) {
   ctx.globalAlpha = 1;
 }
 
-// Crop colours (corn, soy, wheat, stubble, ploughed earth, hay) and their weights.
+// Field colours and their weights: rice paddies (green, ripening, flooded), dry fields (밭: greens and ploughed
+// earth) and a few plastic greenhouses (비닐하우스), the pale strips that mark Korean farmland from the air.
 const CROPS = [
-  ["#7f9f3c", 3], ["#94b04a", 2.5], ["#6c8c36", 2], ["#d8b84f", 2.5], ["#e2c86c", 1.5], ["#c9a446", 1.2],
-  ["#d9cc98", 1], ["#a97f50", 1], ["#8d6a45", 0.8], ["#b4bf62", 1.2],
+  ["#7fa648", 3], ["#8db554", 2.5], ["#6f9a3f", 2], ["#a9b85a", 1.5], ["#cdb45a", 1.6], ["#d8c36c", 1],
+  ["#7e9c8c", 1], ["#a8875a", 1], ["#8d6a45", 0.7], ["#dfe6e2", 0.5],
 ].map(([c, wgt]) => [C(c), wgt]);
 const CROP_W = CROPS.map((c) => c[1]);
 
-/** One seamless tile of fields, painted in km (dpx = device px per km): lanes between fields, furrows, windbreaks. */
+/** One seamless tile of small fields, painted in map units (dpx = device px per unit): levees between them, furrows. */
 function paintFieldTile(g, dpx) {
   const r = rng(4021);
   const T = FIELD_T, px = 1 / dpx;
@@ -506,13 +448,12 @@ function paintFieldTile(g, dpx) {
   g.fillRect(0, 0, T, T);
   const lane = Math.max(0.35, px * 0.9);
   const furrows = dpx >= 1.6;
-  const breaks = [];
   for (let x = 0; x < T; ) {
-    let cw = 13 + r() * 15;
-    if (T - x - cw < 9) cw = T - x;
+    let cw = 6 + r() * 8;
+    if (T - x - cw < 5) cw = T - x;
     for (let y = 0; y < T; ) {
-      let rh = 9 + r() * 19;
-      if (T - y - rh < 8) rh = T - y;
+      let rh = 4 + r() * 9;
+      if (T - y - rh < 4) rh = T - y;
       // Some fields are split into two strips along their long side.
       const split = r() < 0.28 ? 2 : 1;
       for (let k = 0; k < split; k++) {
@@ -521,22 +462,9 @@ function paintFieldTile(g, dpx) {
         const fw = vert ? cw / split : cw, fh = vert ? rh : rh / split;
         paintField(g, r, fx + lane / 2, fy + lane / 2, fw - lane, fh - lane, px, furrows);
       }
-      if (r() < 0.07) breaks.push([x, y + rh, cw, true]);
       y += rh;
     }
-    if (r() < 0.2) breaks.push([x + cw, r() * T * 0.6, 30 + r() * 60, false]);
     x += cw;
-  }
-  // Windbreaks: soft continuous tree lines along a few lanes (never across the tile edge).
-  if (dpx >= 1.2) {
-    for (const [x0, y0, len, horiz] of breaks) {
-      const pts = [];
-      for (let t = 0; t <= len; t += 0.5) {
-        const p = horiz ? [x0 + t, y0] : [x0, y0 + t];
-        if (p[0] > 1 && p[0] < T - 1 && p[1] > 1 && p[1] < T - 1) pts.push(p);
-      }
-      if (pts.length > 3) treeLine(g, pts, 0.42, px, rng(Math.floor(x0 * 31 + y0 * 17)));
-    }
   }
 }
 
