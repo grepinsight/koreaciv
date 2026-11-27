@@ -1,9 +1,9 @@
 """Shops per hex and per 시군구, from the lattice counts of the `sbiz_shops` source.
 
 A shop belongs to the hex its coordinates fall in and to the 시군구 whose outline holds them on the pipeline's
-own map, whatever 시군구 code the file gives it. The map draws some inhabited coast as water hexes (영도, 송도,
-small islands), and residents.py puts the people of such places on the nearest land hex; a shop there follows
-them (`moved`), so shops and residents of one place stay on one hex. That holds only for a shop inside a 시군구
+own map, whatever 시군구 code the file gives it. A hex that is mostly sea is a water hex even where a strip of it is
+inhabited coast (제주 용담, 동해 천곡, small islands). residents.py counts such people on the land hexes of their
+읍면동, or on the nearest land hex when it has none; a shop there goes to the nearest land hex (`moved`). That holds only for a shop inside a 시군구
 outline with a land hex within NEAR_RINGS hexes. Any other shop off the land hexes (in the sea, on a far
 island, a wrong coordinate) is on no hex: it is counted in `outside` and reported.
 """

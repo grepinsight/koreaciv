@@ -56,6 +56,86 @@ class ReliefTest(unittest.TestCase):
         self.assertTrue(40 <= world.MARGIN_KM <= 70)
 
 
+def points(inside, water=0, city_water=0, total=92):
+    return world.OutlinePoints(total, inside, water, city_water)
+
+
+class LandRuleTest(unittest.TestCase):
+    """hex_owner on made-up hexes: the 행정동 outline decides the coast, open water inside it is taken back out."""
+
+    INCHEON, BUSAN = 3, 1
+    SEA, FOREIGN = world.SEA, world.FOREIGN
+
+    def test_inhabited_ground_the_land_cover_calls_sea_is_land(self):
+        songdo = points(inside=88, water=88, city_water=88)  # every point open water, all of it in city-dense 동
+        self.assertEqual(world.hex_owner([self.INCHEON] * 7, songdo), self.INCHEON)
+        self.assertTrue(world.is_reclaimed(songdo))
+
+    def test_open_water_inside_an_outline_nobody_lives_on_is_water(self):
+        lake = points(inside=88, water=88)
+        self.assertEqual(world.hex_owner([self.INCHEON] * 7, lake), world.WATER)
+        self.assertFalse(world.is_reclaimed(lake))
+        self.assertEqual(world.hex_owner([self.INCHEON] * 7, points(inside=92, water=46)), world.WATER)  # half is enough
+        self.assertEqual(world.hex_owner([self.INCHEON] * 7, points(inside=92, water=45)), self.INCHEON)
+
+    def test_sea_outside_the_outline_does_not_count_against_a_coastal_hex(self):
+        yeongdo = points(inside=50, water=9)  # 46% of the hex is harbour, outside every outline
+        kinds = [self.SEA, self.BUSAN, self.SEA, self.BUSAN, self.BUSAN, self.SEA, self.BUSAN]
+        self.assertEqual(world.hex_owner(kinds, yeongdo), self.BUSAN)
+
+    def test_a_tidal_bay_is_water_whatever_the_elevation_grid_says(self):
+        self.assertEqual(world.hex_owner([self.SEA] * 7, None), world.WATER)  # the outlines stop at the shore
+        flat = [self.INCHEON, self.SEA, self.SEA, self.INCHEON, self.INCHEON, self.SEA, self.SEA]
+        self.assertEqual(world.hex_owner(flat, points(inside=30, water=3)), world.WATER)  # 3 of 7 and a third of the hex
+
+    def test_a_coast_the_seven_points_miss_is_land_by_its_land_cover_points(self):
+        harbour = [self.SEA, self.SEA, self.BUSAN, self.BUSAN, self.BUSAN, self.SEA, self.SEA]
+        self.assertEqual(world.hex_owner(harbour, points(inside=52, water=10)), self.BUSAN)
+        self.assertEqual(world.hex_owner(harbour, points(inside=45, water=0)), world.WATER)
+
+    def test_lucky_samples_do_not_make_land_of_a_hex_with_little_ground(self):
+        kinds = [self.INCHEON, self.SEA, self.SEA, self.INCHEON, self.INCHEON, self.INCHEON, self.SEA]
+        self.assertEqual(world.hex_owner(kinds, points(inside=37, water=18)), world.WATER)  # 19 of 92 points are ground
+        self.assertEqual(world.hex_owner(kinds, points(inside=40, water=6)), self.INCHEON)
+
+    def test_foreign_land_and_the_border(self):
+        self.assertEqual(world.hex_owner([self.FOREIGN] * 7, None), self.FOREIGN)
+        gangwon = 15
+        border = [gangwon, self.FOREIGN, self.FOREIGN, gangwon, gangwon, self.FOREIGN, self.FOREIGN]
+        self.assertEqual(world.hex_owner(border, points(inside=40)), self.FOREIGN)  # 4 foreign samples of 7
+        self.assertEqual(world.hex_owner(border, points(inside=52)), gangwon)  # over half the hex is in a 행정동
+
+    def test_a_reservoir_is_a_lake_and_a_drowned_hex_by_the_sea_is_sea(self):
+        grid = HexGrid(25.0, 5, 5)
+        water = [world.LAND] * grid.size
+        reservoir, harbour, sea = grid.index(1, 1), grid.index(3, 3), grid.index(4, 3)
+        for cell in (reservoir, harbour, sea):
+            water[cell] = world.OCEAN
+        kinds = world.lake_or_sea({reservoir, harbour}, water, grid.neighbours)
+        self.assertEqual(kinds, {reservoir: world.LAKE, harbour: world.OCEAN})
+        pair = {grid.index(1, 1), grid.index(2, 1)}  # two drowned hexes side by side do not make each other sea
+        water[grid.index(2, 1)] = world.OCEAN
+        self.assertEqual(set(world.lake_or_sea(pair, water, grid.neighbours).values()), {world.LAKE})
+
+    def test_density_is_residents_per_km2_of_the_outline(self):
+        from pipeline.core.geo import Albers
+
+        square = [(127.0, 36.0), (127.1, 36.0), (127.1, 36.1), (127.0, 36.1)]  # about 9.0 by 11.1 km
+        dongs = [{"code": "a", "rings": [square]}, {"code": "b", "rings": [square]}]
+        dense, empty = world.dong_density(dongs, {"a": 200_000}, Albers())
+        self.assertAlmostEqual(dense, 2000, delta=30)
+        self.assertEqual(empty, 0)
+
+    def test_the_published_rule_states_the_thresholds(self):
+        rule = world.WATER_TABLE[world.LAND]["rule"]
+        self.assertEqual(len(world.hex_lattice(world.HEX_RADIUS_UNITS, world.units(world.COVER_STEP_KM))), 92)
+        for lang, words in (("en", ("4 of the hex's 7", "half of its 92", "under a quarter", f"{world.CITY_DENSITY_KM2:,} or more")),
+                            ("ko", ("7개", "92개 가운데 절반", "4분의 1", f"{world.CITY_DENSITY_KM2:,}명 이상"))):
+            for word in words:
+                self.assertIn(word, rule[lang])
+        self.assertEqual((world.OUTLINE_SHARE, world.OPEN_WATER_SHARE, world.GROUND_MIN_SHARE), (0.5, 0.5, 0.25))
+
+
 class NamedIslandTest(unittest.TestCase):
     def test_only_dokdo_is_named(self):
         self.assertEqual([i["name"] for i in world.NAMED_ISLANDS], ["독도"])  # not a rule for every islet
@@ -105,7 +185,7 @@ class RegistryTest(unittest.TestCase):
         self.assertLessEqual({"world", "cities", "states", "infrastructure", "resources", "wonders", "catalog"},
                              set(build_pkg.BUILDERS))
         self.assertEqual(list(build_pkg.BUILDERS)[-1], "catalog")
-        self.assertEqual(set(world.REQUIRES), base_map)
+        self.assertEqual(set(world.REQUIRES), base_map | {"mois_population"})  # residents tell reclaimed ground from a lake
         self.assertEqual(set(build_pkg.BUILDERS["cities"].REQUIRES), {"_world", "kr_boundaries", "_residents"} | people)
 
     def test_sources_are_processed_after_the_interims_they_read(self):
@@ -222,6 +302,34 @@ class BuiltWorldTest(unittest.TestCase):
         for name, lon, lat in [("김제 (호남평야)", 126.88, 35.80), ("나주", 126.72, 35.02), ("논산", 127.10, 36.19),
                                ("평택 (경기)", 127.00, 37.00), ("김포", 126.60, 37.65)]:
             self.assertEqual(self.w["relief"][self.cell(lon, lat)], world.FLAT, name)
+
+    def test_inhabited_coast_is_land(self):
+        for abbr, county, lon, lat in [("인천", "연수구", 126.64, 37.39),    # 송도 센트럴파크, reclaimed after the water mask
+                                       ("인천", "연수구", 126.655, 37.367),  # 송도3동: open water on every land-cover point
+                                       ("인천", "중구", 126.44, 37.46),      # 인천국제공항
+                                       ("부산", None, 129.07, 35.09),        # 영도구청: the hex is half harbour
+                                       ("제주", "제주시", 126.55, 33.52)]:   # 제주항, 건입동
+            i = self.cell(lon, lat)
+            self.assertEqual(self.w["water"][i], world.LAND, f"({lon}, {lat})")
+            self.assertEqual(self.owner_abbr(lon, lat), abbr, f"({lon}, {lat})")
+            if county:
+                self.assertEqual(self.w["counties"][self.w["county"][i]]["name"], county)
+        self.assertEqual(self.w["tables"]["cover"][self.w["cover"][self.cell(126.655, 37.367)]]["key"], "urban")
+
+    def test_water_inside_and_beside_the_outlines_is_water(self):
+        for name, lon, lat, kinds in [("새만금호", 126.60, 35.80, (world.COAST,)), ("시화호", 126.70, 37.29, (world.COAST,)),
+                                      ("영암호", 126.47, 34.70, (world.LAKE,)), ("금호호", 126.456, 34.615, (world.LAKE,)),
+                                      ("아산호", 126.834, 36.963, (world.LAKE,)), ("아산만", 126.85, 36.93, (world.COAST,)),
+                                      ("가로림만", 126.33, 36.92, (world.COAST,)), ("강화 남단 갯벌", 126.45, 37.58, (world.COAST,))]:
+            i = self.cell(lon, lat)
+            self.assertEqual(self.w["owner"][i], world.WATER, name)
+            self.assertIn(self.w["water"][i], kinds, name)
+
+    def test_incheon_has_the_hexes_its_area_warrants(self):
+        land = [o for o in self.w["owner"] if o >= 0]
+        incheon = next(k for k, s in enumerate(self.w["states"]) if s["abbr"] == "인천")
+        # 인천 is 1.16% of the outlines' area; 0.89% of the land hexes before reclaimed and island hexes counted
+        self.assertGreater(land.count(incheon) / len(land), 0.0100)
 
     def test_near_pyongyang_is_foreign(self):
         i = self.cell(125.80, 38.90)

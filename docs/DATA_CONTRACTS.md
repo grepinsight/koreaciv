@@ -115,7 +115,7 @@ Rules for the copy itself:
   each with its own `kostat` (more than one only for a 시 with 일반구), `dongs` = member 10-digit 행정동 codes) and `dongs`
   (`code`, `kostat` 8-digit, `name`, `county` geoid, `rings` in lon/lat). 시군구 and 시도 outlines are **not** dissolved:
   there are no `rings` on states or counties. To find the unit at a point use `core.admin.AdminIndex(bounds, proj)`
-  (`county_at(x, y)`, `state_at(x, y)`, `county_state[county]`).
+  (`dong_at(x, y)`, `county_at(x, y)`, `state_at(x, y)`, `county_state[county]`).
 * **`core.geo.DATA_WINDOW`** is the lon/lat box the raster and neighbour sources fetch (`etopo`, `modis_landcover`,
   `natural_earth`). `world` refuses to build if the map rectangle reaches outside it.
 * Python is **standard library only**. Downloads go through `Source.download()` (or `Source.download_prefix()` for the
@@ -220,16 +220,31 @@ Rules for the copy itself:
 }
 ```
 
-Sizes on the 2025-12-31 map: 144 x 160 = 23,040 hexes; 4,258 South Korean land hexes, 2,751 foreign, 16,031 water.
+Sizes on the 2025-12-31 map: 144 x 160 = 23,040 hexes; 4,331 South Korean land hexes, 2,750 foreign, 15,959 water
+(4,780 ocean, 11,172 coast, 7 lake).
 
 **States and counties.** Names repeat across 시도 (`중구` exists six times), so a county is identified by `geoid`, and
 `state_fips` says which 시도 it is in. Nine 구 are smaller than a hex and are the `county` of no cell (`pipeline check`
 lists them); their data needs the 7-point `county_samples` in `_world`, or an anchor at their own centre. One of them,
 부산 중구 (`26110`), is hit by no sample point at all.
 
-**Water.** South Korea's land is the union of its 행정동 outlines; foreign land is Natural Earth 1:10m. A South Korean hex
-where at least half of the land-cover points are open water is water: a lake (3) when no sea hex is beside it (영암호,
-아산호), otherwise sea. Islands under about half a hex (12 km²) have no land hex. **Named islands** are the exception:
+**Water.** South Korea's land is the union of its 행정동 outlines; foreign land is Natural Earth 1:10m. The outlines stop
+at the shore (tidal flats, bays, 새만금호 and 시화호 are outside them; rivers and reservoirs are inside), so they decide the
+coast and elevation is not asked. `hex_owner()` in `pipeline/build/world.py` is the rule:
+
+1. **Outline.** A hex is land when at least 4 of its 7 sample points are on land (a 행정동 or a Natural Earth country), or
+   when at least half of its 92 land-cover points are inside 행정동 outlines (seven points can miss a coast that runs
+   between them: 제주항, 서귀포).
+2. **Open water.** A South Korean hex that passes is water after all when the land cover (MODIS) finds open water on at
+   least half of its points inside the outlines, or leaves ground on under a quarter of the whole hex. It is a lake (3)
+   when no sea hex is beside it (영암호, 금호호, 아산호), otherwise sea. Sea outside the outlines does not count here, so
+   a coastal hex is not judged twice.
+3. **Reclaimed ground.** MODIS takes open water from a mask of about 2000, so 송도 is sea in it. Open water at a point
+   whose 읍면동 has 1,000 or more registered residents per km² of its outline (`mois_population`, which is why `world`
+   requires it) counts as ground, and in a hex that is land only for this reason as built-up land (`cover` urban,
+   `pct.developed`). Three hexes today: two in 송도 and the 인천항 hex beside it.
+
+Islands under about half a hex (12 km²) have no land hex. **Named islands** are the exception:
 `NAMED_ISLANDS` in `pipeline/build/world.py` (today 독도 only) lists islands that get the one hex they stand in as land of
 their own 시군구 and 시도, drawn as barren rock, with a single `county_samples` entry (the island's 시군구; the other six
 are -1), elevation from the ETOPO samples above sea level, and all `pct` shares 0. The rule text is published in
@@ -476,8 +491,8 @@ takes its value, unit, format, source and description from its column), from the
   * Pieces are measured on a lattice of 4 × 4 points per WorldPop pixel (about 230 m by 185 m, some 550 points per
     hex). Doubling it to 8 × 8 moves 0.68% of residents to another hex and changes the median hex by 0.88%
     (`uv run python -m pipeline.dev.residents_report --lattice`), well inside what a 1 km model grid can tell.
-  * A 읍면동 with no lattice point on a land hex (32 of them: 영도, 송도, 용유, islets, where world.json draws the
-    hexes as water) goes whole to the land hex nearest its centre, in its own 시도 where there is one; 연평면, with no
+  * A 읍면동 with no lattice point on a land hex (10 of them, all island 면 whose islands fill under half of any
+    hex: 서도, 북도, 연평, 자월, 삼산, 낙월, 욕지, 추자, 옥도, 위도) goes whole to the land hex nearest its centre, in its own 시도 where there is one; 연평면, with no
     land hex within 8 hexes, goes to the nearest hex of 옹진군.
   * `_residents`: `residents` (whole people per cell), `elders` and `young_women` (65 and over, women 20 to 39: the
     same shares of each 읍면동's count, not rounded), `dong_parts` and `county_parts` (`[[index, residents]]` per
@@ -491,7 +506,8 @@ takes its value, unit, format, source and description from its column), from the
   소상공인시장진흥공단 register of one quarter (2026-09), not a census of open shops; the legend note says so.
   `academies` is the one class 입시/교과학원 (the file joins the two words with a middle dot), `clinics` every class
   under 병원 and 의원. A shop on a hex world.json draws as water but inside a 시군구 outline is counted on the nearest
-  land hex within 2 hexes, as its residents are; the rest (2 to 111 per kind) are on no hex and `check` reports them.
+  land hex within 2 hexes (a strip of coast in a hex that is mostly sea: 131 to 2,050 per kind), as its residents
+  are; the rest (2 to 106 per kind) are on no hex and `check` reports them.
   The mapped value is the count: per 1,000 residents of a hex was drawn and read as noise, so the rate is given per
   시군구 only. `_shops`: `quarter`, `kinds[key]` = `{total, hex {cell: n}, counties {geoid: n}, moved, outside,
   no_county, no_coordinates}`.
@@ -514,7 +530,7 @@ lenses2.json carries the same lenses, same ids and same metadata, with three dif
 ```jsonc
 {
   "vintage": {...}, "groups": [...],          // as in lenses.json
-  "cells": [1457, 1458, 1601, "..."],         // the 4,258 land cells (world.json owner >= 0), ascending
+  "cells": [1457, 1458, 1601, "..."],         // the 4,331 land cells (world.json owner >= 0), ascending
   "lenses": [{
     "id": "density", "...": "...",            // every field of lenses.json but `values`
     "factor": 100,                            // a power of ten, 1 to 10000, per lens

@@ -22,9 +22,13 @@ class AdminIndex:
         shapes = [Shape([[proj(lon, lat) for lon, lat in r] for r in d["rings"]]) for d in bounds["dongs"]]
         self._index = ShapeIndex(shapes, cell=units(BUCKET_KM))
 
+    def dong_at(self, x: float, y: float) -> int:
+        """Index into the boundary file's `dongs` of the 읍면동 holding map point (x, y), or -1 (sea, foreign land)."""
+        return self._index.locate(x, y)
+
     def county_at(self, x: float, y: float) -> int:
         """Index into `counties` of the unit holding map point (x, y), or -1 (sea, foreign land)."""
-        k = self._index.locate(x, y)
+        k = self.dong_at(x, y)
         return self._dong_county[k] if k >= 0 else -1
 
     def state_at(self, x: float, y: float) -> int:

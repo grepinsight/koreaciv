@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import math
 from collections import Counter
+from dataclasses import dataclass, replace
 
 from ..core.admin import AdminIndex
 from ..core.geo import DATA_WINDOW, HEX_RADIUS_KM, HEX_RADIUS_UNITS, Albers, MapProjection, Shape, ShapeIndex, units
@@ -19,7 +20,7 @@ from ..core.store import load_interim, save_interim, write_web
 from ..core.romanize import unit_name_en
 from ..core.text import bi, join
 
-REQUIRES = ["kr_boundaries", "natural_earth", "etopo", "modis_landcover", "osm_rivers"]
+REQUIRES = ["kr_boundaries", "natural_earth", "etopo", "modis_landcover", "osm_rivers", "mois_population"]
 PRODUCES = ["_world", "world.json"]
 
 # Sea (or foreign land) kept around South Korea's outermost points: 백령도 in the west, 독도 in the east,
@@ -29,21 +30,33 @@ MARGIN_KM = 50.0
 
 # Cell owner codes (besides state index >= 0)
 WATER, FOREIGN = -1, -2
+SEA = "sea"  # a sample point in no 행정동 outline and on no foreign land
 
 # --- tables (written to world.json so the frontend and Almanac read one definition) ---------
 
 LAND, OCEAN, COAST, LAKE = range(4)
-TIDAL_SEA_SHARE = 0.5  # share of ETOPO samples below 0 m that keeps a sea-centred hex as water
+SLIVER_SEA_SHARE = 0.5  # share of ETOPO samples below 0 m from which a sea hex is never turned into land
 COAST_DEPTH_M = -200
-LAKE_WATER_SHARE = 0.5  # share of a hex's land-cover points that are open water for it to be a lake
+OUTLINE_SHARE = 0.5  # share of a hex's land-cover points inside 행정동 outlines that makes it land, whatever its 7 samples say
+OPEN_WATER_SHARE = 0.5  # share of the points inside the outlines that are open water for the hex to be water
+GROUND_MIN_SHARE = 0.25  # ground (inside an outline, not open water) a land hex needs, as a share of all its points
+# MODIS takes open water from a mask drawn around 2000: ground reclaimed since (송도) is still sea in it. Where a 읍면동
+# has this many registered residents per km² of its outline, its "open water" is read as built-up ground.
+CITY_DENSITY_KM2 = 1000
 WATER_TABLE = [
     {"id": LAND, "name": bi("Land", "육지"), "rule": bi(
         "At least 4 of the hex's 7 sample points (centre + 6) fall inside a 행정동 outline or a Natural Earth country "
-        "outline, unless the centre is sea and the ETOPO 2022 mean is at or below sea level, or at least half its ETOPO "
-        "samples are (tidal bays and flats such as 아산만 and 강화 stay water).",
-        "육각형의 표본점 7개(중심과 둘레 6개) 가운데 4개 이상이 행정동 경계나 Natural Earth 국가 경계 안에 들면 "
-        "육지입니다. 다만 중심이 바다이면서 ETOPO 2022 평균이 해수면 이하이거나 ETOPO 표본의 절반 이상이 해수면 이하이면 "
-        "물로 둡니다(아산만, 강화 같은 조수 만과 갯벌).")},
+        "outline, or at least half of its 92 land-cover points fall inside 행정동 outlines. The 행정동 outlines follow "
+        "the shore, so they decide the coast; elevation is not asked. A hex that passes is still water when the land "
+        "cover finds open water on at least half of its points inside the outlines, or ground on under a quarter of "
+        f"the hex. Open water inside a 읍면동 with {CITY_DENSITY_KM2:,} or more registered residents per km² counts as "
+        "ground: the land cover's water mask is older than reclaimed districts such as 송도.",
+        "육각형의 표본점 7개(중심과 둘레 6개) 가운데 4개 이상이 행정동 경계나 Natural Earth 국가 경계 안에 들거나, "
+        "토지피복 점 92개 가운데 절반 이상이 행정동 경계 안에 들면 육지입니다. 행정동 경계는 해안선을 따르므로 해안은 "
+        "이 경계로 정하고 고도는 보지 않습니다. 다만 경계 안에 든 점의 절반 이상이 토지피복에서 수면이거나, 수면이 아닌 "
+        "땅이 육각형 전체 점의 4분의 1에 못 미치면 물로 둡니다. 주민등록 인구가 km²당 "
+        f"{CITY_DENSITY_KM2:,}명 이상인 읍면동 안의 수면은 땅으로 셉니다. 토지피복의 수면 자료가 송도 같은 매립지보다 "
+        "오래되었기 때문입니다.")},
     {"id": OCEAN, "name": bi("Ocean", "대양"), "color": "#1b4266", "rule": bi(
         "Sea deeper than 200 m and not next to land.", "수심이 200 m보다 깊고 육지와 맞닿지 않은 바다입니다.")},
     {"id": COAST, "name": bi("Coast", "해안"), "color": "#2d6d97", "rule": bi(
@@ -52,10 +65,12 @@ WATER_TABLE = [
         "육지 육각형과 맞닿았거나 수심이 200 m보다 얕은 바다입니다(ETOPO 2022 평균). 황해와 대한해협은 전부 해안이고 "
         "동해는 육각형 몇 칸만 나가면 대양이 됩니다.")},
     {"id": LAKE, "name": bi("Lake", "호수"), "color": "#3a80b0", "rule": bi(
-        "South Korean hex with no sea hex beside it where at least half of the MODIS land-cover points are open water: "
-        "reservoirs and sea-dike lakes wide enough to fill a hex.",
-        "옆에 바다 육각형이 없는 국내 육각형 가운데 MODIS 토지피복 점의 절반 이상이 수면인 곳입니다. 육각형 하나를 채울 "
-        "만큼 넓은 저수지와 방조제 호수가 여기에 듭니다.")},
+        "South Korean hex with no sea hex beside it where at least half of the land-cover points inside the 행정동 "
+        "outlines are open water, or under a quarter of the hex is ground: reservoirs and sea-dike lakes wide enough "
+        "to fill a hex. Beside a sea hex the same hex is sea.",
+        "옆에 바다 육각형이 없는 국내 육각형 가운데, 행정동 경계 안에 든 토지피복 점의 절반 이상이 수면이거나 땅이 "
+        "육각형의 4분의 1에 못 미치는 곳입니다. 육각형 하나를 채울 만큼 넓은 저수지와 방조제 호수가 여기에 듭니다. "
+        "옆에 바다 육각형이 있으면 같은 육각형이 바다가 됩니다.")},
 ]
 
 # Islands that the sampling rule leaves as sea and that the map shows anyway, each as ONE land hex. A short
@@ -76,20 +91,33 @@ NAMED_ISLAND_COVER = 10  # barren
 
 WATER_NOTE = join([
     bi("South Korea's coast is the outline of its 행정동 (2025-12-31); the North and Japan come from Natural Earth 1:10m. "
-       "The two don't meet exactly along the DMZ: a sea hex whose ETOPO 2022 mean is above sea level (and under half of its "
-       "samples below it) becomes land when at least 4 of its 6 neighbours are land, or when it touches both South Korean "
-       "and foreign land; it takes the neighbours' majority owner. Islands smaller than about half a hex (12 km²) have no "
-       "land hex of their own.",
-       "한국의 해안선은 행정동 경계(2025-12-31)이고 북한과 일본은 Natural Earth 1:10m에서 가져왔습니다. 두 자료는 "
-       "비무장지대에서 정확히 맞물리지 않습니다. 그래서 ETOPO 2022 평균이 해수면보다 높고 해수면 아래 표본이 절반에 못 "
-       "미치는 바다 육각형은, 이웃 6칸 가운데 4칸 이상이 육지이거나 한국 육지와 외국 육지에 모두 닿아 있으면 육지로 "
-       "바꾸고 이웃 가운데 다수인 쪽에 속하게 합니다. 육각형 절반(12 km²)보다 작은 섬은 자기 육지 육각형이 없습니다."),
+       "The 행정동 outlines stop at the shore: tidal flats, bays and the water behind the 새만금 and 시화 dikes lie "
+       "outside them, while rivers and reservoirs lie inside (2% of the points inside the outlines are open water). "
+       "Seven sample points can miss a coast that runs between them, so a hex with at least half of its 92 land-cover "
+       "points inside the outlines is land as well. Islands smaller than about half a hex (12 km²) have no land hex "
+       "of their own.",
+       "한국의 해안선은 행정동 경계(2025-12-31)이고 북한과 일본은 Natural Earth 1:10m에서 가져왔습니다. 행정동 경계는 "
+       "물가에서 끝납니다. 갯벌과 만, 새만금과 시화 방조제 안쪽 물은 경계 밖이고 강과 저수지는 경계 안입니다(경계 안 "
+       "점의 2%가 수면). 표본점 7개는 그 사이를 지나는 해안을 놓칠 수 있으므로, 토지피복 점 92개 가운데 절반 이상이 "
+       "경계 안에 든 육각형도 육지로 봅니다. 육각형 절반(12 km²)보다 작은 섬은 자기 육지 육각형이 없습니다."),
+    bi(f"Reclaimed ground: MODIS draws open water from a mask of about 2000, so 송도 and other districts built on the "
+       f"sea since then are water in it. Where the 읍면동 at a point has {CITY_DENSITY_KM2:,} or more registered "
+       "residents per km² of its outline (행정안전부), that open water is counted as ground, and in a hex that is land "
+       "only for this reason as built-up land. Reclaimed ground where few people are registered (industrial estates, "
+       "port yards) stays water when the mask covers at least half of it.",
+       f"매립지: MODIS의 수면은 2000년 무렵의 자료라서 그 뒤에 바다를 메운 송도 같은 곳이 수면으로 남아 있습니다. 그 "
+       f"점이 속한 읍면동의 주민등록 인구(행정안전부)가 경계 면적 km²당 {CITY_DENSITY_KM2:,}명 이상이면 그 수면을 땅으로 "
+       "세고, 이 이유만으로 육지가 된 육각형에서는 시가지로 셉니다. 주민등록 인구가 적은 매립지(산업단지, 항만 부지)는 "
+       "수면 자료가 절반 이상을 덮으면 물로 남습니다."),
+    bi("The 행정동 outlines and Natural Earth don't meet exactly along the DMZ: a sea hex whose ETOPO 2022 mean is above "
+       "sea level (and under half of its samples below it) becomes land when at least 4 of its 6 neighbours are land, "
+       "or when it touches both South Korean and foreign land; it takes the neighbours' majority owner.",
+       "행정동 경계와 Natural Earth는 비무장지대에서 정확히 맞물리지 않습니다. 그래서 ETOPO 2022 평균이 해수면보다 높고 "
+       "해수면 아래 표본이 절반에 못 미치는 바다 육각형은, 이웃 6칸 가운데 4칸 이상이 육지이거나 한국 육지와 외국 육지에 "
+       "모두 닿아 있으면 육지로 바꾸고 이웃 가운데 다수인 쪽에 속하게 합니다."),
     NAMED_ISLAND_RULE,
-    bi("Tidal bays and flats stay water when the hex centre is sea and its ETOPO mean is at or below sea level or at "
-       "least half of its samples are. A sea hex's elevation is the mean of its ETOPO samples below sea level (its "
-       "water depth).",
-       "조수 만과 갯벌은 육각형 중심이 바다이고 ETOPO 평균이 해수면 이하이거나 표본의 절반 이상이 해수면 이하이면 물로 "
-       "둡니다. 바다 육각형의 고도는 해수면 아래 ETOPO 표본의 평균, 곧 수심입니다."),
+    bi("A sea hex's elevation is the mean of its ETOPO samples below sea level (its water depth).",
+       "바다 육각형의 고도는 해수면 아래 ETOPO 표본의 평균, 곧 수심입니다."),
 ])
 
 FLAT, HILLS, MOUNTAINS, PEAKS = range(4)
@@ -317,6 +345,64 @@ def majority(values: list, centre) -> object:
     return centre if centre in tied else tied[0]
 
 
+@dataclass(frozen=True)
+class OutlinePoints:
+    """A hex's land-cover points counted against the 행정동 outlines."""
+
+    total: int  # land-cover points in the hex
+    inside: int  # of them, inside a 행정동 outline
+    water: int  # of those inside, open water in the land cover
+    city_water: int  # of that water, in a 읍면동 with at least CITY_DENSITY_KM2 residents per km²
+
+
+def is_open_water(points: OutlinePoints) -> bool:
+    """True when the ground inside the outlines is too little for a land hex: open water (outside the city-dense
+    읍면동) on at least half of the points inside, or ground on under a quarter of the hex."""
+    wet = points.water - points.city_water
+    return wet >= OPEN_WATER_SHARE * points.inside or points.inside - wet < GROUND_MIN_SHARE * points.total
+
+
+def is_reclaimed(points: OutlinePoints) -> bool:
+    """True for a hex that is land only because people are registered on what the land cover calls open water."""
+    return is_open_water(replace(points, city_water=0)) and not is_open_water(points)
+
+
+def hex_owner(kinds: list, points: OutlinePoints | None) -> int:
+    """Who holds a hex: a 시도 index, FOREIGN or WATER.
+
+    `kinds` are its 7 sample points (centre first), each a 시도 index, FOREIGN or SEA; `points` its land-cover
+    points against the 행정동 outlines, None for a hex none of whose samples is in an outline."""
+    land = [k for k in kinds if k != SEA]
+    home = [k for k in land if k != FOREIGN]
+    n_foreign = len(land) - len(home)
+    by_outline = bool(home) and points is not None and points.inside >= OUTLINE_SHARE * points.total
+    if len(land) * 2 <= len(kinds) and not by_outline:
+        return WATER
+    if not by_outline and (n_foreign > len(home) or (n_foreign == len(home) and kinds[0] == FOREIGN)):
+        return FOREIGN
+    if points is not None and is_open_water(points):
+        return WATER
+    return majority(home, kinds[0])
+
+
+def lake_or_sea(drowned: set[int], water: list[int], neighbours) -> dict[int, int]:
+    """LAKE or OCEAN for each hex that only its open water keeps from being land: sea when a sea hex that is not such
+    a hex itself lies beside it, a lake otherwise."""
+    return {i: OCEAN if any(water[j] == OCEAN and j not in drowned for j in neighbours(i)) else LAKE for i in drowned}
+
+
+def dong_density(dongs: list[dict], residents: dict[str, int], albers: Albers) -> list[float]:
+    """Registered residents per km² of each 읍면동's outline (holes are wound the other way, so signed areas sum)."""
+    out = []
+    for d in dongs:
+        area = 0.0
+        for ring in d["rings"]:
+            pts = [albers(lon, lat) for lon, lat in ring]
+            area += 0.5 * sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(pts, pts[1:] + pts[:1]))
+        out.append(residents.get(d["code"], 0) / abs(area) if area else 0.0)
+    return out
+
+
 def named_island_hexes(islands: list[dict], cell_at, county_at) -> list[tuple[str, int, int]]:
     """(name, cell, county index) for each named island. `cell_at(lon, lat)` gives the hex under a point and
     `county_at(lon, lat)` the 시군구 index there (-1 outside every 행정동).
@@ -339,6 +425,7 @@ def build() -> None:
     etopo = load_interim("etopo")
     landcover = load_interim("modis_landcover")
     osm = load_interim("osm_rivers")
+    residents = load_interim("mois_population")["dongs"]
 
     states, counties = bounds["states"], bounds["counties"]  # sorted by code in the source
 
@@ -363,6 +450,7 @@ def build() -> None:
                              "widen the window and re-fetch etopo, modis_landcover and natural_earth")
 
     admin = AdminIndex(bounds, proj)
+    city_dong = [d >= CITY_DENSITY_KM2 for d in dong_density(bounds["dongs"], residents, albers)]
     foreign_idx = ShapeIndex(
         [Shape([[proj(lon, lat) for lon, lat in r] for r in c["rings"]]) for c in ne["countries"]], cell=units(100)
     )
@@ -400,10 +488,33 @@ def build() -> None:
         m = s1 / n
         return m, math.sqrt(max(0.0, s2 / n - m * m))
 
-    # --- ownership: majority of 7 sample points --------------------------------------------------
-    # The centre plus six points 60% of the way to each corner. Each point is in a 시군구 (and so a
-    # 시도), on foreign land, or on water; the majority decides (the centre breaks ties). All seven
-    # also give an area-weighted 시군구 mix for lenses.
+    # --- land cover lookup (MODIS IGBP, as NLCD codes) -------------------------------------------
+    rows, legend = landcover["rows"], landcover["legend"]
+    lc_x0, lc_dx, lc_y0, lc_dy = landcover["x0"], landcover["dx"], landcover["y0"], landcover["dy"]
+    ncols, nrows = landcover["cols"], len(rows)
+    lattice = hex_lattice(HEX_RADIUS_UNITS, units(COVER_STEP_KM))
+
+    def cover_code(x, y):
+        lon, lat = proj.inverse(x, y)
+        c, r = round((lon - lc_x0) / lc_dx), round((lat - lc_y0) / lc_dy)
+        return legend[rows[r][c]] if 0 <= c < ncols and 0 <= r < nrows else None
+
+    def outline_points(cx, cy) -> OutlinePoints:
+        inside = wet = city = 0
+        for ox, oy in lattice:
+            k = admin.dong_at(cx + ox, cy + oy)
+            if k < 0:
+                continue
+            inside += 1
+            if cover_code(cx + ox, cy + oy) == 11:
+                wet += 1
+                city += city_dong[k]
+        return OutlinePoints(len(lattice), inside, wet, city)
+
+    # --- ownership -------------------------------------------------------------------------------
+    # Seven sample points: the centre plus six points 60% of the way to each corner. Each is in a 시군구 (and
+    # so a 시도), on foreign land, or on sea. hex_owner() decides from them and from the hex's land-cover points
+    # inside the 행정동 outlines; the seven also give an area-weighted 시군구 mix for lenses.
     reach = 0.6 * HEX_RADIUS_UNITS
     offsets = [(0.0, 0.0)] + [
         (reach * math.cos(math.radians(60 * k - 30)), reach * math.sin(math.radians(60 * k - 30))) for k in range(6)
@@ -411,6 +522,9 @@ def build() -> None:
     owner = [WATER] * grid.size
     water = [OCEAN] * grid.size
     county_samples: list[list[int]] = [[] for _ in range(grid.size)]
+    drowned: set[int] = set()  # hexes that open water keeps from being land: lakes, or sea beside the sea
+    city_water = {}  # hex → land-cover points read as built-up ground, for hexes that are land only through them
+    by_outline = 0
     for i in range(grid.size):
         cx, cy = grid.center(*grid.col_row(i))
         kinds, units_hit = [], []
@@ -423,41 +537,51 @@ def build() -> None:
             elif foreign_idx.locate(x, y) >= 0:
                 kinds.append(FOREIGN)
             else:
-                kinds.append("sea")
-        land = [k for k in kinds if k != "sea"]
-        m_all, _ = mean_std(stats_all[i])
-        # Tidal bays and flats (아산만, 강화, 순천만) are narrower than a hex or drawn as land in neither
-        # dataset; keep them water when the centre is sea and the hex is mostly at or below sea level.
-        tidal = kinds[0] == "sea" and m_all is not None and (m_all <= 0 or sea_share(i) >= TIDAL_SEA_SHARE)
-        if len(land) * 2 > len(kinds) and not tidal:
-            home = [k for k in land if k >= 0]
-            n_foreign = len(land) - len(home)
-            if len(home) > n_foreign or (len(home) == n_foreign and kinds[0] != FOREIGN):
-                owner[i] = majority(home, kinds[0])
-                county_samples[i] = units_hit
-            else:
-                owner[i] = FOREIGN
-            water[i] = LAND
+                kinds.append(SEA)
+        points = outline_points(cx, cy) if max(units_hit) >= 0 else None
+        who = hex_owner(kinds, points)
+        if who == WATER:
+            if points is not None and hex_owner(kinds, replace(points, water=0, city_water=0)) != WATER:
+                drowned.add(i)
+            continue
+        owner[i], water[i] = who, LAND
+        if who >= 0:
+            county_samples[i] = units_hit
+            by_outline += sum(k != SEA for k in kinds) * 2 <= len(kinds)
+            if is_reclaimed(points):
+                city_water[i] = points.city_water
+    print(f"    {by_outline} hexes are land by their land-cover points inside the outlines, not by their 7 samples; "
+          f"{len(city_water)} are land only because their open water lies in 읍면동 of {CITY_DENSITY_KM2:,}+ residents per "
+          f"km²: {sorted(city_water)}")
 
     # Sliver fix: the 행정동 outlines stop at the Military Demarcation Line and Natural Earth's North
     # Korea starts a little beyond it, leaving water hexes on land. A water hex whose ETOPO mean is above
     # sea level becomes land if at least 4 of its neighbours are land, or if it touches both South Korean
-    # and foreign land. It takes its land neighbours' majority owner.
-    slivers = []
+    # and foreign land. It takes its land neighbours' majority owner. Bays and sea-dike lakes that land
+    # surrounds pass the same test (ETOPO's 30 arc-seconds blur a narrow bay into low ground), so a hex
+    # that would join South Korea stays water when the land cover finds open water on half of it.
+    slivers, enclosed = [], []
     for i in range(grid.size):
-        if water[i] != OCEAN:
+        if water[i] != OCEAN or i in drowned:
             continue
         m, _ = mean_std(stats_all[i])
         land_nb = [owner[j] for j in grid.neighbours(i) if water[j] == LAND]
         border = FOREIGN in land_nb and any(o >= 0 for o in land_nb)
-        if m is not None and m > 0 and sea_share(i) < TIDAL_SEA_SHARE and (len(land_nb) >= 4 or border):
-            slivers.append((i, Counter(land_nb).most_common(1)[0][0]))
+        if m is not None and m > 0 and sea_share(i) < SLIVER_SEA_SHARE and (len(land_nb) >= 4 or border):
+            o = Counter(land_nb).most_common(1)[0][0]
+            cx, cy = grid.center(*grid.col_row(i))
+            if o >= 0 and sum(cover_code(cx + ox, cy + oy) == 11 for ox, oy in lattice) >= OPEN_WATER_SHARE * len(lattice):
+                enclosed.append(i)
+            else:
+                slivers.append((i, o))
+    drowned.update(enclosed)
     for i, o in slivers:
         owner[i], water[i] = o, LAND
         if o >= 0:
             cx, cy = grid.center(*grid.col_row(i))
             county_samples[i] = [admin.county_at(cx + dx, cy + dy) for dx, dy in offsets]
-    print(f"    {len(slivers)} sliver water hexes turned into land: {[i for i, _ in slivers]}")
+    print(f"    {len(slivers)} sliver water hexes turned into land: {[i for i, _ in slivers]}; "
+          f"{len(enclosed)} more are open water that land surrounds: {enclosed}")
 
     # Named islands (see NAMED_ISLANDS): one land hex each, with a single 시군구 sample, the island's own, so
     # lenses weigh the hex as one seventh land.
@@ -467,41 +591,35 @@ def build() -> None:
     ):
         if water[i] == LAND:
             continue  # the sampling rule already made it land
+        drowned.discard(i)
         owner[i], water[i] = admin.county_state[c], LAND
         county_samples[i] = [c] + [-1] * (len(offsets) - 1)
         island_cells[i] = name
     print(f"    named islands given a land hex: {', '.join(f'{n} (cell {i})' for i, n in island_cells.items()) or 'none needed'}")
 
+    for i, kind in lake_or_sea(drowned, water, grid.neighbours).items():
+        water[i] = kind
+    lakes = sum(water[i] == LAKE for i in drowned)
+    print(f"    {len(drowned)} hexes are kept from being land by open water ({lakes} lakes, {len(drowned) - lakes} sea)")
+
     # --- land cover from MODIS IGBP --------------------------------------------------------------
     # Sampled for South Korean and foreign land alike (the raster covers the whole window), so the
     # North and Japan read as terrain. Shares (pct) are kept for South Korean hexes only.
-    rows, legend = landcover["rows"], landcover["legend"]
-    x0, dx, y0, dy = landcover["x0"], landcover["dx"], landcover["y0"], landcover["dy"]
-    ncols, nrows = landcover["cols"], len(rows)
-    lattice = hex_lattice(HEX_RADIUS_UNITS, units(COVER_STEP_KM))
     cover = [0] * grid.size
     pct = {k: [0] * grid.size for k in PCT}
-    no_cover, lakes = 0, []
+    no_cover = 0
     for i in range(grid.size):
         if water[i] != LAND:
             continue
-        cx, cy = grid.center(*grid.col_row(i))
-        counts: Counter = Counter()
-        for ox, oy in lattice:
-            lon, lat = proj.inverse(cx + ox, cy + oy)
-            c, r = round((lon - x0) / dx), round((lat - y0) / dy)
-            if 0 <= c < ncols and 0 <= r < nrows:
-                counts[rows[r][c]] += 1
-        counts = Counter({legend[ch]: n for ch, n in counts.items()})
-        land = sum(n for code, n in counts.items() if code not in (0, 11))
-        # 행정동 outlines include sea-dike lakes (새만금호, 시화호), reservoirs and harbour basins. A South
-        # Korean hex that is mostly open water in the land cover is water, decided below.
         if i in island_cells:
             cover[i] = NAMED_ISLAND_COVER  # a 500 m pixel of rock and surf classifies as anything; no shares either
             continue
-        if owner[i] >= 0 and counts[11] >= LAKE_WATER_SHARE * sum(counts.values()) and sum(counts.values()):
-            lakes.append(i)
-            continue
+        cx, cy = grid.center(*grid.col_row(i))
+        counts = Counter(cover_code(cx + ox, cy + oy) for ox, oy in lattice)
+        counts.pop(None, None)
+        counts[24] += city_water.get(i, 0)  # reclaimed ground the water mask predates, in a city-dense 읍면동
+        counts[11] -= city_water.get(i, 0)
+        land = sum(n for code, n in counts.items() if code not in (0, 11))
         cover[i] = dominant_cover(counts, land)
         if not land:
             no_cover += 1
@@ -509,12 +627,7 @@ def build() -> None:
         if owner[i] >= 0:
             for k, codes in PCT.items():
                 pct[k][i] = round(100 * sum(counts[c] for c in codes) / land)
-    by_sea = {i for i in lakes if any(water[j] == OCEAN for j in grid.neighbours(i))}
-    for i in lakes:
-        owner[i], county_samples[i] = WATER, []
-        water[i] = OCEAN if i in by_sea else LAKE
-    print(f"    {len(lattice)} land-cover points per hex; {no_cover} land hexes without land-cover samples; "
-          f"{len(lakes)} mostly-water hexes inside 행정동 outlines became water ({len(lakes) - len(by_sea)} lakes, {len(by_sea)} sea)")
+    print(f"    {len(lattice)} land-cover points per hex; {no_cover} land hexes without land-cover samples")
 
     # --- 시군구 for South Korean cells ------------------------------------------------------------
     county = [-1] * grid.size
