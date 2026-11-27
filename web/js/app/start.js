@@ -163,7 +163,9 @@ export function initStart(app, { linked = false } = {}) {
   // The strip is drawn once, when the lens file and its three files are in (77 KB compressed, fetched only while it
   // is wanted), so the lines do not shuffle as they arrive.
   let loading = null;
-  const load = () => (loading ??= Promise.all([app.loadData("wonders"), app.loadData("counties"), app.loadData("districts"), app.loadData("lenses"), app.loadData("flows")]).then(([w, c, d, , f]) => {
+  // districts.json is here for one thing, the name of a city's speciality; cities that carry it need no such file.
+  const needsDistricts = !cities.some((c) => c.speciality !== undefined);
+  const load = () => (loading ??= Promise.all([app.loadData("wonders"), app.loadData("counties"), needsDistricts ? app.loadData("districts") : null, app.loadData("lenses"), app.loadData("flows")]).then(([w, c, d, , f]) => {
     wonders = w;
     counties = c;
     districts = d;

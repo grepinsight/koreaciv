@@ -86,7 +86,8 @@ export function computeStories({ world, cities, nation, lenses, counties, wonder
     if (s && (!best || s.lq > best.lq)) best = { city, industry: s.key, lq: s.lq };
   }
   if (best) {
-    const named = namedSpeciality(districts, best.city.id);
+    // cities.json may carry the name itself (`speciality: {label, lq}`); until it does, districts.json supplies it.
+    const named = best.city.speciality?.label ? best.city.speciality : namedSpeciality(districts, best.city.id);
     out.push({ id: "specialty", kind: "city", ...best, lq: named?.lq ?? best.lq, label: named?.label ?? null });
   }
   const rateLens = byId.get(RATE_STORY.lens);
