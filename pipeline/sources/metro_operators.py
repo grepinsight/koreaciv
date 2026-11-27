@@ -65,7 +65,8 @@ def read_busan(rows: list[list[str]], year: int) -> dict:
     acc = {}
     for r in rows[1:]:
         on, on_daily, off = _int(r[2]), _int(r[3]), _int(r[4])
-        if on_daily and abs(on / on_daily - days) > 1:
+        # The published daily average is rounded to a whole rider: half a rider either way.
+        if on_daily and abs(on / on_daily - days) > days * 0.5 / on_daily + 0.01:
             raise ValueError(f"부산 {r[1]}: {on} boardings at {on_daily} a day is not a year of {days} days ({year})")
         acc[(r[0], r[1])] = (on, off)
     return _result(acc, date(year, 1, 1), date(year, 12, 31))
