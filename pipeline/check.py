@@ -620,6 +620,16 @@ def check_resources(r: Report, doc, ctx: dict | None, source_ids: set | None, ci
     if r.count("FAIL") == fails_before:
         per = Counter(it.get("type") for it in doc["items"] if isinstance(it, dict))
         r.ok(f"resources.json: {len(types)} types, {len(doc['items'])} items ({_sample(f'{k} {v}' for k, v in per.most_common())})")
+        summary = doc.get("summary") or {}
+        published = summary.get("published")
+        if isinstance(published, dict) and published and is_num(summary.get("mapped_mw")):
+            newest = max(published)
+            r.note(f"resources.json: {summary['mapped_mw']:,} MW mapped; published national capacity "
+                   + ", ".join(f"{y}: {v:,} MW" for y, v in sorted(published.items()))
+                   + f" (the map shows {summary['mapped_mw'] / published[newest]:.0%} of {newest})")
+        untagged = sum(1 for it in doc["items"] if "county" in it and not (it.get("county") and it.get("cbsa") and it.get("state")))
+        if untagged:
+            r.fail(f"resources.json: {untagged} items without a 시군구, city or 시도")
 
 
 def _check_resource_summary(r: Report, summary, types: dict, items: list) -> None:
