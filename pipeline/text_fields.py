@@ -47,6 +47,7 @@ TEXT: dict[str, list[str]] = {
     ],
     "sources.json": ["[].title", "[].license", "[].description", "[].used_for[]", "[].vintage"],
     "states.json": ["[].energy.note"],
+    "transit.json": ["vintage.*", "rules.*", "notes[]", "kinds[].name", "periods[].label", "ridership[].name"],
     "wonders.json": ["notes", "rules[].name", "rules[].text", "vintage.*"],
     "world.json": [
         "tables.water[].name", "tables.water[].rule", "tables.relief[].name", "tables.relief[].rule",
@@ -93,6 +94,13 @@ NEUTRAL: dict[str, list[str]] = {
     "sources.json": ["[].id", "[].publisher", "[].homepage", "[].files[].file", "[].files[].url", "[].files[].retrieved",
                      "[].files[].sha256", "[].files[].partial"],
     "states.json": ["[].fips", "[].abbr", "[].name", "[].name_en", "[].energy.unit"],
+    "transit.json": [
+        "sources[]", "kinds[].id", "periods[].from", "periods[].to", "systems[].id", "systems[].name", "systems[].name_en",
+        "lines[].id", "lines[].name", "lines[].name_en", "lines[].full", "lines[].color", "lines[].kind", "lines[].operator",
+        "lines[].yearly_rows[]", "stations[].name", "stations[].name_en", "stations[].county", "stations[].cbsa",
+        "stations[].state", "stations[].place", "ridership[].source", "ridership[].unmatched[].line",
+        "ridership[].unmatched[].station", "missing_stations[].line", "missing_stations[].name",
+    ],
     "wonders.json": [
         "sources[]", "rules[].id", "rules[].kind", "wonders[].id", "wonders[].name", "wonders[].short",
         "wonders[].name_en", "wonders[].kind", "wonders[].rule", "wonders[].ref", "wonders[].county", "wonders[].cbsa",
