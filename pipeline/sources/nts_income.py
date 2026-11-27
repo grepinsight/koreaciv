@@ -72,13 +72,13 @@ class NtsIncome(Source):
         license=KOSIS_GUIDE,
         description=bi(
             f"Employees whose {YEAR} income tax was settled at year end, and their taxable pay (총급여, "
-            "과세대상근로소득), by the 시군구 where they live. Average pay is 총급여 divided by everyone who settled, the "
-            "figure 국세청 reports as 1인당 평균 총급여; non-taxable allowances are not in it. Employees only: the "
+            "과세대상근로소득), by the 시군구 where they live. Wage income here is 1인당 평균 총급여: 총급여 divided by "
+            "everyone who settled, as 국세청 reports it; non-taxable pay is left out. Employees only: the "
             "self-employed, daily workers and people without earned income are not counted, so this is not household "
             "income. People who worked part of the year are counted with what they earned in it.",
-            f"{YEAR}년 귀속 근로소득 연말정산 신고 인원과 총급여(과세대상근로소득)를 주소지 시군구별로 담은 표입니다. 평균 "
-            "급여는 koreaciv가 총급여를 연말정산 신고 인원으로 나눈 값으로, 국세청이 1인당 평균 총급여로 발표하는 수치와 같은 "
-            "방식입니다. 비과세소득은 들어가지 않습니다. 근로자만 집계하므로 자영업자, 일용근로자, 근로소득이 없는 사람은 "
+            f"{YEAR}년 귀속 근로소득 연말정산 신고 인원과 총급여(과세대상근로소득)를 주소지 시군구별로 담은 표입니다. "
+            "koreaciv의 근로소득은 1인당 평균 총급여로, 총급여를 연말정산 신고 인원으로 나눈 값이며 국세청이 발표하는 방식과 "
+            "같습니다. 비과세소득은 들어가지 않습니다. 근로자만 집계하므로 자영업자, 일용근로자, 근로소득이 없는 사람은 "
             "빠져 있고 가구소득이 아닙니다. 한 해의 일부만 일한 사람은 그 기간에 받은 급여로 집계됩니다."),
         used_for=[bi("Wage income lens and Explorer column", "근로소득 렌즈와 탐색기 열"), bi("Prosperity advisor", "번영 조언자")],
     )

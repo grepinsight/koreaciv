@@ -199,16 +199,18 @@ def fields(Field, residents: Bi) -> list:
             "기준이며, 일반구가 있는 시는 구별 수치를 koreaciv가 합산했습니다."),
             lambda u: (u.get("doctors") or {}).get("doctors")),
         Field("doctors_per_1000", bi("Doctors per 1,000 residents", "인구 1,000명당 의사 수"), "float",
-              bi("per 1,000 residents", "주민 1,000명당"), "good", "hira_doctors", bi(
+              bi("per 1,000 residents", "주민 1,000명당"), "neutral", "hira_doctors", bi(
             f"Physicians (의사) working in the 시군구 at the end of {hira_doctors.AS_OF} per 1,000 registered residents "
             f"(doctors: 건강보험심사평가원 의료인력현황, {doctors_ref}; residents: {residents.en}). {_COMPUTED.en} "
             "Dentists and doctors of Korean medicine are not counted. Doctors are counted where they work and "
             "residents where they live, so a 구 with university hospitals (서울 종로구, 대구 중구) reads high: its "
-            "patients travel in from elsewhere.",
+            "patients travel in from elsewhere. The figure says where doctors work, not how easily the residents of "
+            "a 시군구 reach one, so neither end of the scale is better or worse.",
             f"{hira_doctors.AS_OF} 말 기준 시군구 안에서 일하는 의사 수를 주민등록인구 1,000명당으로 나타냈습니다(의사 수는 "
             f"건강보험심사평가원 의료인력현황, {doctors_ref}. 인구는 {residents.ko}). {_COMPUTED.ko} 치과의사와 한의사는 "
             "세지 않습니다. 의사는 일하는 곳, 주민은 사는 곳 기준이어서 대학병원이 있는 구(서울 종로구, 대구 중구)는 높게 "
-            "나옵니다. 환자가 다른 지역에서 찾아오기 때문입니다."),
+            "나옵니다. 환자가 다른 지역에서 찾아오기 때문입니다. 의사가 어디에서 일하는지를 보여 줄 뿐 그 시군구 주민이 "
+            "의사를 얼마나 쉽게 만나는지를 뜻하지 않으므로, 높고 낮음에 좋고 나쁨이 없습니다."),
             lambda u: per_1000((u.get("doctors") or {}).get("doctors"), u.get("population"))),
         Field("fiscal_independence", bi("Fiscal independence", "재정자립도"), "pct",
               bi("of the general-account budget", "일반회계 예산 대비"), "good", "kosis_fiscal", bi(
@@ -264,8 +266,10 @@ def lenses(lens) -> list[dict]:
              ["#1a3550", "#3b607f", "#638aa8", "#93b2c8", "#c3d6e2", "#eef4f7"], note=_SURVEY_NOTE["depression"]),
         lens("doctors_per_1000", "health", bi("Doctors", "의사 수"), "l-uninsured", "🩺", "log",
              ["#1a0f14", "#4a1d2b", "#832c3f", "#c04a52", "#e88f7c", "#fde0c8"],
-             note=bi("Counted where doctors work: districts with university hospitals read high.",
-                     "의사가 일하는 곳 기준이어서 대학병원이 있는 구가 높게 나옵니다.")),
+             note=bi("Counted where doctors work, not where patients live: hospital districts read high because "
+                     "patients travel there. Not a measure of residents' access to care.",
+                     "의사가 일하는 곳 기준이며 환자가 사는 곳 기준이 아닙니다. 환자가 찾아오는 병원 밀집 지역이 높게 "
+                     "나옵니다. 주민의 의료 접근성을 뜻하지 않습니다.")),
         lens("fiscal_independence", "prosperity", bi("Fiscal independence", "재정자립도"), "l-income", "🏛️", "linear",
              ["#10141f", "#1f3350", "#2f5d80", "#4f93a8", "#8fc9c0", "#e3f5e1"],
              note=bi("제주시 and 서귀포시 have no budget of their own and show no value.",

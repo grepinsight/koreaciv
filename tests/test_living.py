@@ -333,6 +333,23 @@ class BuiltLivingTest(unittest.TestCase):
         self.assertLessEqual({"대구 중구", "부산 서구", "서울 강남구"}, set(order[-5:]))
         self.assertTrue(all(self.is_gun(p) for p in order[:8]), order[:8])
 
+    def test_doctors_per_resident_is_neither_good_nor_bad_and_says_patients_travel(self):
+        field, lens = self.fields["doctors_per_1000"], self.lenses["doctors_per_1000"]
+        self.assertEqual((field["higher_is"], lens["higher_is"]), ("neutral", "neutral"))
+        for text in (field["description"], lens["note"]):
+            self.assertIn("patients travel", text["en"])
+            self.assertIn("환자가", text["ko"])
+
+    def test_wage_income_is_named_as_the_tax_office_names_it_everywhere(self):
+        sources = {s["id"]: s for s in json.loads((WEB_DATA / "sources.json").read_text())}
+        income = json.loads((WEB_DATA / "lenses.json").read_text())
+        note = next(l for l in income["lenses"] if l["id"] == "income")["note"]
+        for text in (note, self.fields["income"]["description"], sources["nts_income"]["description"]):
+            for lang, words in (("en", ("1인당 평균 총급여", "Non-taxable pay", "household income")),
+                                ("ko", ("1인당 평균 총급여", "비과세소득", "가구소득"))):
+                for word in words:
+                    self.assertIn(word.lower(), text[lang].lower(), text[lang])
+
     def test_owner_jeonse_and_monthly_rent_stay_within_all_households(self):
         for r in self.rows:
             self.assertLess(r["home_owners"] + r["jeonse"] + r["monthly_rent"], 1.0, r["name"])

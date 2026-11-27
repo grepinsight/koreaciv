@@ -382,7 +382,7 @@ FIELDS = [
           "nts_income", bi(
         f"1인당 평균 총급여 {nts_income.YEAR}: the taxable pay (총급여, 과세대상근로소득) of employees whose income tax "
         "was settled at year end, divided by everyone who settled, by where they live (국세청 근로소득 연말정산, KOSIS "
-        f"{nts_income.ORG}/{nts_income.TABLE}). {_OURS.en} Non-taxable allowances are left out, as in 국세청's own "
+        f"{nts_income.ORG}/{nts_income.TABLE}). {_OURS.en} Non-taxable pay is left out, as in 국세청's own "
         "average. Employees only: the self-employed and people without earned income are not in it, so this is not "
         "household income. People who worked part of the year count with what they earned in it, which pulls the "
         "average below a full year's pay.",

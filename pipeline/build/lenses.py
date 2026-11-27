@@ -133,8 +133,10 @@ COUNTY_LENSES = [
           ["#0b0405", "#382a54", "#395d9c", "#3497a9", "#60ceac", "#def5e5"]),
     _lens("income", "prosperity", bi("Wage income", "근로소득"), "l-income", "💵", "linear",
           ["#3a1c0b", "#7a4413", "#b8781f", "#e3b23c", "#f6e27f", "#fffbe0"],
-          note=bi("Average pay of employees, by where they live. Not household income.",
-                  "주소지 기준 근로자 평균 급여입니다. 가구소득이 아닙니다.")),
+          note=bi("1인당 평균 총급여: taxable pay (총급여) per employee who settled income tax at year end, by where "
+                  "they live. Non-taxable pay is left out. Not household income.",
+                  "주소지 기준 1인당 평균 총급여입니다. 연말정산 신고자의 총급여를 신고 인원으로 나눈 값이며 비과세소득은 "
+                  "들어가지 않습니다. 가구소득이 아닙니다.")),
     _lens("gdp_per_capita", "prosperity", bi("GRDP per resident", "1인당 지역내총생산"), "l-gdp", "🏦", "log",
           ["#0b2a2e", "#165a5c", "#2f8f83", "#7cc29a", "#d4ecb0", "#ffffe0"],
           note=bi("Output is counted where people work, residents where they live: office and factory districts read high.",
