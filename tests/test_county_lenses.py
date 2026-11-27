@@ -114,31 +114,42 @@ class ColumnsTest(unittest.TestCase):
             self.assertNotIn(word, text)
 
 
-class SpreadTest(unittest.TestCase):
-    def world(self):
-        # 2×2 grid; unit 0 covers cells 0 and 1 (10 and 4 of its 14 samples), unit 1 cell 2, unit 2 is hit by no sample.
-        return {
-            "grid": {"radius": 25.0, "cols": 2, "rows": 2}, "owner": [0, 0, 0, -1], "states": ["11"],
-            "counties": ["11001", "11002", "11003"],
-            "county_samples": [[0] * 7, [0, 0, 0, 0, 0, 0, 0], [1] * 7, []],
-        }
+class HexValuesTest(unittest.TestCase):
+    WORLD = {"grid": {"radius": 25.0, "cols": 2, "rows": 2}, "owner": [0, 0, 0, -1],
+             "county_samples": [[0] * 7, [0, 0, 1, 1, 1, -1, -1], [1] * 7, []]}
+    # cell 0: 1,000 residents of unit 0; cell 1: nobody; cell 2: 60 residents; cell 3: water
+    RESIDENTS = {"residents": [1000, 0, 60, 0], "elders": [250.0, 0.0, 30.0, 0.0], "young_women": [100.0, 0.0, 3.0, 0.0],
+                 "county_parts": [[[0, 1000]], [], [[1, 60]], []]}
 
-    def test_everyone_is_counted_once_and_the_unsampled_unit_is_placed_by_its_point(self):
-        world = self.world()
-        grid = HexGrid(**world["grid"])
-        x, y = grid.center(*grid.col_row(2))
-        points = {"11003": {"x": x, "y": y, "name": "작은구"}}
-        weights, unsampled, moved, lost = lenses.spread(world, grid, [1400, 700, 300], points)
-        self.assertEqual(unsampled, [2])
-        self.assertEqual((moved, lost), ([], []))
-        self.assertEqual(sum(p for parts in weights for _, p in parts), 2400)
-        self.assertEqual(dict(weights[2]), {1: 700, 2: 300})
-        self.assertEqual(weights[3], [])
+    def test_a_hex_is_weighted_by_its_residents_and_an_empty_land_hex_by_its_samples(self):
+        weights = lenses.hex_weights(self.RESIDENTS, self.WORLD)
+        self.assertEqual(weights, [[(0, 1000.0)], [(0, 2), (1, 3)], [(1, 60.0)], []])
 
-    def test_an_unsampled_unit_without_a_point_is_reported_lost(self):
-        world = self.world()
-        _, _, _, lost = lenses.spread(world, HexGrid(**world["grid"]), [1400, 700, 300], {})
-        self.assertEqual(lost, ["11003"])
+    def test_density_is_residents_over_the_land_of_the_hex(self):
+        grid = HexGrid(**self.WORLD["grid"])
+        area = lenses.hex_area_km2(grid)
+        density = lenses.density_values(self.RESIDENTS, self.WORLD, grid)
+        self.assertEqual(density, [round(1000 / area, 2), 0.0, round(60 / area, 2), None])
+        half_land = {**self.WORLD, "county_samples": [[0, 0, 0, -1, -1, -1, -1]] + self.WORLD["county_samples"][1:]}
+        self.assertAlmostEqual(lenses.density_values(self.RESIDENTS, half_land, grid)[0], 1000 / (area * 3 / 7), places=2)
+
+    def test_age_ratios_come_from_the_hex_and_stop_under_the_resident_floor(self):
+        self.assertEqual(lenses.ratio_values(self.RESIDENTS, self.WORLD, "elderly", 4), [0.25, None, None, None])
+        self.assertEqual(lenses.ratio_values(self.RESIDENTS, self.WORLD, "extinction_risk", 3), [0.4, None, None, None])
+        self.assertEqual(lenses.ratio_values(self.RESIDENTS, self.WORLD, "elderly", 4, floor=50)[2], 0.5)
+
+    def test_shops_are_a_count_or_a_rate_per_thousand_residents(self):
+        owner, people = self.WORLD["owner"], self.RESIDENTS["residents"]
+        self.assertEqual(lenses.shop_values({0: 12, 2: 3}, people, owner, False), [12, 0, 3, None])
+        self.assertEqual(lenses.shop_values({0: 12, 2: 3}, people, owner, True), [12.0, None, None, None])
+
+    def test_the_compact_file_expands_to_the_same_values(self):
+        doc = {"vintage": "v", "groups": [], "lenses": [
+            {"id": "a", "values": [0.25, None, 0.5012, None]}, {"id": "b", "values": [7, 0, 1200, None]}]}
+        small = lenses.compact(doc, self.WORLD["owner"])
+        self.assertEqual(small["cells"], [0, 1, 2])
+        self.assertEqual([(l["factor"], l["values"]) for l in small["lenses"]], [(10000, [2500, None, 5012]), (1, [7, 0, 1200])])
+        self.assertEqual([l["values"] for l in lenses.expand(small, 4)], [l["values"] for l in doc["lenses"]])
 
     def test_weighted_mean_ignores_units_without_a_value(self):
         weights = [[(0, 300.0), (1, 100.0)], [(1, 50.0)], []]

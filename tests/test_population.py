@@ -75,6 +75,18 @@ class DongTest(unittest.TestCase):
         self.assertEqual(totals, {"2771025300": 140, "2771025600": 7})
         self.assertEqual(leftover, ["대구광역시 달성군 없는동 (2771099900)"])
 
+    def test_branch_office_age_bands_count_in_the_eupmyeon_above_too(self):
+        def aged(code, name, age, women):
+            return {**row(code, sum(age), name), "age": age, "age_female": women}
+
+        n = len(mp.AGE_BANDS)
+        rows = [aged("2771025300", "대구광역시 달성군 논공읍", [10] + [0] * (n - 1), [4] + [0] * (n - 1)),
+                aged("2771025400", "대구광역시 달성군 논공읍공단출장소", [1, 2] + [0] * (n - 2), [0, 2] + [0] * (n - 2)),
+                aged("2772025400", "대구광역시 군위군 다른출장소", [9] + [0] * (n - 1), [9] + [0] * (n - 1))]
+        sums, leftover = mp.dong_sums(rows, {"2771025300"})
+        self.assertEqual(sums, {"2771025300": {"total": 13, "age": [11, 2] + [0] * (n - 2), "age_female": [4, 2] + [0] * (n - 2)}})
+        self.assertEqual(leftover, ["대구광역시 군위군 다른출장소 (2772025400)"])   # a 출장소 of another 시군구 is not folded in
+
 
 if __name__ == "__main__":
     unittest.main()

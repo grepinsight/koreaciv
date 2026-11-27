@@ -1,14 +1,16 @@
-"""Lenses = per-hex map overlays built from 시군구 data (and land cover).
+"""Lenses = per-hex map overlays.
 
-Each hex is sampled at 7 points (see world.py). A 시군구's residents are spread over the hexes in
-proportion to how many of all its sample points fall in each hex, so everyone is counted exactly once.
-A 구 too small for any sample point (부산 중구) is added in full to the hex under the centre of its
-residents (`_county_points`), or to the nearest land hex of its 시도 when that point is on water.
-Density = people ÷ the hex's land area in km²; every other lens is the mean of the 시군구 in the hex,
-weighted by those people.
+Residents come per hex from build/residents.py: each 읍면동's registered residents divided among the hexes it
+touches, shaped by the WorldPop grid. Three lenses are computed from the hex's own people: density (residents ÷
+the hex's land km²), the share aged 65 and over, and the extinction-risk index. A lens of any other 시군구
+measure is the mean of the 시군구 in the hex, weighted by the residents each has there. Shop lenses count the
+shops of build/shops.py in the hex, or divide them by its residents. Land lenses come from land cover.
 
 The 시군구 values, their units and their descriptions are the columns of counties.py: a lens and its
-Explorer column are one number.
+Explorer column are one definition.
+
+lenses.json holds every lens as one value per map cell. lenses2.json holds the same lenses compactly: land
+cells only, whole numbers scaled by a factor (see docs/DATA_CONTRACTS.md).
 """
 
 from __future__ import annotations
@@ -20,18 +22,19 @@ from ..core import geo
 from ..core.hexgrid import HexGrid
 from ..core.store import load_interim, load_interim_payload, write_web
 from ..core.text import bi, join
+from ..sources import sbiz_shops, worldpop
 from . import counties as county_table
-from .cities import nearest_land
 
-REQUIRES = ["_world", "_county_points", "mois_population", "kosis_grdp", "nts_income", "kosis_census",
+REQUIRES = ["_world", "_residents", "_shops", "mois_population", "kosis_grdp", "nts_income", "kosis_census",
             "kosis_occupation", "kosis_births", "kosis_foreign", "nec_election", "_transit", "kosis_migration"]
-PRODUCES = ["lenses.json"]
+PRODUCES = ["lenses.json", "lenses2.json"]
 
 GROUPS = [
     {"id": "people", "name": bi("People", "인구")},
     {"id": "prosperity", "name": bi("Prosperity", "번영")},
     {"id": "knowledge", "name": bi("Knowledge", "지식")},
     {"id": "life", "name": bi("Daily life", "일상")},
+    {"id": "shops", "name": bi("Shops", "가게")},
     {"id": "faith", "name": bi("Faith", "신앙")},
     {"id": "politics", "name": bi("Politics", "정치")},
     {"id": "land", "name": bi("Land", "국토")},
@@ -41,6 +44,24 @@ DOMAIN_NOTE = bi("Colours span the 2nd to 98th percentile of hexes; values beyon
                  "색상 범위는 육각형 값의 2~98 백분위입니다. 범위를 벗어난 값은 양 끝 색으로 칠합니다.")
 SYMMETRIC_NOTE = bi("Colours are centred on zero and reach the 98th percentile of hexes on either side.",
                     "색상은 0을 가운데 두고 양쪽으로 육각형 값의 98 백분위까지 펼칩니다.")
+RATIO_FLOOR = 100  # residents: a hex with fewer shows no ratio of its own people
+DENSEST = 20  # check(): the densest hexes must all be in the big cities
+URBAN_SIDO = {"서울", "경기", "인천", "부산", "대구"}
+MOUNTAIN_SIDO, SPARSE_PER_KM2 = "강원", 5
+PER_THOUSAND = 1000
+MAX_FACTOR_DIGITS = 4
+SHAPE_NOTE = bi(
+    f"Counts are official per 읍면동. Where people live inside a 읍면동 follows the WorldPop {worldpop.YEAR} grid, a model.",
+    f"인구는 읍면동별 공식 집계입니다. 읍면동 안에서 어디에 사는지는 WorldPop {worldpop.YEAR}년 격자(모형)를 따랐습니다.")
+FLOOR_NOTE = bi(f"A hex with fewer than {RATIO_FLOOR} residents shows no value.",
+                f"주민이 {RATIO_FLOOR}명에 못 미치는 육각형에는 값을 표시하지 않습니다.")
+HEX_OWN = bi(
+    "A hex shows the ratio of its own residents: each 읍면동's count is divided among the hexes it touches the way "
+    "the Population lens divides its residents, and the hex adds up its parts before dividing. Computed by "
+    f"koreaciv. A small 읍면동 makes a noisy ratio, and under {RATIO_FLOOR} residents the hex shows nothing.",
+    "육각형 값은 그 육각형 주민만으로 낸 비율입니다. 읍면동별 인원을 인구 렌즈와 같은 방식으로 육각형에 나눈 뒤, "
+    f"육각형 안에서 합쳐 koreaciv가 나누어 계산했습니다. 작은 읍면동은 비율이 크게 흔들리며, 주민이 {RATIO_FLOOR}명에 "
+    "못 미치는 육각형에는 값을 표시하지 않습니다.")
 HEX_MEAN = bi("A hex shows the mean of the 시군구 in it, weighted by the residents of each that the hex holds.",
               "육각형 값은 그 안에 든 시군구의 평균이며, 육각형에 든 각 시군구 주민 수로 가중해 koreaciv가 계산합니다.")
 SAMPLE_NOTE = bi("A 20% census sample: a small 군's figure carries sampling error.",
@@ -89,11 +110,11 @@ def _lens(key, group, name, icon, emoji, scale, ramp, *, lens_id=None, domain=No
 
 COUNTY_LENSES = [
     _lens("elderly", "people", bi("Aged 65+", "65세 이상"), "l-age", "🎂", "linear",
-          ["#00224e", "#35456c", "#666970", "#948e77", "#c8b866", "#fee838"]),
+          ["#00224e", "#35456c", "#666970", "#948e77", "#c8b866", "#fee838"], note=FLOOR_NOTE),
     _lens("extinction_risk", "people", bi("Extinction risk", "소멸위험"), "l-extinction", "🕯️", "linear", RISK,
           domain=[0.0, 1.0],
-          note=bi("Under 0.5: at risk of extinction (소멸위험지역). Under 0.2: at high risk. The scale stops at 1.",
-                  "0.5 미만은 소멸위험지역, 0.2 미만은 소멸고위험지역입니다. 색상 범위는 1까지입니다."),
+          note=join([bi("Under 0.5: at risk of extinction (소멸위험지역). Under 0.2: at high risk. The scale stops at 1.",
+                        "0.5 미만은 소멸위험지역, 0.2 미만은 소멸고위험지역입니다. 색상 범위는 1까지입니다."), FLOOR_NOTE]),
           how=bi("Red hexes are below the 0.5 line, green ones above it.",
                  "붉은 육각형은 0.5 아래, 초록 육각형은 0.5 위입니다.")),
     _lens("growth", "people", bi("Population change", "인구 증감"), "l-growth", "📈", "linear", SHRINK_GROW,
@@ -199,40 +220,134 @@ def hex_area_km2(grid: HexGrid) -> float:
     return 1.5 * math.sqrt(3) * geo.km(grid.radius) ** 2
 
 
-def spread(world: dict, grid: HexGrid, pops: list, points: dict) -> tuple[list, list, list[str], list[str]]:
-    """(weights per cell [(county index, people)], unsampled county indices, names moved onto land, geoids lost).
+# The two 시군구 measures a hex computes from its own residents instead of averaging 시군구 values.
+HEX_RATIOS = {"elderly": ("elders", "residents"), "extinction_risk": ("young_women", "elders")}
 
-    `pops` is each world county's residents (None = unknown: it weighs nothing)."""
-    samples, owner = world["county_samples"], world["owner"]
-    total_hits = Counter(k for s in samples for k in s if k >= 0)
-    state_index = {fips: i for i, fips in enumerate(world["states"])}
-    small_by_cell: dict[int, list[int]] = {}
-    unsampled, moved, lost = [], [], []
-    for k, geoid in enumerate(world["counties"]):
-        if pops[k] is None or total_hits[k]:
-            continue
-        unsampled.append(k)
-        p = points.get(geoid)
-        if not p:
-            lost.append(geoid)
-            continue
-        cell = grid.cell_at(p["x"], p["y"])
-        if cell < 0 or owner[cell] < 0:
-            cell = nearest_land(grid, owner, max(cell, 0), p["x"], p["y"], state_index.get(geoid[:2], -1))
-            moved.append(p["name"])
-        if cell < 0:
-            lost.append(geoid)
-            continue
-        small_by_cell.setdefault(cell, []).append(k)
-    weights: list[list[tuple[int, float]]] = [[] for _ in range(grid.size)]
-    for i, s in enumerate(samples):
+
+def hex_weights(residents: dict, world: dict) -> list[list[tuple[int, float]]]:
+    """Per cell [(county index, weight)] for the lenses of 시군구 values: the residents each 시군구 has in the hex,
+    or, in a land hex where nobody lives, the hex's county samples, so the hex is still coloured."""
+    out = []
+    for i, parts in enumerate(residents["county_parts"]):
+        if world["owner"][i] < 0:
+            out.append([])
+        elif parts:
+            out.append([(k, float(people)) for k, people in parts])
+        else:
+            out.append(sorted(Counter(k for k in world["county_samples"][i] or [] if k >= 0).items()))
+    return out
+
+
+def land_km2(world: dict, grid: HexGrid) -> list[float]:
+    """Land area of each cell: the share of its county samples on land (at least one of them) times the hex area."""
+    area = hex_area_km2(grid)
+    return [area * max(sum(1 for k in s if k >= 0), 1) / max(len(s), 1) for s in world["county_samples"]]
+
+
+def density_values(residents: dict, world: dict, grid: HexGrid) -> list:
+    land = land_km2(world, grid)
+    return [round(people / land[i], 2) if world["owner"][i] >= 0 else None for i, people in enumerate(residents["residents"])]
+
+
+def ratio_values(residents: dict, world: dict, key: str, digits: int, floor: int = RATIO_FLOOR) -> list:
+    """Numerator ÷ denominator of HEX_RATIOS[key] over each hex's own people; None under `floor` residents."""
+    num, den = (residents[name] for name in HEX_RATIOS[key])
+    return [round(num[i] / den[i], digits) if world["owner"][i] >= 0 and people >= floor and den[i] > 0 else None
+            for i, people in enumerate(residents["residents"])]
+
+
+def shop_values(per_hex: dict[int, int], residents: list, owner: list, per_residents: bool,
+                floor: int = RATIO_FLOOR) -> list:
+    """Shops per land hex (0 where there are none), or per 1,000 residents of the hex (None under `floor` residents)."""
+    out = []
+    for i, people in enumerate(residents):
+        n = per_hex.get(i, 0)
         if owner[i] < 0:
-            continue
-        parts = [(k, pops[k] * hits / total_hits[k]) for k, hits in Counter(x for x in s or [] if x >= 0).items()
-                 if pops[k] is not None]
-        parts += [(k, pops[k]) for k in small_by_cell.get(i, [])]
-        weights[i] = parts
-    return weights, unsampled, moved, lost
+            out.append(None)
+        elif per_residents:
+            out.append(round(n / people * PER_THOUSAND, 2) if people >= floor else None)
+        else:
+            out.append(n)
+    return out
+
+
+# (kind, per 1,000 residents?, emoji, ramp). A count shows where a cluster is: 학원가 and hospital streets stand
+# out of their surroundings. Cafés, chicken shops and convenience stores are everywhere people are, so their
+# count redraws the population map; per resident they show resorts, garrison towns and factory districts.
+SHOP_LENSES = [
+    ("academies", False, "📚", ["#10142b", "#2a2f6b", "#4f4fb0", "#8a78d8", "#c4a9ee", "#f3e6ff"]),
+    ("clinics", False, "🏥", ["#0b1d24", "#12444f", "#1d7480", "#44a7a5", "#93d4c2", "#e6f7ea"]),
+    ("cafes", True, "☕", ["#1c110a", "#4a2a14", "#80481f", "#b97332", "#e3ab62", "#fbe6bf"]),
+    ("chicken", True, "🍗", ["#200c05", "#5a1f0c", "#983a14", "#cf6a26", "#eea65a", "#fde3b0"]),
+    ("convenience", True, "🏪", ["#0d1626", "#1c3a5e", "#2f679a", "#58a0c8", "#9ed0e6", "#e8f7fb"]),
+]
+
+
+def shop_lens(kind: sbiz_shops.Kind, per_residents: bool, emoji: str, ramp: list, values: list, shops: dict) -> dict:
+    rec, quarter = shops["kinds"][kind.key], shops["quarter"]
+    how = bi(
+        "Shops in the hex per 1,000 registered residents of the hex. Residents are counted where they are "
+        "registered: soldiers, students and visitors are not among them, so garrison towns, resorts and factory "
+        f"districts read high. A hex with fewer than {RATIO_FLOOR} residents shows no value.",
+        "육각형 안 업소 수를 그 육각형 주민등록인구 1,000명당으로 나눈 값입니다. 주민은 주민등록지 기준이라 군인, 학생, "
+        f"관광객은 들어 있지 않으며, 그래서 군부대 주변, 관광지, 공단은 높게 나옵니다. 주민이 {RATIO_FLOOR}명에 못 미치는 "
+        "육각형에는 값을 표시하지 않습니다.") if per_residents else bi(
+        "Shops whose coordinates fall in the hex (a hex is about 23 km²). Zero where there is none. The per-resident "
+        "figure for a whole 시군구 is in the Explorer.",
+        "좌표가 육각형(약 23 km²) 안에 놓인 업소 수이며 없으면 0입니다. 시군구 전체의 주민 1,000명당 수치는 탐색기 표에 "
+        "있습니다.")
+    return {
+        "id": kind.key, "group": "shops", "name": kind.name, "icon": "l-amenities", "emoji": emoji,
+        "unit": bi("per 1,000 residents", "주민 1,000명당") if per_residents else bi("in the hex", "곳 (육각형 안)"),
+        "format": "float" if per_residents else "int", "scale": "linear" if per_residents else "log", "ramp": ramp,
+        "higher_is": "neutral", "source": "sbiz_shops",
+        "note": bi(f"Business locations on the register at the end of {quarter}, not a census of open shops.",
+                   f"{quarter} 말 등록부에 있는 업소 위치이며, 영업 중인 가게의 전수조사가 아닙니다."),
+        "description": join([
+            bi(f"Counted by koreaciv from 소상공인시장진흥공단 상가(상권)정보, end of {quarter}: {kind.classes.en}. "
+               f"{rec['total']:,} in the file nationwide.",
+               f"소상공인시장진흥공단 상가(상권)정보({quarter} 말)에서 koreaciv가 센 수입니다. 대상은 {kind.classes.ko}. "
+               f"파일에는 전국 {rec['total']:,}곳이 있습니다."),
+            how,
+            bi("A shop on a hex the map draws as water (a harbour island, reclaimed land) is counted on the nearest "
+               f"land hex, like the residents of such places; {rec['outside']:,} with coordinates in the sea or "
+               "far offshore are on no hex.",
+               "지도에서 바다로 그린 육각형(항구의 섬, 매립지)에 있는 업소는 그곳 주민과 마찬가지로 가장 가까운 육지 "
+               f"육각형에 셉니다. 좌표가 바다나 먼 섬에 찍힌 {rec['outside']:,}곳은 어느 육각형에도 넣지 않았습니다."),
+        ]),
+        "values": values,
+    }
+
+
+def decimal_digits(values: list) -> int:
+    """How many decimals the values carry (0 to MAX_FACTOR_DIGITS): the smallest that makes every one whole."""
+    for digits in range(MAX_FACTOR_DIGITS + 1):
+        if all(v is None or abs(v * 10 ** digits - round(v * 10 ** digits)) < 1e-6 for v in values):
+            return digits
+    raise ValueError(f"values carry more than {MAX_FACTOR_DIGITS} decimals")
+
+
+def compact(doc: dict, owner: list) -> dict:
+    """lenses.json → lenses2.json: `cells` lists the land cells in ascending order, and each lens holds one whole
+    number per listed cell, its value times the lens's `factor` (a power of ten), or null. Nothing is lost."""
+    cells = [i for i, o in enumerate(owner) if o >= 0]
+    lenses = []
+    for lens in doc["lenses"]:
+        factor = 10 ** decimal_digits(lens["values"])
+        values = [None if lens["values"][i] is None else round(lens["values"][i] * factor) for i in cells]
+        lenses.append({**lens, "factor": factor, "values": values})
+    return {"vintage": doc["vintage"], "groups": doc["groups"], "cells": cells, "lenses": lenses}
+
+
+def expand(doc: dict, size: int) -> list[dict]:
+    """The lenses of a lenses2.json document in the lenses.json shape (what the front end does on load)."""
+    out = []
+    for lens in doc["lenses"]:
+        values = [None] * size
+        for cell, v in zip(doc["cells"], lens["values"]):
+            values[cell] = None if v is None else v / lens["factor"]
+        out.append({**{k: v for k, v in lens.items() if k != "factor"}, "values": values})
+    return out
 
 
 def weighted_mean(weights, cvals: list, digits: int) -> list:
@@ -288,38 +403,19 @@ def religion_lens(weights, raws: list, pops: list) -> dict:
 
 def build() -> None:
     world = load_interim("_world")
-    points = load_interim("_county_points")["counties"]
+    residents = load_interim("_residents")
+    shops = load_interim("_shops")
     pop_payload = load_interim_payload("mois_population")
     units = county_table.Units()
     grid = HexGrid(**world["grid"])
     owner = world["owner"]
-    samples = world["county_samples"]
 
     raws = [units.raw(g) for g in world["counties"]]
     pops = [r["population"] for r in raws]
     cols = [county_table.unit_values(r) for r in raws]
-    weights, unsampled, moved, lost = spread(world, grid, pops, points)
-
-    area = hex_area_km2(grid)
-    density = [None] * grid.size
-    for i, parts in enumerate(weights):
-        if not parts:
-            continue
-        s = samples[i] or []
-        land = sum(1 for x in s if x >= 0) or 1  # a hex whose samples all miss land still counts its centre
-        density[i] = round(sum(p for _, p in parts) / (area * land / max(len(s), 1)), 2)
-
-    total_units = sum(p for p in pops if p is not None)
-    total_hexes = sum(p for parts in weights for _, p in parts)
-    print(f"    residents on hexes {total_hexes:,.0f} of {total_units:,.0f} ({total_hexes / total_units:.4%})")
-    names = {g: p["name"] for g, p in points.items()}
-    if unsampled:
-        print(f"    {len(unsampled)} 시군구 hit by no sample, placed by the centre of their residents: "
-              + ", ".join(names[world["counties"][k]] for k in unsampled))
-    if moved:
-        print(f"    of those, moved off water onto land: {', '.join(moved)}")
-    if lost:
-        print(f"    ! {len(lost)} 시군구 not placed: {', '.join(lost)}")
+    weights = hex_weights(residents, world)
+    density = density_values(residents, world, grid)
+    print(f"    residents on hexes {sum(residents['residents']):,} of {sum(p for p in pops if p is not None):,} in the 시군구 table")
 
     pop_field = county_table.BY_KEY["population"]
     lenses = [
@@ -328,23 +424,31 @@ def build() -> None:
             "unit": bi("people / km²", "명/km²"), "format": "int", "scale": "log",
             "ramp": ["#1b1035", "#4b2377", "#9a3b8a", "#e0645e", "#f9b24a", "#fff3a8"], "higher_is": "neutral",
             "source": pop_field.source,
+            "note": SHAPE_NOTE,
             "description": join([bi(
-                "Registered residents per km² of land, computed by koreaciv. Each 시군구's residents are spread over "
-                "its hexes in proportion to how much of it each hex covers.",
-                "육지 1 km²당 주민등록인구이며 koreaciv가 계산한 값입니다. 시군구의 주민을 각 육각형이 그 시군구를 덮는 "
-                "비율대로 육각형에 나누었습니다."), pop_field.description]),
+                "Registered residents per km² of the hex's land, computed by koreaciv. The count is 행정안전부's for each "
+                "읍면동. A 읍면동's residents are divided among the hexes it touches in proportion to the WorldPop "
+                f"{worldpop.YEAR} 1 km population grid inside each part (by area where the grid shows nobody). The grid "
+                "is a model and gives only the shape inside a 읍면동, never a count: every 읍면동, 시군구 and 시도 "
+                "keeps its official total.",
+                "육각형 육지 1 km²당 주민등록인구이며 koreaciv가 계산한 값입니다. 인구는 행정안전부의 읍면동별 집계입니다. "
+                f"한 읍면동의 주민은 그 읍면동이 걸친 육각형마다, 그 부분 안의 WorldPop {worldpop.YEAR}년 1 km 인구 격자 값에 "
+                "비례해 나누었습니다(격자가 비어 있는 곳은 면적 비례). 격자는 모형이며 읍면동 안의 분포 모양만 정할 뿐 "
+                "수치로 쓰지 않으므로, 읍면동, 시군구, 시도의 합계는 공식 수치 그대로입니다."), pop_field.description]),
             "values": density,
         }
     ]
     for spec in COUNTY_LENSES:
         f = county_table.BY_KEY[spec["key"]]
         cvals = [c[spec["key"]] for c in cols]
-        values = weighted_mean(weights, cvals, digits_for(f.format, cvals))
+        own = spec["key"] in HEX_RATIOS
+        values = (ratio_values(residents, world, spec["key"], digits_for(f.format, cvals)) if own
+                  else weighted_mean(weights, cvals, digits_for(f.format, cvals)))
         lens = {
             "id": spec["id"], "group": spec["group"], "name": spec["name"], "icon": spec["icon"], "emoji": spec["emoji"],
             "unit": f.unit, "format": f.format, "scale": spec["scale"], "ramp": spec["ramp"], "higher_is": f.higher_is,
             "source": f.source,
-            "description": join([f.description, HEX_MEAN, spec["how"]]),
+            "description": join([f.description, HEX_OWN if own else HEX_MEAN, spec["how"]]),
             "values": values,
         }
         if spec["note"]:
@@ -377,6 +481,17 @@ def build() -> None:
 
     lenses.append({**SUBWAY_LENS, "values": load_interim("_transit")["hex_station_km"]})
 
+    for key, per_residents, emoji, ramp in SHOP_LENSES:
+        per_hex = {int(cell): n for cell, n in shops["kinds"][key]["hex"].items()}
+        values = shop_values(per_hex, residents["residents"], owner, per_residents)
+        lens = shop_lens(sbiz_shops.BY_KEY[key], per_residents, emoji, ramp, values, shops)
+        if not per_residents:  # a count of zero has no place on a log scale: the scale starts at one shop
+            lens["domain"] = [1, max(percentile_domain(values, True)[1], 2)]
+            lens["description"] = join([lens["description"], bi(
+                "Colours run on a log scale from 1 shop to the 98th percentile of the hexes that have any.",
+                "색상은 1곳부터 업소가 있는 육각형의 98 백분위까지 로그 눈금입니다.")])
+        lenses.append(lens)
+
     for lens in lenses:
         if "domain" in lens:  # fixed by the lens itself (categorical, symmetric, or a named threshold)
             continue
@@ -384,7 +499,9 @@ def build() -> None:
         lens["description"] = join([lens["description"], DOMAIN_NOTE])
 
     groups = [g for g in GROUPS if any(l["group"] == g["id"] for l in lenses)]
-    write_web("lenses.json", {"vintage": pop_payload["vintage"], "groups": groups, "lenses": lenses})
+    doc = {"vintage": pop_payload["vintage"], "groups": groups, "lenses": lenses}
+    write_web("lenses.json", doc)
+    write_web("lenses2.json", compact(doc, owner))
     print(f"    {len(lenses)} lenses in {len(groups)} groups")
 
 
@@ -421,4 +538,41 @@ def check(web_dir) -> list[tuple[str, str]]:
         out.append(("PASS", "lens religion: " + ", ".join(f"{cats[i]['id']} {c} hexes" for i, c in counts.most_common() if i < len(cats))))
     else:
         out.append(("FAIL", "lens religion: missing from lenses.json"))
+    for key, _, _, _ in SHOP_LENSES:
+        if key not in by_id:
+            out.append(("FAIL", f"lens {key}: missing from lenses.json"))
+    world_path, compact_path = Path(web_dir) / "world.json", Path(web_dir) / "lenses2.json"
+    if not world_path.exists():
+        return out
+    world = json.loads(world_path.read_text())
+    owner = world["owner"]
+    if compact_path.exists():
+        small = json.loads(compact_path.read_text())
+        back = {l["id"]: l["values"] for l in expand(small, len(owner))}
+        off = [l["id"] for l in doc["lenses"] if back.get(l["id"]) != l["values"]]
+        whole = all(v is None or isinstance(v, int) for l in small["lenses"] for v in l["values"])
+        out.append(("FAIL", f"lenses2.json does not expand to lenses.json for {', '.join(off)}") if off or not whole
+                   else ("PASS", f"lenses2.json expands to the {len(back)} lenses of lenses.json, value for value"))
+    else:
+        out.append(("FAIL", "lenses2.json missing (lenses.py writes it beside lenses.json)"))
+    density = (by_id.get("density") or {}).get("values") or []
+    if len(density) == len(owner):
+        abbr = [st["abbr"] for st in world["states"]]
+        ranked = sorted((v, i) for i, v in enumerate(density) if v is not None)
+        top = Counter(abbr[owner[i]] for _, i in ranked[-DENSEST:])
+        elsewhere = sorted(set(top) - URBAN_SIDO)
+        out.append(("WARN" if elsewhere else "PASS",
+                    f"density: the {DENSEST} densest hexes are in " + ", ".join(f"{a} {n}" for a, n in top.most_common())
+                    + (f"; expected only {', '.join(sorted(URBAN_SIDO))}" if elsewhere else "")))
+        mountain = sorted(v for v, i in ranked if abbr[owner[i]] == MOUNTAIN_SIDO)
+        if mountain:
+            sparse = sum(1 for v in mountain if v < SPARSE_PER_KM2)
+            out.append(("PASS" if sparse else "WARN",
+                        f"density: {sparse} of {len(mountain)} {MOUNTAIN_SIDO} hexes are under {SPARSE_PER_KM2} people per km² "
+                        f"(lowest {mountain[0]})"))
+    for key in HEX_RATIOS:
+        values = (by_id.get(key) or {}).get("values") or []
+        if len(values) == len(owner):
+            blank = sum(1 for i, v in enumerate(values) if v is None and owner[i] >= 0)
+            out.append(("PASS", f"lens {key}: {blank} land hexes under {RATIO_FLOOR} residents show no value"))
     return out

@@ -115,6 +115,10 @@ NEUTRAL: dict[str, list[str]] = {
     ],
 }
 
+# lenses2.json is lenses.json in a compact encoding: the same fields.
+TEXT["lenses2.json"] = TEXT["lenses.json"]
+NEUTRAL["lenses2.json"] = NEUTRAL["lenses.json"]
+
 
 def _compile(patterns: list[str]) -> list[re.Pattern]:
     return [re.compile(re.escape(p).replace(r"\*", r"[^.\[\]]+") + r"\Z") for p in patterns]
