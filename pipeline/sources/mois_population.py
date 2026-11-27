@@ -7,7 +7,8 @@ replaced before the 2025-12-31 map (RECODED) counts under today's code.
 
 MONTH is the population every panel shows. SERIES_YEARS are the Decembers of the population series;
 growth compares two of them (see build/growth.py). MONTH is also fetched in five-year bands (`five_year`):
-ages 65 and over, and women aged 20 to 39, do not fall on ten-year band edges.
+ages 65 and over, and women aged 20 to 39, do not fall on ten-year band edges. The 읍면동 level is fetched in
+five-year bands too (`dong_age`), so the map can show ageing inside a 시군구.
 """
 
 from __future__ import annotations
@@ -125,11 +126,11 @@ def sum_to_units(rows: list[dict], counties: list[dict]) -> tuple[dict[str, dict
     return units, unmatched
 
 
-def dong_totals(rows: list[dict], known: set[str]) -> tuple[dict[str, int], list[str]]:
-    """읍면동 rows → {행정동 code: residents}. The file repeats the 시도 and 시군구 rows (codes ending 00000), which are
-    skipped. An 읍면 출장소 has residents of its own and no polygon: they count in the 읍면 listed just before it.
-    Returns the totals and the names of rows that fit nowhere."""
-    out: dict[str, int] = {}
+def dong_sums(rows: list[dict], known: set[str]) -> tuple[dict[str, dict], list[str]]:
+    """읍면동 rows → {행정동 code: {total, age, age_female}}. The file repeats the 시도 and 시군구 rows (codes ending
+    00000), which are skipped. An 읍면 출장소 has residents of its own and no polygon: they count in the 읍면 listed
+    just before it. Returns the sums and the names of rows that fit nowhere."""
+    out: dict[str, dict] = {}
     leftover = []
     last = None
     for r in rows:
@@ -137,13 +138,24 @@ def dong_totals(rows: list[dict], known: set[str]) -> tuple[dict[str, int], list
         if code[5:] == "00000":
             continue
         if code in known:
-            out[code] = out.get(code, 0) + r["total"]
-            last = code
+            target = last = code
         elif r["name"].endswith(BRANCH_OFFICE) and last and last[:5] == code[:5]:
-            out[last] += r["total"]
-        elif r["total"]:
-            leftover.append(f"{r['name']} ({code})")
+            target = last
+        else:
+            if r["total"]:
+                leftover.append(f"{r['name']} ({code})")
+            continue
+        d = out.setdefault(target, {"total": 0, "age": [0] * len(r["age"]), "age_female": [0] * len(r["age"])})
+        d["total"] += r["total"]
+        for k in ("age", "age_female"):
+            d[k] = [a + b for a, b in zip(d[k], r[k])]
     return out, leftover
+
+
+def dong_totals(rows: list[dict], known: set[str]) -> tuple[dict[str, int], list[str]]:
+    """읍면동 rows → {행정동 code: residents}, by the rules of dong_sums."""
+    sums, leftover = dong_sums(rows, known)
+    return {code: d["total"] for code, d in sums.items()}, leftover
 
 
 class MoisPopulation(Source):
@@ -167,7 +179,8 @@ class MoisPopulation(Source):
             f"자료와, 인구 증감 계산에 쓰는 {SERIES_YEARS[0]}년부터 {SERIES_YEARS[-1]}년까지의 12월 총인구입니다. "
             "주민등록인구는 주민등록지 기준 내국인입니다. 외국인은 포함하지 않으며 실제 사는 곳이 주민등록지와 다를 수 있습니다."),
         used_for=[bi("City, 시도 and national population", "도시, 시도, 전국 인구"), bi("Population change", "인구 증감"),
-                  bi("Where a city's banner stands", "도시 이름표 위치")],
+                  bi("Where a city's banner stands", "도시 이름표 위치"),
+                  bi("Residents, ageing and extinction risk per hex", "육각형별 주민, 고령화, 소멸위험")],
     )
 
     def _files(self) -> list[tuple[int, int, int]]:
@@ -181,8 +194,9 @@ class MoisPopulation(Source):
                 data=form_body(y, m), extra={"form": form_body(y, m).decode()},
             )
         body = form_body(*MONTH, FINE_WIDTH)
-        self.download(URL.format(level=SGG), file_name(SGG, *MONTH, FINE_WIDTH), force=force,
-                      headers={"Referer": REFERER}, data=body, extra={"form": body.decode()})
+        for level in (SGG, DONG):
+            self.download(URL.format(level=level), file_name(level, *MONTH, FINE_WIDTH), force=force,
+                          headers={"Referer": REFERER}, data=body, extra={"form": body.decode()})
 
     def process(self):
         bounds = load_interim("kr_boundaries")
@@ -234,9 +248,20 @@ class MoisPopulation(Source):
             line += f"; rows not matched: {', '.join(leftover)}"
         print(line)
 
+        known = {d["code"] for d in bounds["dongs"]}
+        fine_dongs, fine_left = dong_sums(parse_rows((self.raw_dir / file_name(DONG, *MONTH, FINE_WIDTH)).read_bytes(),
+                                                     FINE_BANDS), known)
+        differ = [code for code in known if fine_dongs.get(code, {}).get("total", 0) != dongs.get(code, 0)]
+        line = f"    행정동 five-year bands: {len(fine_dongs)} of {len(known)} matched by code"
+        line += f"; totals differ from the ten-year file for {len(differ)}" if differ else ", totals equal the ten-year file"
+        if fine_left:
+            line += f"; rows not matched: {', '.join(fine_left)}"
+        print(line)
+
         return {
             "vintage": same(f"행정안전부 주민등록 인구통계, {MONTH[0]}-{MONTH[1]:02d}"),
-            "_files": [file_name(*f) for f in self._files()] + [file_name(SGG, *MONTH, FINE_WIDTH)],
+            "_files": [file_name(*f) for f in self._files()]
+                      + [file_name(level, *MONTH, FINE_WIDTH) for level in (SGG, DONG)],
             "month": f"{MONTH[0]}-{MONTH[1]:02d}", "year": MONTH[0],
             "age_bands": AGE_BANDS,
             "counties": counties,
@@ -245,4 +270,5 @@ class MoisPopulation(Source):
             "series": {"years": SERIES_YEARS, "month": 12, "counties": series},
             "dongs": dongs,
             "five_year": five_year,
+            "dong_age": {code: {"age": d["age"], "age_female": d["age_female"]} for code, d in fine_dongs.items()},
         }

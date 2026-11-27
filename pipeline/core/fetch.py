@@ -193,6 +193,27 @@ def download_bytes(
     return _download_with(source_id, url, rel_path, attempt, force=force, extra=extra)
 
 
+def download_stream(
+    source_id: str, url: str, rel_path: str, open_response: Callable[[], object], *, force: bool = False,
+    extra: dict | None = None,
+) -> Path:
+    """Like download_bytes(), for a file too big to hold in memory: `open_response()` makes the requests and
+    returns the open response of the last one, whose body is copied to disk a megabyte at a time. A body that
+    starts with "<" is an HTML page standing in for the file, and an error."""
+    def attempt(tmp: Path) -> tuple[str, int]:
+        digest, size = hashlib.sha256(), 0
+        with open_response() as resp, open(tmp, "wb") as out:
+            while chunk := resp.read(1 << 20):
+                if not size and chunk.lstrip()[:1] == b"<":
+                    raise UnexpectedContentError(f"{url}: got an HTML page, not the file")
+                out.write(chunk)
+                digest.update(chunk)
+                size += len(chunk)
+        return digest.hexdigest(), size
+
+    return _download_with(source_id, url, rel_path, attempt, force=force, extra=extra)
+
+
 def _stream_prefix(url: str, tmp: Path, prefix: bytes, header_start: bytes, timeout: int) -> tuple[str, int, int]:
     """One attempt of download_prefix(). Returns (sha256 hex, bytes, matching rows).
 

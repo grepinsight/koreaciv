@@ -49,35 +49,33 @@ def download(source_id: str, pk: str, rel_path: str, *, force: bool = False) -> 
     page = page_url(pk)
     extra: dict = {"datagokr_pk": pk}
 
-    def produce() -> bytes:
+    def open_file():
         opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
 
-        def get(url: str, form: dict | None = None) -> bytes:
+        def request(url: str, form: dict | None = None):
             headers = {"User-Agent": fetch.USER_AGENT, "Referer": page}
             if form is not None:
                 headers["X-Requested-With"] = "XMLHttpRequest"
             data = urllib.parse.urlencode(form).encode() if form is not None else None
-            with opener.open(urllib.request.Request(url, data=data, headers=headers), timeout=TIMEOUT) as r:
-                return r.read()
+            return opener.open(urllib.request.Request(url, data=data, headers=headers), timeout=TIMEOUT)
 
-        html = get(page).decode("utf-8", "ignore")
+        with request(page) as r:
+            html = r.read().decode("utf-8", "ignore")
         extra["updated"] = updated(html)
         time.sleep(PAUSE)
-        meta = json.loads(get(f"{BASE}/tcs/dss/selectFileDataDownload.do", {
+        with request(f"{BASE}/tcs/dss/selectFileDataDownload.do", {
             "publicDataDetailPk": file_key(html), "publicDataPk": pk, "atchFileId": "", "fileDetailSn": "1",
             "publicDataTyCode": "PR0051",
-        }))
+        }) as r:
+            meta = json.loads(r.read())
         if not meta.get("atchFileId"):
             raise fetch.UnexpectedContentError(f"data.go.kr {pk}: no file id in {str(meta)[:200]}")
         extra["original_name"] = meta.get("orginlFileNm")
         time.sleep(PAUSE)
-        body = get(f"{BASE}/cmm/cmm/fileDownload.do?atchFileId={meta['atchFileId']}"
-                   f"&fileDetailSn={meta['fileDetailSn']}&insertDataPrcus=N")
-        if body.lstrip()[:1] == b"<":
-            raise fetch.UnexpectedContentError(f"data.go.kr {pk}: got an HTML page, not the file")
-        return body
+        return request(f"{BASE}/cmm/cmm/fileDownload.do?atchFileId={meta['atchFileId']}"
+                       f"&fileDetailSn={meta['fileDetailSn']}&insertDataPrcus=N")
 
-    return fetch.download_bytes(source_id, page, rel_path, produce, force=force, extra=extra)
+    return fetch.download_stream(source_id, page, rel_path, open_file, force=force, extra=extra)
 
 
 def manifest_updated(source_id: str, rel_path: str) -> str | None:
