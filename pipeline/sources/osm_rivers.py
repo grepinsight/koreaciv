@@ -7,21 +7,13 @@ and keeps the rivers long enough to show on 3 km hexes, each with a rank the ren
 
 from __future__ import annotations
 
-import json
-import time
-import urllib.error
-import urllib.parse
 from collections import defaultdict
 
-from ..core import fetch
+from ..core import overpass
 from ..core.geo import haversine_km
 from ..core.source import Source, SourceInfo
 
-QUERY = '[out:json][timeout:180];area["ISO3166-1"="KR"][admin_level=2]->.kr;way["waterway"="river"]["name"](area.kr);out geom qt;'
-# Public Overpass servers, tried in order. They answer 429 or 504 when busy, so each gets a second
-# chance after a pause.
-ENDPOINTS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"]
-PAUSE_S = 45
+QUERY = overpass.korea_query('way["waterway"="river"]["name"](area.kr);out geom qt;', timeout_s=180)
 FILE = "waterway_river_kr.json"
 
 MIN_RIVER_KM = 30.0  # about six hexes; shorter streams would be clutter at this scale
@@ -177,30 +169,16 @@ class OsmRivers(Source):
     )
 
     def fetch(self, force=False):
-        last: Exception | None = None
-        for attempt, endpoint in enumerate(ENDPOINTS * 2):
-            if attempt and not self.offline:
-                time.sleep(PAUSE_S)
-            try:
-                self.download(f"{endpoint}?data={urllib.parse.quote(QUERY)}", FILE, force=force)
-                return
-            except fetch.OfflineError:
-                raise
-            except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
-                print(f"      {endpoint} failed ({exc})")
-                last = exc
-        raise RuntimeError(f"no Overpass server answered the river query: {last}")
+        overpass.download(self.id, QUERY, FILE, force=force)
 
     def process(self):
-        doc = json.loads((self.raw_dir / FILE).read_text(encoding="utf-8"))
-        ways = [e for e in doc.get("elements", []) if e.get("type") == "way"]
-        if not ways:
-            raise ValueError(f"Overpass answer holds no ways (remark: {doc.get('remark')!r})")
+        elements, when = overpass.load(self.raw_dir / FILE)
+        ways = [e for e in elements if e.get("type") == "way"]
         rivers = rivers_from_ways(ways)
         longest = ", ".join(f"{r['name']} {r['length_km']:.0f} km" for r in rivers[:5])
         print(f"    {len(ways)} named ways → {len(rivers)} rivers of {MIN_RIVER_KM:g} km or more; longest: {longest}")
         return {
-            "vintage": f"OpenStreetMap, data of {(doc.get('osm3s') or {}).get('timestamp_osm_base', 'unknown date')}",
+            "vintage": f"OpenStreetMap, data of {when}",
             "_files": [FILE],
             "rivers": rivers,
         }
