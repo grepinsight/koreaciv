@@ -1,10 +1,12 @@
-"""Wonders: national parks, great research universities and a few iconic landmarks, each picked by a published rule.
+"""Wonders: national parks, UNESCO World Heritage sites and the largest universities, each picked by a
+published rule. Nothing is hand-picked.
 
-* national_park: the most-visited National Parks in the lower 48 (NPS recreation visits, latest complete year).
-* park_unit: the most-visited other park units, leaving out linear units (parkways, trails, rivers) whose counts are
-  mostly through-traffic, and merging the National Mall memorials (which each count the same visitors).
-* research_university: the R1 universities with the most R&D spending (NSF HERD), at most two per metro.
-* landmark: a short hand-picked list of National Historic Landmarks and NPS sites, marked curated.
+* national_park: the N_PARKS most-visited national parks (국립공원공단 visitor counts, one year).
+* world_heritage: every South Korean World Heritage site in Wikidata, one wonder per World Heritage number.
+* university: the N_UNIVERSITIES universities with the most enrolled students, at most PER_CITY per city.
+
+The visitor and enrolment tables carry names only. Each name is joined to a Wikidata point; a name without
+one cannot be drawn and is listed in the file with the rank it would have had.
 
 Writes web/data/wonders.json (loaded eagerly; a few tens of kB).
 """
@@ -12,386 +14,294 @@ Writes web/data/wonders.json (loaded eagerly; a few tens of kB).
 from __future__ import annotations
 
 import json
+import re
 from collections import Counter
 from pathlib import Path
 
-from ..core.geo import Shape
+from ..core.hexgrid import HexGrid
 from ..core.store import load_interim, load_interim_payload, write_web
-from .military import Locator, _is_num, _load
+from .sites import SiteLocator, join_names
 
-REQUIRES = ["_world", "nps_boundaries", "nps_visits", "ipeds", "herd", "nhl_landmarks", "census_boundaries",
-            "cbsa_delineation", "cities.json"]
+REQUIRES = ["_world", "kr_boundaries", "knps_visitors", "academyinfo", "wikidata_points"]
 PRODUCES = ["wonders.json"]
 
-N_PARKS, N_UNITS, N_UNIVERSITIES, PER_METRO = 15, 5, 20, 2
-LINEAR = {"Parkway", "National Scenic Trail", "National Trails System", "National Wild & Scenic River",
-          "National River", "National Recreational River", "National Scenic River"}
-MALL = {"LINC": "Lincoln Memorial", "VIVE": "Vietnam Veterans Memorial", "WWII": "World War II Memorial",
-        "KOWA": "Korean War Veterans Memorial", "MLKM": "Martin Luther King, Jr. Memorial",
-        "FDRM": "Franklin Delano Roosevelt Memorial", "JEFM": "Thomas Jefferson Memorial",
-        "WAMO": "Washington Monument"}
+N_PARKS, N_UNIVERSITIES, PER_CITY = 12, 15, 2
+PARK_SUFFIX = "국립공원"
+COASTAL_SUFFIXES = ("해상", "해안", "반도")  # 한려해상, 다도해해상, 태안해안, 변산반도: shore and island parks
+CAMPUS_KINDS = ("대학교", "산업대학", "교육대학")  # schools students attend in person; not 사이버대학 or 방송통신대학
+NATIONAL_PREFIX = "국립"
+UNIVERSITY_SUFFIX = "대학교"
+_WHS_NUMBER = re.compile(r"^(\d+)(bis|ter)?$")
+EAGER_BUDGET_BYTES = 300_000
+KINDS = {"natural", "university", "landmark"}
 
-# Curated landmarks, in no order of importance: (source, key, display name). At most one per metro, spread across
-# regions and themes (founding, frontier, Native nations, engineering, space, culture).
-LANDMARKS = [
-    ("nps", "STLI", "Statue of Liberty"),
-    ("nps", "INDE", "Independence Hall"),
-    ("nps", "MORU", "Mount Rushmore"),
-    ("nps", "WRBR", "Wright Brothers National Memorial"),
-    ("nps", "GOSP", "Golden Spike"),  # not Hoover Dam: Lake Mead NRA (a park-unit wonder) already holds it
-    ("nhl", "66000808", "The Alamo"),
-    ("nhl", "66000899", "Cahokia Mounds"),
-    ("nhl", "66000496", "Taos Pueblo"),
-    ("nhl", "84003872", "Cape Canaveral launch complexes"),
-    ("nhl", "66000377", "French Quarter (Vieux Carré)"),
-    ("nhl", "66000826", "Monticello"),
-    ("nhl", "87002652", "Wrigley Field"),
-]
-
-# NHL designation years the NHL GIS layer leaves blank, filled by hand: key → (year, note shown with it).
-DESIGNATED_FILL = {
-    "87002652": (2020, "Designation year filled in by this project: the NHL GIS layer leaves it blank; Wrigley Field "
-                       "was designated a National Historic Landmark in 2020."),
-}
-
-# What a park unit is, for its art and label: National Parks and other natural units are 'natural'; recreation areas
-# 'recreation'; seashores and lakeshores 'coastal'; memorials, historic sites and city monuments 'monument'.
-UNIT_KIND = {"National Recreation Area": "recreation", "National Seashore": "coastal", "National Lakeshore": "coastal",
-             "National Memorial": "monument", "National Historical Park": "monument", "National Historic Site": "monument",
-             "National Battlefield": "monument", "National Military Park": "monument"}
-KIND_OVERRIDE = {"JEFF": "monument", "MALL": "monument"}  # the Gateway Arch is a National Park, but a monument
-PARK_KINDS = ["natural", "recreation", "coastal", "monument"]
-
-# Where the publisher's state is not the one a reader expects: (state, county GEOID, why).
-PLACE_OVERRIDE = {
-    "nps-STLI": ("NY", "36061", "Liberty Island is an exclave of New York County inside New Jersey waters"),
-}
+NO_LANDMARKS = ("No landmark family: the candidate was 국보 (National Treasures) from 국가유산청, but its open data gives "
+                "no size or visitor figure to rank by, only a designation number that the agency itself stopped "
+                "using in 2021 because it reads as a ranking and is not one. With no honest rule, none are shown.")
 
 
-def park_kind(code: str, unit_type: str | None) -> str:
-    return KIND_OVERRIDE.get(code) or UNIT_KIND.get(unit_type or "", "natural")
-
-
-# Short labels for the map (everything else: the IPEDS name without its campus suffix).
-SHORT = {
-    "110662": "UCLA", "110699": "UCSF", "110635": "UC Berkeley", "162928": "Johns Hopkins", "166683": "MIT", "139755": "Georgia Tech", "199120": "UNC Chapel Hill",
-    "179867": "WashU", "193900": "NYU", "190150": "Columbia", "215062": "Penn", "170976": "Michigan",
-    "240444": "UW–Madison", "236948": "Univ. of Washington", "204796": "Ohio State", "163286": "UMD College Park",
-    "228723": "Texas A&M", "221999": "Vanderbilt", "215293": "Pitt", "174066": "Minnesota", "228778": "UT Austin",
-    "214777": "Penn State", "123961": "USC", "134130": "Florida", "139658": "Emory", "147767": "Northwestern",
-    "243744": "Stanford", "130794": "Yale", "190415": "Cornell", "198419": "Duke", "166027": "Harvard",
-}
-UC = "University of California-"
-
-
-def _short_univ(uid: str, name: str) -> str:
-    if uid in SHORT:
-        return SHORT[uid]
-    name = name.replace("-Main Campus", "")
-    if name.startswith(UC):
-        return "UC " + name[len(UC):]
-    return name.replace("-", " ")
-
-
-def _park_short(u: dict) -> str:
-    return u.get("park") or u["name"]
-
-
-def _rules(visits_year: int, herd_year: int, ipeds_year: int) -> list[dict]:
+def _rules(park_year: int, univ_year: int) -> list[dict]:
     return [
-        {"id": "national_park", "kind": "natural", "kinds": PARK_KINDS, "year": visits_year,
-         "text": f"The {N_PARKS} lower-48 National Parks with the most recreation visits in {visits_year} (NPS Visitor "
-                 "Use Statistics). Ranked only against other National Parks, because each unit type counts visits "
-                 "differently. Each park is drawn by its NPS unit type, so the Gateway Arch counts as a monument."},
-        {"id": "park_unit", "kind": "natural", "kinds": PARK_KINDS, "year": visits_year,
-         "text": f"The {N_UNITS} most-visited other lower-48 park units in {visits_year} (recreation areas, seashores, "
-                 "monuments, memorials ...). Parkways, trails and rivers are left out because their counts are mostly "
-                 "through-traffic. The National Mall memorials count the same visitors at each memorial, so they are "
-                 "merged into one 'National Mall' wonder ranked by its most-visited memorial, never by their sum. "
-                 "Each is drawn by its NPS unit type: recreation areas, seashores and lakeshores, and monuments and "
-                 "memorials are not called natural wonders."},
-        {"id": "research_university", "kind": "university", "year": herd_year,
-         "text": f"The {N_UNIVERSITIES} universities with the most research and development spending in fiscal "
-                 f"{herd_year} (NSF HERD, all sources) among those with the R1 Carnegie research designation (IPEDS "
-                 f"{ipeds_year}), at most {PER_METRO} per metro. R&D totals include medical schools; a few universities "
-                 "report together with their medical centre."},
-        {"id": "landmark", "kind": "landmark", "curated": True,
-         "text": f"Hand-picked by this project, not ranked by any data: {len(LANDMARKS)} widely recognised National "
-                 "Historic Landmarks and NPS sites, at most one per metro, spread across regions and themes. Listed "
-                 "alphabetically; positions from the NPS National Register GIS layer or the NPS unit centre point. No "
-                 "landmark repeats a site that a park rule already picked."},
+        {"id": "national_park", "kind": "natural", "year": park_year,
+         "text": f"The {N_PARKS} national parks with the most visitors in {park_year} (국립공원공단 visitor counts on "
+                 "KOSIS), among the parks that can be placed. Each stands at the point Wikidata gives the park, "
+                 "which for a park of many islands or peaks is one spot inside it. 오동도, a district of 한려해상 "
+                 "that the table counts on its own, is not a park and is left out."},
+        {"id": "world_heritage", "kind": "landmark",
+         "text": "Every UNESCO World Heritage site in South Korea, one wonder per World Heritage number, ordered by "
+                 "that number (the order of inscription). A site made of many places (조선왕릉, 산사, 서원, 갯벌) "
+                 "stands at the one point Wikidata gives the site as a whole; its components are not drawn "
+                 "separately."},
+        {"id": "university", "kind": "university", "year": univ_year,
+         "text": f"The {N_UNIVERSITIES} universities with the most enrolled students at their main campus in the "
+                 f"{univ_year} 대학알리미 disclosure, at most {PER_CITY} per city, among those that can be placed. "
+                 "Distance universities (사이버대학, 방송통신대학) are left out: their students are not on a campus. "
+                 "Placed at the Wikidata university of the same Korean name. Size is the only measure available: "
+                 "research spending by university is not published in a key-free file."},
     ]
 
 
-JITTER_KM = (1, 2, 4, 8)
+def _site(wid, name, short, kind, rule, rank, metrics, at, **extra) -> dict:
+    return {"id": wid, "name": name, "short": short, "kind": kind, "rule": rule, "rank": rank, "metrics": metrics,
+            **at, "cells": None, "curated": False, **extra}
 
 
-def _county_in(loc: Locator, x, y, cell, state):
-    """The county at x/y; when the publisher files the site in another state (a point on a border river, e.g. the
-    Gateway Arch on the Mississippi, or a dam on a state line, against 1:20M county outlines), the nearest county of
-    the filed state within a few km instead. A multi-state unit filed under one state (Gateway NRA: NJ, centre in
-    NY) keeps the county at its point."""
-    county = loc.county_at(x, y, cell)
-    if not state or (county and loc.abbr_by_fips.get(county[:2]) == state):
-        return county
-    for r in JITTER_KM:
-        for dx, dy in ((r, 0), (-r, 0), (0, r), (0, -r), (r, r), (-r, r), (r, -r), (-r, -r)):
-            c = loc.county_at(x + dx, y + dy)
-            if c and loc.abbr_by_fips.get(c[:2]) == state:
-                return c
-    return county
+# ------------------------------------------------------------------ national parks
 
 
-def _place(loc: Locator, lon, lat, rings=2, filed: str | None = None, county: str | None = None):
-    """Map position of a site. `filed`: the state the publisher lists (postal abbr); `county`: a GEOID the
-    publisher gives (IPEDS), used when it is on the map."""
-    x, y, cell = loc.place(lon, lat, rings)
-    if cell < 0:
-        return None
-    filed = filed if filed in loc.mapped else None
-    if not (county and county in loc.county_set):
-        county = _county_in(loc, x, y, cell, filed)
-    if county and filed and loc.abbr_by_fips.get(county[:2]) != filed:
-        filed = None  # the point is clearly in another state: report that one
-    state = loc.state_of(county, cell, filed)
-    if state not in loc.mapped:
-        return None
-    xs, ys = loc.settle(x, y, cell)
-    return {"x": xs, "y": ys, "cell": cell, "county": county, "cbsa": loc.cbsa_of.get(county) if county else None,
-            "state": state}
+def park_labels(name: str) -> list[str]:
+    return [name + PARK_SUFFIX, name]
 
 
-def _park_cells(loc: Locator, unit: dict):
-    if not unit.get("rings"):
-        return None
-    shape = Shape([[loc.proj(lon, lat) for lon, lat in r] for r in unit["rings"]])
-    return loc.covered_cells([shape]) or None
+def select_parks(visitors: dict[str, int], placed: dict[str, dict], n: int = N_PARKS) -> list[tuple[str, int]]:
+    """The n most-visited parks among those with a point: [(name, visitors)], largest first."""
+    ranked = sorted(((name, v) for name, v in visitors.items() if name in placed), key=lambda t: (-t[1], t[0]))
+    return ranked[:n]
 
 
-def parks(loc: Locator, units: dict, visits: dict, year: int):
-    nps, other, mall = [], [], []
-    for code, v in visits.items():
-        u = units.get(code)
-        if not u or v["visits"] <= 0:
-            continue
-        if code in MALL:
-            mall.append((v["visits"], code, u))
-            continue
-        if u["type"] in LINEAR:
-            continue
-        (nps if u["type"] == "National Park" else other).append((v["visits"], code, u))
-    out = []
-    nps.sort(key=lambda t: -t[0])
-    rank = 0
-    for vis, code, u in nps:
-        pos = _place(loc, u["lon"], u["lat"], filed=u.get("state"))
-        if not pos:
-            continue
-        rank += 1
-        out.append({"id": f"nps-{code}", "name": u["name"], "short": _park_short(u), "kind": park_kind(code, u["type"]),
-                    "rule": "national_park", "rank": rank,
-                    "metrics": {"visits": vis, "year": year, "area_km2": u["area_km2"], "unit_type": u["type"]},
-                    **pos, "cells": _park_cells(loc, u), "curated": False})
-        if rank == N_PARKS:
-            break
-    if mall:
-        mall.sort(key=lambda t: -t[0])
-        lon = sum(u["lon"] for _, _, u in mall) / len(mall)
-        lat = sum(u["lat"] for _, _, u in mall) / len(mall)
-        top_vis, top_code, _ = mall[0]
-        other.append((top_vis, "MALL", {"name": "National Mall and Memorial Parks", "park": "National Mall",
-                                        "type": "National Memorial", "lon": lon, "lat": lat, "area_km2": None, "state": "DC",
-                                        "rings": None, "_members": [(c, v) for v, c, _ in mall]}))
-    other.sort(key=lambda t: -t[0])
-    rank = 0
-    for vis, code, u in other:
-        pos = _place(loc, u["lon"], u["lat"], filed=u.get("state"))
-        if not pos:
-            continue
-        rank += 1
-        metrics = {"visits": vis, "year": year, "area_km2": u["area_km2"], "unit_type": u["type"]}
-        if code == "MALL":
-            metrics.update(visits_of=MALL[u["_members"][0][0]],
-                           memorials={c: v for c, v in u["_members"]},
-                           note="Ranked by its most-visited memorial; each memorial counts the same visitors, "
-                                "so the counts are not added up.")
-        out.append({"id": f"nps-{code}", "name": u["name"], "short": _park_short(u), "kind": park_kind(code, u["type"]),
-                    "rule": "park_unit", "rank": rank, "metrics": metrics, **pos,
-                    "cells": _park_cells(loc, u), "curated": False})
-        if rank == N_UNITS:
-            break
-    return out
-
-
-def universities(loc: Locator, herd: dict, ipeds: dict, ipeds_year: int):
-    inst = ipeds["institutions"]
-    out, per_metro, skipped = [], Counter(), []
-    rank = 0
-    for h in herd["institutions"]:  # sorted by R&D, largest first
-        uid = h.get("unitid")
-        i = inst.get(uid) if uid else None
-        if not i or i["research"] != 1 or i["lat"] is None or not h.get("rd_usd"):
-            continue
-        pos = _place(loc, i["lon"], i["lat"], filed=i["state"], county=i["county"])
-        if not pos:
-            continue
-        metro = pos["cbsa"] or i["cbsa"]
-        if metro and per_metro[metro] >= PER_METRO:
-            skipped.append(i["name"])
-            continue
-        per_metro[metro] += bool(metro)
-        rank += 1
-        metrics = {"rd_usd": round(h["rd_usd"]), "federal_usd": round(h["federal_usd"]) if h.get("federal_usd") else None,
-                   "year": herd["year"], "enrollment": i["enrollment"], "enrollment_year": ipeds.get("enrollment_year"),
-                   "r1": True, "med_school": bool(h.get("med_school"))}
-        if h.get("unitid_matched_by_hand") and h["name"] != i["name"]:
-            metrics["reported_as"] = h["name"]  # a combined report matched to its lead campus
-        out.append({"id": f"univ-{uid}", "name": i["name"].replace("-Main Campus", ""), "short": _short_univ(uid, i["name"]),
-                    "kind": "university", "rule": "research_university", "rank": rank, "metrics": metrics, **pos,
-                    "cells": None, "curated": False})
-        if rank == N_UNIVERSITIES:
-            break
-    return out, skipped
-
-
-def landmarks(loc: Locator, units: dict, visits: dict, year: int, nhl: dict, taken: set):
-    picked, missing = [], []
-    for src, key, name in LANDMARKS:
-        wid = f"nps-{key}" if src == "nps" else f"nhl-{key}"
-        if wid in taken:
-            continue
-        if src == "nps":
-            u = units.get(key)
-            pos = u and _place(loc, u["lon"], u["lat"], filed=u.get("state"))
-            metrics = {"visits": visits.get(key, {}).get("visits"), "year": year, "unit_type": u and u["type"]}
-            full = u and u["name"]
+def parks(loc: SiteLocator, table: dict, wd_parks: list[dict]) -> tuple[list[dict], list[dict], str]:
+    joined = join_names("national parks by Korean name (Wikidata)", list(table["parks"]), wd_parks, park_labels)
+    spot = {}
+    for name, row in joined.matched.items():
+        at = loc.place(row["lon"], row["lat"])
+        if at is None:
+            joined.unmatched.append(name)
         else:
-            l = nhl.get(key)
-            pos = l and _place(loc, l["lon"], l["lat"], filed=loc.state_names.get(l.get("state") or ""))
-            metrics = {"designated": int(l["designated"]) if l and l.get("designated") else None,
-                       "nhl_ref": key}
-            if metrics["designated"] is None and key in DESIGNATED_FILL:
-                metrics["designated"], metrics["note"] = DESIGNATED_FILL[key]
-            full = l and l["name"]
-        if not pos:
-            missing.append(name)
+            spot[name] = (row, at)
+    out = []
+    for rank, (name, visits) in enumerate(select_parks(table["parks"], spot), 1):
+        row, at = spot[name]
+        metrics = {"visits": visits, "year": table["year"], "coastal": name.endswith(COASTAL_SUFFIXES)}
+        out.append(_site(f"park-{row['qid']}", name + PARK_SUFFIX, name, "natural", "national_park", rank, metrics, at,
+                         name_en=row.get("en"), ref=row["qid"]))
+    unplaced = [{"name": n, "visits": table["parks"][n]} for n in joined.unmatched]
+    return out, unplaced, joined.report()
+
+
+# ------------------------------------------------------------------ world heritage
+
+
+def whs_number(whs: str | None) -> int | None:
+    """The World Heritage number of a site item: '816' → 816, '1264bis' → 1264 (an extended site).
+    None for a component ('1498-001') or an item without an id."""
+    m = _WHS_NUMBER.match(whs or "")
+    return int(m.group(1)) if m else None
+
+
+def select_heritage(rows: list[dict]) -> tuple[list[tuple[int, dict]], list[str]]:
+    """One row per World Heritage number, in number order; and the names of site items without a point."""
+    sites: dict[int, dict] = {}
+    no_point = []
+    for row in rows:
+        number = whs_number(row.get("whs"))
+        if number is None or number in sites:
             continue
-        if wid in PLACE_OVERRIDE:
-            st, county, why = PLACE_OVERRIDE[wid]
-            pos = dict(pos, state=st, county=county, cbsa=loc.cbsa_of.get(county), state_note=why)
-        picked.append({"id": wid, "name": name, "short": name.split(" (")[0], "kind": "landmark", "rule": "landmark",
-                       "rank": None, "metrics": metrics, **pos, "cells": None, "curated": True,
-                       "listed_as": full})
-    picked.sort(key=lambda w: w["name"])
-    for k, w in enumerate(picked, 1):
-        w["rank"] = k
-    return picked, missing
+        if row.get("lon") is None or row.get("lat") is None:
+            no_point.append(row.get("ko") or row.get("en") or row["qid"])
+            continue
+        sites[number] = row
+    return sorted(sites.items()), no_point
+
+
+def heritage(loc: SiteLocator, rows: list[dict]) -> tuple[list[dict], list[dict]]:
+    picked, no_point = select_heritage(rows)
+    out, unplaced = [], [{"name": n} for n in no_point]
+    for number, row in picked:
+        name = row.get("ko") or row.get("en")
+        at = loc.place(row["lon"], row["lat"])
+        if at is None:
+            unplaced.append({"name": name})
+            continue
+        metrics = {"whs_id": number, "korean_name": row.get("ko") is not None}
+        out.append(_site(f"whs-{number}", name, name, "landmark", "world_heritage", len(out) + 1, metrics, at,
+                         name_en=row.get("en"), ref=row["qid"]))
+    return out, unplaced
+
+
+# ------------------------------------------------------------------ universities
+
+
+def university_labels(name: str) -> list[str]:
+    """A school's name and, for one that put 국립 in front of its name, the name without it."""
+    return [name] + ([name[len(NATIONAL_PREFIX):]] if name.startswith(NATIONAL_PREFIX) else [])
+
+
+def short_university(name: str) -> str:
+    return name[: -len(UNIVERSITY_SUFFIX)] + "대" if name.endswith(UNIVERSITY_SUFFIX) else name
+
+
+def select_universities(schools: list[dict], city_of, n: int = N_UNIVERSITIES, per_city: int = PER_CITY):
+    """Walk campus schools from the largest down, keeping at most `per_city` per city until `n` are kept.
+
+    `city_of(school)` answers the school's city id, or None when it cannot be placed. Returns
+    (kept schools, names skipped by the city cap, names that could not be placed), the last two only
+    for schools that ranked above the last one kept.
+    """
+    kept, capped, unplaced, per = [], [], [], Counter()
+    for s in sorted((s for s in schools if s["kind"] in CAMPUS_KINDS), key=lambda s: (-s["students"], s["name"])):
+        if len(kept) == n:
+            break
+        city = city_of(s)
+        if city is None:
+            unplaced.append(s["name"])
+        elif per[city] >= per_city:
+            capped.append(s["name"])
+        else:
+            per[city] += 1
+            kept.append(s)
+    return kept, capped, unplaced
+
+
+def universities(loc: SiteLocator, table: dict, wd_univ: list[dict]) -> tuple[list[dict], list[dict], list[str], str]:
+    campus = [s for s in table["schools"] if s["kind"] in CAMPUS_KINDS]
+    joined = join_names("universities by Korean name (Wikidata)", [s["name"] for s in campus], wd_univ, university_labels)
+    spot = {}
+    for name, row in joined.matched.items():
+        at = loc.place(row["lon"], row["lat"])
+        if at is not None and at["cbsa"]:
+            spot[name] = (row, at)
+    students = {s["name"]: s["students"] for s in campus}
+    kept, capped, unplaced = select_universities(campus, lambda s: spot[s["name"]][1]["cbsa"] if s["name"] in spot else None)
+    out = []
+    for rank, s in enumerate(kept, 1):
+        row, at = spot[s["name"]]
+        metrics = {"students": s["students"], "year": table["year"], "school_kind": s["kind"]}
+        out.append(_site(f"univ-{row['qid']}", s["name"], short_university(s["name"]), "university", "university", rank,
+                         metrics, at, name_en=row.get("en"), ref=row["qid"]))
+    return out, [{"name": n, "students": students[n]} for n in unplaced], capped, joined.report()
+
+
+# ------------------------------------------------------------------ build
 
 
 def build() -> None:
     world = load_interim("_world")
-    loc = Locator(world)
-    nps_p, vis_p, ipeds_p, herd_p, nhl_p = (load_interim_payload(n) for n in
-                                            ("nps_boundaries", "nps_visits", "ipeds", "herd", "nhl_landmarks"))
-    units = {u["code"]: u for u in nps_p["data"]["units"]}
-    visits, year = vis_p["data"]["units"], vis_p["data"]["year"]
-    ipeds, herd = ipeds_p["data"], herd_p["data"]
+    loc = SiteLocator(world, load_interim("kr_boundaries"))
+    visits_p, univ_p, points_p = (load_interim_payload(n) for n in ("knps_visitors", "academyinfo", "wikidata_points"))
+    points = points_p["data"]
 
-    w = parks(loc, units, visits, year)
-    unis, skipped = universities(loc, herd, ipeds, ipeds["year"])
-    w += unis
-    lm, missing = landmarks(loc, units, visits, year, nhl_p["data"]["landmarks"], {x["id"] for x in w})
-    w += lm
+    park_sites, parks_out, park_line = parks(loc, visits_p["data"], points["national_parks"])
+    whs_sites, whs_out = heritage(loc, points["world_heritage"])
+    univ_sites, univ_out, capped, univ_line = universities(loc, univ_p["data"], points["universities"])
+    wonders = park_sites + whs_sites + univ_sites
     doc = {
         "version": 1,
-        "vintage": {"parks": vis_p.get("vintage"), "boundaries": nps_p.get("vintage"),
-                    "universities": f"{herd_p.get('vintage')}; {ipeds_p.get('vintage')}",
-                    "landmarks": nhl_p.get("vintage")},
-        "sources": ["nps_boundaries", "nps_visits", "ipeds", "herd", "nhl_landmarks"],
-        "rules": _rules(year, herd["year"], ipeds["year"]),
-        "national": {"park_visits": vis_p["data"]["total"], "park_visits_year": year,
-                     "r1_universities": sum(1 for i in ipeds["institutions"].values() if i["research"] == 1)},
-        "wonders": w,
+        "vintage": {"parks": visits_p["vintage"], "universities": univ_p["vintage"], "points": points_p["vintage"]},
+        "sources": ["knps_visitors", "academyinfo", "wikidata_points"],
+        "rules": _rules(visits_p["data"]["year"], univ_p["data"]["year"]),
+        "notes": NO_LANDMARKS,
+        "national": {"park_visits": visits_p["data"]["total"], "park_visits_year": visits_p["data"]["year"],
+                     "world_heritage_sites": len(whs_sites) + len(whs_out),
+                     "campus_universities": sum(1 for s in univ_p["data"]["schools"] if s["kind"] in CAMPUS_KINDS)},
+        "wonders": wonders,
+        "unplaced": {"national_park": parks_out, "world_heritage": whs_out, "university": univ_out},
+        "capped": {"university": capped},
     }
     write_web("wonders.json", doc)
-    kinds = Counter(x["rule"] for x in w)
-    print(f"    {len(w)} wonders: {dict(kinds)}; universities skipped by the per-metro cap: {skipped}"
-          + (f"; landmarks not found: {missing}" if missing else ""))
+    print(f"    {park_line}")
+    print(f"    {univ_line.split(';')[0]} (every campus school is tried; only the top of the list matters)")
+    print(f"    {len(wonders)} wonders: {dict(Counter(x['rule'] for x in wonders))}")
+    print(f"    universities skipped by the per-city cap: {', '.join(capped) or 'none'}; "
+          f"ranked high but not placed: {', '.join(u['name'] for u in univ_out) or 'none'}")
+    if whs_out:
+        print(f"    World Heritage sites not placed: {', '.join(u['name'] for u in whs_out)}")
+    no_korean = [x["name"] for x in whs_sites if not x["metrics"]["korean_name"]]
+    if no_korean:
+        print(f"    World Heritage sites without a Korean name in Wikidata (English shown): {', '.join(no_korean)}")
 
 
-# --- check --------------------------------------------------------------------------------
-
-KINDS = {"natural", "recreation", "coastal", "monument", "university", "landmark"}
+# ------------------------------------------------------------------ check
 
 
 def check(web_dir) -> list[tuple[str, str]]:
+    from .infrastructure import _is_num, check_sites
+
     path = Path(web_dir) / "wonders.json"
     if not path.exists():
-        return [("NOTE", "wonders.json not built (optional)")]
+        return [("NOTE", "wonders.json not built (optional; run: build wonders --deps)")]
     d = json.loads(path.read_text())
-    world = _load(web_dir, "world.json") or {}
-    cities = _load(web_dir, "cities.json") or []
-    g = world.get("grid") or {}
-    n_cells = (g.get("cols") or 0) * (g.get("rows") or 0)
-    owner = world.get("owner") or []
-    counties = {c["geoid"] for c in world.get("counties") or []}
-    city_ids = {c["id"] for c in cities}
-
-    def cell_ok(c):
-        return isinstance(c, int) and not isinstance(c, bool) and (not n_cells or 0 <= c < n_cells) and \
-            (not owner or (c < len(owner) and owner[c] >= 0))
-
     bad = []
     if d.get("version") != 1:
         bad.append("version must be 1")
     if not isinstance(d.get("sources"), list) or not d.get("sources"):
         bad.append("sources must be a non-empty list")
     rules = {r.get("id"): r for r in d.get("rules") or []}
-    if not rules or not all(isinstance(r.get("text"), str) and r.get("kind") in KINDS
-                            and set(r.get("kinds") or [r.get("kind")]) <= KINDS for r in rules.values()):
-        bad.append("rules must each have an id, a kind (and optional kinds) and text")
-    ids, ranks = set(), Counter()
-    for x in d.get("wonders") or []:
+    if not rules or not all(isinstance(r.get("text"), str) and r.get("kind") in KINDS for r in rules.values()):
+        bad.append("rules must each have an id, a kind and text")
+    wonders = d.get("wonders") or []
+    wpath = Path(web_dir) / "world.json"
+    world = json.loads(wpath.read_text()) if wpath.exists() else None
+    if world and "grid" in world:
+        cpath = Path(web_dir) / "cities.json"
+        city_ids = {c["id"] for c in json.loads(cpath.read_text())} if cpath.exists() else None
+        bad += check_sites(wonders, world, city_ids, (), 0)
+        n_cells = HexGrid(**world["grid"]).size
+    else:
+        n_cells = 0
+    ranks = Counter()
+    for x in wonders:
         tag = f"wonder {x.get('id')!r}"
-        if not isinstance(x.get("id"), str) or x["id"] in ids:
-            bad.append(f"{tag}: missing or duplicate id")
-        ids.add(x.get("id"))
         r = rules.get(x.get("rule"))
-        if r is None or x.get("kind") not in (r.get("kinds") or [r.get("kind")]):
-            bad.append(f"{tag}: unknown rule or kind not allowed by its rule")
+        if r is None or x.get("kind") != r.get("kind"):
+            bad.append(f"{tag}: unknown rule, or kind differs from its rule's")
         if not isinstance(x.get("rank"), int) or x["rank"] < 1:
             bad.append(f"{tag}: rank must be an int >= 1")
         ranks[(x.get("rule"), x.get("rank"))] += 1
         if not isinstance(x.get("name"), str) or not isinstance(x.get("short"), str):
             bad.append(f"{tag}: name/short missing")
-        if not isinstance(x.get("metrics"), dict):
+        m = x.get("metrics")
+        if not isinstance(m, dict):
             bad.append(f"{tag}: metrics must be an object")
-        if not cell_ok(x.get("cell")) or not _is_num(x.get("x")) or not _is_num(x.get("y")):
-            bad.append(f"{tag}: bad cell/x/y")
-        if x.get("cells") is not None and (not x["cells"] or not all(cell_ok(c) for c in x["cells"])):
-            bad.append(f"{tag}: cells must be null or a non-empty list of US land cells")
-        if x.get("county") is not None and counties and x["county"] not in counties:
-            bad.append(f"{tag}: county not in world.json")
-        if x.get("cbsa") is not None and city_ids and x["cbsa"] not in city_ids:
-            bad.append(f"{tag}: cbsa not in cities.json")
-        if not isinstance(x.get("curated"), bool) or x.get("curated") != bool(rules.get(x.get("rule"), {}).get("curated")):
-            bad.append(f"{tag}: curated must match its rule")
-        m = x.get("metrics") or {}
-        for k in ("visits", "rd_usd", "federal_usd", "enrollment"):
+            continue
+        for k in ("visits", "students"):
             if m.get(k) is not None and not (_is_num(m[k]) and m[k] > 0):
                 bad.append(f"{tag}: metrics.{k} must be > 0 or null")
+        if x.get("cells") is not None and not (x["cells"] and all(isinstance(c, int) and 0 <= c < n_cells for c in x["cells"])):
+            bad.append(f"{tag}: cells must be null or a non-empty list of cells")
+        if x.get("curated") is not False:
+            bad.append(f"{tag}: curated must be false (no rule here is hand-picked)")
     dup = [k for k, v in ranks.items() if v > 1]
     if dup:
         bad.append(f"duplicate ranks within a rule: {dup[:3]}")
+    for rule, key in (("national_park", "visits"), ("university", "students")):
+        values = [x["metrics"].get(key) for x in wonders if x.get("rule") == rule and isinstance(x.get("metrics"), dict)]
+        if values != sorted(values, reverse=True):
+            bad.append(f"{rule} wonders are not in order of {key}")
     out = [("FAIL", f"wonders.json: {m}") for m in bad[:12]]
     if len(bad) > 12:
         out.append(("FAIL", f"wonders.json: … and {len(bad) - 12} more problems"))
     size = path.stat().st_size
-    out.append(("WARN" if size > 300_000 else "PASS", f"wonders.json {size / 1e3:.0f} kB (eager budget ~300 kB)"))
-    n = len(d.get("wonders") or [])
-    by_rule = Counter(x.get("rule") for x in d.get("wonders") or [])
+    out.append(("WARN" if size > EAGER_BUDGET_BYTES else "PASS",
+                f"wonders.json {size / 1e3:.0f} kB (eager budget ~{EAGER_BUDGET_BYTES // 1000} kB)"))
+    n = len(wonders)
+    by_rule = Counter(x.get("rule") for x in wonders)
     if not bad:
-        out.append(("PASS", f"wonders.json: {n} wonders ({', '.join(f'{v} {k}' for k, v in by_rule.items())})"))
+        out.append(("PASS", f"wonders.json: {n} wonders ({', '.join(f'{v} {k}' for k, v in by_rule.items())}), "
+                            "every one tagged with a 시군구 and city"))
+    for rule, rows in (d.get("unplaced") or {}).items():
+        if rows:
+            out.append(("NOTE", f"wonders.json {rule}: {len(rows)} named in the source but not placed: "
+                                + ", ".join(str(r.get("name")) for r in rows)))
     if not 30 <= n <= 60:
         out.append(("WARN", f"wonders.json: {n} wonders (expected about 30-60)"))
     return out
