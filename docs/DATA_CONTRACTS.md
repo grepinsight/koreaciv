@@ -34,6 +34,7 @@ covers every string in every data file:
 | `counties.json` | `fields[].label`, `fields[].unit`, `fields[].description`, `vintage` | `columns[]`, `fields[].key`, `fields[].format`, `fields[].higher_is`, `fields[].source`, `rows[][]` |
 | `districts.json` | `catalog[].name`, `catalog[].description`, `catalog[].caveat`, `catalog[].sub.*`, `catalog[].badge.label`, `catalog[].badge.labels.*`, `cities.*.badge.label`, `cities.*.badge.text`, `industries.*.title`, `rule.text`, `rule.county_note`, `vintage` | `sources[]`, `catalog[].id`, `catalog[].icon`, `catalog[].color`, `catalog[].ksic[]`, `catalog[].basis`, `catalog[].badge.id`, `cities.*.badge.id`, `cities.*.badge.district`, `cities.*.badge.basis`, `cities.*.districts[].id`, `cities.*.districts[].sub`, `cities.*.districts[].via`, `cities.*.top[].ksic`, `counties.*.districts[][]` |
 | `flows.json` | `vintage.*`, `rules.*` | `sources[]`, `flows[].from`, `flows[].to`, `cities.*.to[][]`, `cities.*.from[][]`, `states.order[]` |
+| `hex_counties.json` | `rule` | none |
 | `infrastructure.json` | `road_classes[].name`, `rail_classes[].name`, `port_tiers[].name`, `airport_tiers[].name`, `rules.*`, `vintage.*` | `sources[]`, `names[]`, `road_classes[].id`, `rail_classes[].id`, `port_tiers[].id`, `airport_tiers[].id`, `ports[].id`, `ports[].name`, `ports[].located_by`, `ports[].ref`, `ports[].county`, `ports[].cbsa`, `ports[].state`, `ports[].place`, `airports[].id`, `airports[].name`, `airports[].short`, `airports[].ref`, `airports[].county`, `airports[].cbsa`, `airports[].state`, `airports[].place`, `unplaced.ports[].name`, `unplaced.airports[].name` |
 | `lenses2.json` | `groups[].name`, `lenses[].name`, `lenses[].unit`, `lenses[].description`, `lenses[].note`, `lenses[].categories[].name`, `lenses[].categories[].description`, `vintage` | `groups[].id`, `lenses[].id`, `lenses[].group`, `lenses[].icon`, `lenses[].emoji`, `lenses[].format`, `lenses[].scale`, `lenses[].higher_is`, `lenses[].source`, `lenses[].basis`, `lenses[].file`, `lenses[].ramp[]`, `lenses[].categories[].id`, `lenses[].categories[].color` |
 | `nation.json` | `vintage`, `gdp_vintage`, `jobs_vintage`, `farm_vintage`, `yields[].label`, `yields[].description`, `yield_parts.note`, `industries.*`, `gdp_industries.*`, `rules.*` | `yields[].key`, `yields[].icon`, `yields[].emoji`, `yields[].color`, `yields[].unit`, `yields[].gdp_industries[]`, `yield_parts.unassigned[]` |
@@ -589,6 +590,31 @@ is first opened (`web/js/lensData.js`).
   where the densest hexes are.
 
 * Not carried over from usaciv: faith traditions, wellbeing, disasters, veterans, broadband, home value, poverty.
+
+### hex_counties.json (lazy)
+
+Which 시군구 a hex mixes, for the tooltip of a lens whose `basis` is `"county"`. Written by `lenses.py` from the same
+weights its 시군구 lenses average by. World.json cannot hold it: residents are divided among hexes after the world
+is built. It is 37 kB (12 kB with gzip -9) and only a tooltip reads it, so it is a file of its own, fetched when a
+`"county"` lens is first opened.
+
+```jsonc
+{
+  "share": 5,                       // percent: a 시군구 under it is left out of a hex's list
+  "rule": "...",                    // text: the rule below, for the tooltip or the Almanac
+  "cells": [1601, 1745, "..."],     // 1,379 of the 4,331 land cells, ascending
+  "parts": [[[152, 76], [140, 24]], "..."]   // per entry of `cells`: [index into world.json counties, percent], largest first
+}
+```
+
+* A hex is listed when two or more 시군구 each hold 5% or more of its weight. The weight is the registered
+  residents each 시군구 has in the hex, or its share of the hex's seven sample points where nobody lives. A hex not
+  listed shows one 시군구: the one in world.json `county` in nearly every case, though `county` is the 시군구 under
+  the hex centre and the residents can sit elsewhere (cell 6963: centre in 평택시, 93% of residents in 오산시).
+* Percents are whole and rounded, so a list adds up to between about 90 and 101; a 시군구 under 5% is in the
+  lens's mean and not in the list. A lens with no value for one of the 시군구 (재정자립도 on 제주) averages the rest.
+* Front end: look a cell up by binary search in `cells`. Found: "the mean of 화성시 76% and 오산시 24%". Not found:
+  the hex shows one 시군구 and needs no such line. `check` holds the file to this shape.
 
 ## resources.json
 

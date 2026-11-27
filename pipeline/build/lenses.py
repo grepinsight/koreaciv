@@ -25,7 +25,7 @@ from pathlib import Path
 from ..core import geo
 from ..core.hexgrid import HexGrid
 from ..core.paths import WEB_DATA
-from ..core.store import atomic_write_text, load_interim, load_interim_payload
+from ..core.store import atomic_write_text, load_interim, load_interim_payload, write_web
 from ..core.text import bi, join, same
 from ..sources import sbiz_shops, worldpop
 from . import counties as county_table
@@ -34,8 +34,8 @@ from . import county_living
 REQUIRES = ["_world", "_residents", "_shops", "mois_population", "kosis_grdp", "nts_income", "kosis_census",
             "kosis_occupation", "kosis_births", "kosis_foreign", "nec_election", "_transit", "kosis_migration"]
 REQUIRES += county_living.REQUIRES
-INDEX, PARTS = "lenses2.json", "lenses"
-PRODUCES = [INDEX, f"{PARTS}/"]  # a name ending in "/" is a directory of parts (pipeline.__main__.is_stale)
+INDEX, PARTS, BLENDS = "lenses2.json", "lenses", "hex_counties.json"
+PRODUCES = [INDEX, f"{PARTS}/", BLENDS]  # a name ending in "/" is a directory of parts (pipeline.__main__.is_stale)
 PART_FILE = re.compile(r"^[a-z0-9_-]+(/[a-z0-9_-]+)*\.json$")  # what web/js/lensData.js agrees to fetch
 BASES = ("hex", "county")
 
@@ -249,6 +249,37 @@ def hex_weights(residents: dict, world: dict) -> list[list[tuple[int, float]]]:
         else:
             out.append(sorted(Counter(k for k in world["county_samples"][i] or [] if k >= 0).items()))
     return out
+
+
+BLEND_SHARE = 5  # percent of a hex's weight: a 시군구 under it is left out of the hex's list
+BLEND_RULE = bi(
+    f"A hex is listed when two or more 시군구 each hold {BLEND_SHARE}% or more of its registered residents (of its "
+    "seven sample points where nobody lives). Shares are whole percents of the hex, largest first, computed by "
+    "koreaciv; they are the weights a lens of 시군구 figures averages by. A hex not listed shows one 시군구.",
+    f"한 육각형의 주민등록인구(주민이 없으면 표본점 일곱 개) 가운데 {BLEND_SHARE}% 이상을 차지하는 시군구가 둘 이상이면 그 "
+    "육각형을 싣습니다. 비율은 육각형 대비 백분율(정수)이며 큰 순서로 적고 koreaciv가 계산했습니다. 시군구 값 렌즈가 "
+    "평균을 낼 때 쓰는 가중치와 같습니다. 실리지 않은 육각형은 시군구 한 곳의 값을 보여 줍니다.")
+
+
+def blends(weights: list[list[tuple[int, float]]], share: int = BLEND_SHARE) -> dict[int, list[list[int]]]:
+    """{cell: [[county index, percent of the hex], ...]} for the hexes where two or more 시군구 reach `share`
+    percent of the hex's weight, largest first. Percents are rounded, so a list can add up to a little under or
+    over what its 시군구 hold together."""
+    out = {}
+    for cell, parts in enumerate(weights):
+        total = sum(w for _, w in parts)
+        if not total:
+            continue
+        big = sorted(((100 * w / total, k) for k, w in parts if 100 * w / total >= share), key=lambda p: (-p[0], p[1]))
+        if len(big) >= 2:
+            out[cell] = [[k, round(pct)] for pct, k in big]
+    return out
+
+
+def blend_doc(weights: list[list[tuple[int, float]]]) -> dict:
+    found = blends(weights)
+    cells = sorted(found)
+    return {"share": BLEND_SHARE, "rule": BLEND_RULE, "cells": cells, "parts": [found[c] for c in cells]}
 
 
 def land_km2(world: dict, grid: HexGrid) -> list[float]:
@@ -597,6 +628,9 @@ def build() -> None:
     groups = [g for g in GROUPS if any(l["group"] == g["id"] for l in lenses)]
     doc = {"vintage": pop_payload["vintage"], "groups": groups, "lenses": lenses}
     _, parts = write_split(doc, owner)
+    blend = blend_doc(weights)
+    write_web(BLENDS, blend)
+    print(f"    {len(blend['cells']):,} hexes mix two or more 시군구 at {BLEND_SHARE}% or more each")
     sizes = sorted((WEB_DATA / name).stat().st_size for name in parts)
     print(f"    → web/data/{INDEX} ({(WEB_DATA / INDEX).stat().st_size / 1e3:.0f} kB) and {len(parts)} parts in "
           f"web/data/{PARTS}/ ({sizes[0] / 1e3:.0f} to {sizes[-1] / 1e3:.0f} kB each)")
@@ -665,4 +699,32 @@ def check(web_dir) -> list[tuple[str, str]]:
         if len(values) == len(owner):
             blank = sum(1 for i, v in enumerate(values) if v is None and owner[i] >= 0)
             out.append(("PASS", f"lens {key}: {blank} land hexes under {RATIO_FLOOR} residents show no value"))
-    return out
+    return out + check_blends(Path(web_dir), world)
+
+
+def check_blends(web_dir: Path, world: dict) -> list[tuple[str, str]]:
+    path = web_dir / BLENDS
+    if not path.exists():
+        return [("NOTE", f"{BLENDS} missing: the page cannot say which 시군구 a border hex mixes")]
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    cells, parts, share = doc.get("cells"), doc.get("parts"), doc.get("share")
+    if not (isinstance(cells, list) and isinstance(parts, list) and len(cells) == len(parts) and isinstance(share, int)):
+        return [("FAIL", f"{BLENDS}: needs `share` and equally long `cells` and `parts`")]
+    owner, n_counties = world["owner"], len(world["counties"])
+    problems = []
+    if cells != sorted(set(cells)) or any(not (0 <= c < len(owner)) or owner[c] < 0 for c in cells):
+        problems.append("`cells` must be South Korean land cells, ascending and listed once")
+    for cell, mix in zip(cells, parts):
+        ok = (isinstance(mix, list) and len(mix) >= 2
+              and all(isinstance(p, list) and len(p) == 2 and 0 <= p[0] < n_counties and share <= p[1] <= 100 for p in mix))
+        if not ok:
+            problems.append(f"cell {cell}: needs two or more [county index, percent] of {share} to 100")
+        elif [p[1] for p in mix] != sorted((p[1] for p in mix), reverse=True) or len({p[0] for p in mix}) < len(mix):
+            problems.append(f"cell {cell}: parts must be largest first, each 시군구 once")
+        elif sum(p[1] for p in mix) > 100 + len(mix):
+            problems.append(f"cell {cell}: shares add up to {sum(p[1] for p in mix)}%")
+    if problems:
+        return [("FAIL", f"{BLENDS}: {problems[0]}" + (f" (and {len(problems) - 1} more)" if len(problems) > 1 else ""))]
+    land = sum(1 for o in owner if o >= 0)
+    return [("PASS", f"{BLENDS}: {len(cells):,} of {land:,} land hexes mix two or more 시군구 at {share}% or more each "
+                     f"(up to {max((len(m) for m in parts), default=0)} in one hex)")]

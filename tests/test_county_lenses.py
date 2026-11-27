@@ -1,6 +1,7 @@
 """The 시군구 columns (counties.py) and the lenses spread from them (lenses.py), on small synthetic inputs."""
 
 import tempfile
+import json
 import unittest
 from pathlib import Path
 
@@ -126,6 +127,28 @@ class HexValuesTest(unittest.TestCase):
     def test_a_hex_is_weighted_by_its_residents_and_an_empty_land_hex_by_its_samples(self):
         weights = lenses.hex_weights(self.RESIDENTS, self.WORLD)
         self.assertEqual(weights, [[(0, 1000.0)], [(0, 2), (1, 3)], [(1, 60.0)], []])
+
+    def test_a_hex_lists_its_시군구_only_when_two_or_more_reach_the_share(self):
+        weights = [[(0, 1000.0)], [(0, 2), (1, 3)], [(3, 76.0), (1, 24.0)], [(0, 960.0), (1, 40.0)],
+                   [(2, 50.0), (0, 30.0), (1, 16.0), (4, 4.0)], []]
+        self.assertEqual(lenses.blends(weights), {1: [[1, 60], [0, 40]], 2: [[3, 76], [1, 24]],
+                                                  4: [[2, 50], [0, 30], [1, 16]]})
+        doc = lenses.blend_doc(weights)
+        self.assertEqual((doc["share"], doc["cells"]), (lenses.BLEND_SHARE, [1, 2, 4]))
+        self.assertEqual(doc["parts"][0], [[1, 60], [0, 40]])
+
+    def test_the_built_file_names_the_시군구_of_the_hexes_on_오산s_border(self):
+        path = lenses.WEB_DATA / lenses.BLENDS
+        if not path.exists():
+            self.skipTest("web/data is not built")
+        doc, world = json.loads(path.read_text()), json.loads((lenses.WEB_DATA / "world.json").read_text())
+        geoid = [c["geoid"] for c in world["counties"]]
+        by_cell = {cell: [(geoid[k], pct) for k, pct in mix] for cell, mix in zip(doc["cells"], doc["parts"])}
+        self.assertEqual(by_cell[6819], [("41590", 76), ("41370", 24)])  # 화성시 and 오산시
+        self.assertEqual(by_cell[6963], [("41370", 93), ("41220", 7)])  # 오산시, though the centre is in 평택시
+        self.assertEqual(geoid[world["county"][6963]], "41220")
+        self.assertNotIn(6818, by_cell)  # 오산시 99%: one 시군구
+        self.assertEqual(lenses.check_blends(lenses.WEB_DATA, world)[0][0], "PASS")
 
     def test_density_is_residents_over_the_land_of_the_hex(self):
         grid = HexGrid(**self.WORLD["grid"])

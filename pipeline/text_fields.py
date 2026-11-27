@@ -32,6 +32,7 @@ TEXT: dict[str, list[str]] = {
         "rule.county_note", "vintage",
     ],
     "flows.json": ["vintage.*", "rules.*"],
+    "hex_counties.json": ["rule"],
     "infrastructure.json": [
         "road_classes[].name", "rail_classes[].name", "port_tiers[].name", "airport_tiers[].name", "rules.*", "vintage.*",
     ],
