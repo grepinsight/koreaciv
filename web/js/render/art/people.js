@@ -12,9 +12,9 @@
 //   citizenSVG(kind, opts) → "<svg …>"       the same figure as an inline SVG string (for HTML)
 //   opts: {variant = 0 (hair colour and a slight clothing shade, any integer: never the skin), dim = false (greyed, for
 //          a figure that is "not there"), disk = null | colour (a round backing), title = "" (SVG only: accessible
-//          name), shadow = true}
+//          name), shadow = true, color = null (canvas only: replaces the kind's clothing colour)}
 // Every figure has the same neutral, stylised skin tone (SKIN): the citizen rows describe occupations, ages, journeys,
-// schooling and birthplace, never race, so figures must not suggest one. Do not vary it by position in a row.
+// and schooling, never race, so figures must not suggest one. Do not vary it by position in a row.
 import { bucketPx, deviceScale, getSprite, drawSprite } from "./sprites.js";
 
 const f = (n) => +n.toFixed(2);
@@ -51,17 +51,11 @@ const person = (extra = {}) => {
   return [...(extra.back || []), body(extra.cloth || "cloth"), ...(extra.torso || []), HEAD(), ...(hair ? [hair] : []), ...(extra.head || []), ...(extra.front || [])];
 };
 
-// Small round badge at the lower right with a symbol, for the nativity and education rows.
-const badge = (symbol, fill = "gold") => [
-  { d: circle(18.6, 18.6, 4.1), fill, ink: true },
-  ...symbol,
-];
-
 // --- the figures --------------------------------------------------------------------------------------------------
 
 /** kind → {label, row, cloth, accent, shapes(variant)} */
 export const CITIZEN_KINDS = {
-  // workforce (C24010)
+  // workforce
   executive: {
     label: "Executive", row: "workforce", cloth: "#2c3e66", accent: "#c0392b",
     shapes: () => person({
@@ -162,7 +156,7 @@ export const CITIZEN_KINDS = {
     }),
   },
 
-  // age (B01001)
+  // age
   child: {
     label: "Child (under 18)", row: "age", cloth: "#e0a33a", accent: "#f4efe2",
     shapes: () => [
@@ -191,7 +185,7 @@ export const CITIZEN_KINDS = {
     }),
   },
 
-  // commute (C08301)
+  // commute
   drove_alone: {
     label: "Drove alone", row: "commute", cloth: "#c8483a", accent: "#bfe0f2",
     shapes: () => car(1),
@@ -243,7 +237,7 @@ export const CITIZEN_KINDS = {
     ],
   },
 
-  // education (C15003), adults 25+
+  // education
   less_than_hs: {
     label: "No high-school diploma", row: "education", cloth: "#8a7a64", accent: "#c9b99a",
     shapes: () => person(),
@@ -285,31 +279,6 @@ export const CITIZEN_KINDS = {
       head: mortar(true, "#3a1a26"),
     }),
   },
-
-  // nativity (B05002)
-  born_in_state: {
-    label: "Born in this state", row: "nativity", cloth: "#5a7a3a", accent: "#f2d27a",
-    shapes: () => [...person(), ...badge([{ d: "M18.6 15.8l2.6 2.4h-.8v2.8h-3.6v-2.8h-.8Z", fill: "#3a2a14" }])],
-  },
-  other_state: {
-    label: "Born in another state", row: "nativity", cloth: "#3a6a8a", accent: "#a8743a",
-    shapes: () => person({
-      front: [
-        { d: rrect(14.4, 16.4, 6.8, 5.6, 0.8), fill: "accent", ink: true },
-        { d: "M16.6 16.4v-1a.8.8 0 0 1 .8-.8h.8a.8.8 0 0 1 .8.8v1M14.4 19h6.8", fill: "none", stroke: "#4a2c10", w: 0.8 },
-      ],
-    }),
-  },
-  native_abroad: {
-    label: "US citizen born abroad", row: "nativity", cloth: "#6a5a8a", accent: "#e8eef6",
-    shapes: () => [...person(), ...badge([{ d: "M15.6 18.8l6-1.6-.2.8-2.6 1 .2 2-.8.2-.6-1.8-2 .4Z", fill: "#2a4a6a" }], "accent")],
-  },
-  foreign_born: {
-    label: "Born in another country", row: "nativity", cloth: "#8a4a6a", accent: "#4f8fcf",
-    shapes: () => [...person(), ...badge([
-      { d: "M14.5 18.6h8.2M18.6 14.5c-2.4 2.4-2.4 5.8 0 8.2M18.6 14.5c2.4 2.4 2.4 5.8 0 8.2", fill: "none", stroke: "#e8f2f6", w: 0.7 },
-    ], "accent")],
-  },
 };
 
 function mortar(tassel, col = "#24365e") {
@@ -341,7 +310,6 @@ const ALIAS = {
   "c-child": "child", "c-young": "young", "c-midlife": "midlife", "c-elder": "elder",
   "c-car": "drove_alone", "c-carpool": "carpool", "c-transit": "transit", "c-walk": "walk", "c-bike": "other", "c-home": "home",
   "c-edu0": "less_than_hs", "c-edu1": "high_school", "c-edu2": "some_college", "c-edu3": "bachelors", "c-edu4": "graduate",
-  "c-local": "born_in_state", "c-newcomer": "other_state", "c-abroad": "native_abroad", "c-immigrant": "foreign_born",
   car: "drove_alone", bike: "other", artist: "scholar", worker: "maker", adult: "midlife", senior: "elder",
 };
 
@@ -362,10 +330,10 @@ function grey(hex) {
   return `rgb(${v},${v},${v - 4})`;
 }
 
-function palette(def, variant, dim) {
+function palette(def, variant, dim, cloth = def.cloth) {
   const v = Math.abs(variant | 0);
   const p = {
-    skin: SKIN, hair: HAIR[(v * 3 + 1) % HAIR.length], cloth: shade(def.cloth, CLOTH_SHADE[v % CLOTH_SHADE.length]), accent: def.accent || "#f2d27a",
+    skin: SKIN, hair: HAIR[(v * 3 + 1) % HAIR.length], cloth: shade(cloth, CLOTH_SHADE[v % CLOTH_SHADE.length]), accent: def.accent || "#f2d27a",
     light: "#f4f1ea", dark: "#22262e", metal: "#9aa3ad", gold: "#f2d27a",
   };
   if (dim) for (const k of Object.keys(p)) p[k] = grey(p[k]);
@@ -421,17 +389,18 @@ function paintFigure(g, kind, pal, dim, { disk = null, shadow = true, upx = 2 } 
 
 /**
  * Draw a citizen centred at (x, y), `size` user units tall (and wide). Unknown kinds draw nothing and return false.
+ * opts.color replaces the kind's clothing colour, so a caller's legend swatch and its figures can be one colour.
  * Cached as a sprite per (kind, variant, dim, disk, size bucket), so a row of 20 figures costs 20 blits.
  */
 export function drawCitizen(ctx, kind, x, y, size, opts = {}) {
   const k = citizenKind(kind);
   if (!k || !(size > 0)) return false;
-  const { variant = 0, dim = false, disk = null, shadow = true } = opts;
+  const { variant = 0, dim = false, disk = null, shadow = true, color = null } = opts;
   const def = CITIZEN_KINDS[k];
-  const pal = palette(def, variant, dim);
+  const pal = palette(def, variant, dim, color || def.cloth);
   const unitsPerPx = size / 24; // user units per art unit
   const upx = bucketPx(deviceScale(ctx) * unitsPerPx, { min: 0.5, max: 24 });
-  const key = `cit:${k}:${Math.abs(variant | 0) % 30}:${dim ? 1 : 0}:${disk || ""}:${shadow ? 1 : 0}`;
+  const key = `cit:${k}:${Math.abs(variant | 0) % 30}:${dim ? 1 : 0}:${disk || ""}:${shadow ? 1 : 0}:${color || ""}`;
   const spr = getSprite(key, upx, { x0: -0.6, y0: -0.6, x1: 24.6, y1: 24.6 }, (g, u) => paintFigure(g, k, pal, dim, { disk, shadow, upx: u }));
   drawSprite(ctx, spr, x - size / 2, y - size / 2, unitsPerPx);
   return true;
@@ -468,5 +437,4 @@ export const CITIZEN_ROWS = {
   age: ["child", "young", "midlife", "elder"],
   commute: ["drove_alone", "carpool", "transit", "walk", "other", "home"],
   education: ["less_than_hs", "high_school", "some_college", "bachelors", "graduate"],
-  nativity: ["born_in_state", "other_state", "native_abroad", "foreign_born"],
 };
