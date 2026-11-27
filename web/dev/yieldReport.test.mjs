@@ -3,8 +3,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildReport, statDefs } from "../js/ui/yieldReport.js";
+import { localize } from "../js/i18n.js";
 
-const load = (name) => JSON.parse(readFileSync(new URL(`../data/${name}.json`, import.meta.url), "utf8"));
+// The files are read the way the app reads them: a {en, ko} field arrives as the current language's string.
+const load = (name) => localize(JSON.parse(readFileSync(new URL(`../data/${name}.json`, import.meta.url), "utf8")));
 const data = { nation: load("nation"), states: load("states"), cities: load("cities"), lenses: [] };
 const cityById = new Map(data.cities.map((c) => [c.id, c]));
 const board = (key, mode, tab) => buildReport(key, data).boards.modes.find((m) => m.id === mode)[tab];

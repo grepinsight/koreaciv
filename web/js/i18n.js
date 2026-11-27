@@ -55,8 +55,11 @@ export function onLangChange(fn) {
 
 const HOLE = /\{(\w+)(?:\|([^|}]*)\|([^}]*))?\}/g;
 
-/** The parameter names a template uses, sorted: "{n} {n|city|cities} in {name}" → ["n", "name"]. */
-export const templateParams = (s) => [...new Set([...String(s).matchAll(HOLE)].map((m) => m[1]))].sort();
+/**
+ * The names a template substitutes, sorted: "{n} {n|city|cities} in {name}" → ["n", "name"]. A name used only to pick
+ * a plural form ("{n|is|are}") is not listed: Korean has one form and needs no such hole.
+ */
+export const templateParams = (s) => [...new Set([...String(s).matchAll(HOLE)].filter((m) => m[3] === undefined).map((m) => m[1]))].sort();
 
 function lookup(key, l) {
   const dot = key.indexOf(".");

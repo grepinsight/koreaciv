@@ -1,0 +1,156 @@
+// The two-language layer: dictionaries, data text, language choice, Korean numbers. Run: node web/dev/i18n.test.mjs
+import assert from "node:assert/strict";
+import { AREAS, LANGS, L, t, detectLang, getLang, hasKey, isBilingual, localize, onLangChange, placeName, setLang, templateParams, withLang, yearMonth } from "../js/i18n.js";
+import { compact, count3, int, money, parseAmount, pct, popShort } from "../js/format.js";
+
+const eq = (got, want, why) => assert.equal(got, want, why);
+
+// --- dictionaries -------------------------------------------------------------------------------------------------
+assert.deepEqual([...LANGS].sort(), ["en", "ko"]);
+let keys = 0;
+for (const [area, dict] of Object.entries(AREAS)) {
+  assert.deepEqual(Object.keys(dict).sort(), ["en", "ko"], `${area}: exactly the two languages`);
+  const en = Object.keys(dict.en), ko = Object.keys(dict.ko);
+  assert.deepEqual(en.filter((k) => !(k in dict.ko)), [], `${area}: keys with no Korean`);
+  assert.deepEqual(ko.filter((k) => !(k in dict.en)), [], `${area}: keys with no English`);
+  for (const k of en) {
+    keys++;
+    for (const lang of LANGS) {
+      const s = dict[lang][k], id = `${area}.${k} (${lang})`;
+      eq(typeof s, "string", `${id} is a string`);
+      assert.ok(s.trim().length > 0, `${id} is empty`);
+      assert.ok(!s.includes("·"), `${id} holds a middle dot`);
+      assert.ok(!/ — /.test(s), `${id} holds a spaced em dash`);
+      assert.match(k, /^[a-z0-9_]+$/, `${id}: an id, not a sentence`);
+    }
+    assert.deepEqual(templateParams(dict.ko[k]), templateParams(dict.en[k]), `${area}.${k}: the two languages name different parameters`);
+  }
+}
+assert.ok(keys > 900, `expected the whole interface in the dictionaries, found ${keys} keys`);
+
+// --- t() ----------------------------------------------------------------------------------------------------------
+eq(getLang(), "en", "English until something chooses");
+eq(t("topbar.share"), "Share");
+eq(t("common.people", { n: "9.7M" }), "9.7M people");
+eq(t("city.sites", { n: 1 }), "1 mapped site. Click one to fly there.", "one");
+eq(t("city.sites", { n: 3 }), "3 mapped sites. Click one to fly there.", "many");
+eq(t("nowhere.nothing"), "nowhere.nothing", "a missing key shows itself");
+assert.ok(hasKey("panel.gdp") && !hasKey("panel.nope"));
+assert.deepEqual(templateParams("{n} {n|city|cities} in {name}"), ["n", "name"]);
+assert.deepEqual(templateParams("{n|is|are} here"), [], "a plural selector alone is not a parameter");
+
+const heard = [];
+const off = onLangChange((l) => heard.push(l));
+eq(setLang("ko"), true);
+eq(setLang("ko"), false, "the same language again changes nothing");
+eq(setLang("fr"), false, "an unknown language is refused");
+assert.deepEqual(heard, ["ko"]);
+eq(t("topbar.share"), "공유");
+eq(t("common.people", { n: "5,112만" }), "5,112만 명", "a counter stands apart from 만");
+eq(t("common.people", { n: "8,500" }), "8,500명", "and joins a bare number");
+eq(t("city.sites", { n: 3 }), "지도에 표시된 시설 3곳. 누르면 그곳으로 이동해요.");
+
+// --- data text ----------------------------------------------------------------------------------------------------
+eq(L("서울"), "서울", "a plain string is language-neutral");
+eq(L({ en: "Food", ko: "식량" }), "식량");
+eq(L({ en: "Food" }), "Food", "no Korean: English");
+eq(L(null), "");
+eq(L(undefined), "");
+eq(L(42), "42");
+setLang("en");
+eq(L({ en: "Food", ko: "식량" }), "Food");
+eq(L({ ko: "식량" }), "식량", "no English: Korean");
+assert.ok(isBilingual({ en: "a", ko: "b" }) && isBilingual({ en: "a" }));
+assert.ok(!isBilingual({ en: "a", ko: "b", fr: "c" }) && !isBilingual({ en: 1 }) && !isBilingual(["a"]) && !isBilingual({}) && !isBilingual("a"));
+
+const file = localize({
+  yields: [{ key: "food", label: { en: "Food", ko: "식량" }, unit: "krw" }],
+  notes: [{ en: "one", ko: "하나" }, "plain"],
+  values: [1, 2, null, 4],
+  name: "서울",
+  nested: { rule: { text: { en: "Rule", ko: "기준" } } },
+});
+eq(file.yields[0].label, "Food");
+eq(file.notes[0], "one");
+eq(file.notes[1], "plain");
+eq(file.nested.rule.text, "Rule");
+assert.deepEqual(file.values, [1, 2, null, 4], "numbers are left alone");
+setLang("ko");
+eq(file.yields[0].label, "식량", "the same object follows the language");
+eq(file.notes[0], "하나");
+eq(file.nested.rule.text, "기준");
+eq(JSON.parse(JSON.stringify(file)).yields[0].label, "식량", "a copy holds the current language's string");
+
+eq(placeName({ name: "서울", name_en: "Seoul" }), "서울", "Korean shows the Korean name alone");
+setLang("en");
+eq(placeName({ name: "서울", name_en: "Seoul" }), "서울 (Seoul)");
+eq(placeName({ name: "서울", name_en: "Seoul" }, { both: false }), "서울", "no room: the Korean name");
+eq(placeName({ name: "서울" }), "서울", "no English name yet");
+
+// --- which language ------------------------------------------------------------------------------------------------
+eq(detectLang({ languages: ["ko-KR", "en-US"] }), "ko");
+eq(detectLang({ languages: ["en-US", "ko"] }), "ko", "Korean anywhere in the list");
+eq(detectLang({ languages: ["en-US", "ja"] }), "en");
+eq(detectLang({ languages: [] }), "en");
+eq(detectLang({}), "en");
+eq(detectLang({ stored: "en", languages: ["ko-KR"] }), "en", "the saved choice beats the browser");
+eq(detectLang({ search: "?lang=en", stored: "ko", languages: ["ko-KR"] }), "en", "?lang= beats both");
+eq(detectLang({ search: "?lang=ko", languages: ["en-US"] }), "ko");
+eq(detectLang({ search: "?lang=fr", stored: "ko", languages: ["en-US"] }), "ko", "an unknown ?lang= is ignored");
+eq(detectLang({ search: "?x=1&lang=ko", languages: ["en"] }), "ko");
+eq(withLang("https://example.org/map/?x=1#city=11000"), "https://example.org/map/?x=1&lang=en#city=11000");
+setLang("ko");
+eq(withLang("https://example.org/?lang=en#lens=density"), "https://example.org/?lang=ko#lens=density", "a share link names the sender's language");
+
+// --- dates ---------------------------------------------------------------------------------------------------------
+eq(yearMonth(2025, 12), "2025년 12월");
+eq(yearMonth(2025), "2025년");
+setLang("en");
+eq(yearMonth(2025, 12), "Dec 2025");
+eq(yearMonth(2025, 1), "Jan 2025");
+eq(yearMonth(2025), "2025");
+
+// --- numbers -------------------------------------------------------------------------------------------------------
+eq(compact(51117378), "51.1M");
+eq(popShort(9299548), "9.3M");
+eq(count3(1234567), "1.23M");
+setLang("ko");
+eq(compact(51117378), "5,112만");
+eq(compact(19231200), "1,923만");
+eq(popShort(9299548), "930만");
+eq(compact(9999), "9,999", "under 만: digits");
+eq(compact(10000), "1만");
+eq(compact(12345), "1.2만");
+eq(compact(99499), "9.9만");
+eq(compact(123456), "12만");
+eq(compact(99995000), "1억", "9,999.5만 rounds into 억, never 10,000만");
+eq(compact(99994999), "9,999만");
+eq(compact(123456789), "1.2억");
+eq(compact(999950000000), "1조", "and 억 rounds into 조");
+eq(compact(1234e12), "1,234조");
+eq(compact(-250000), "-25만");
+eq(compact(0), "0");
+eq(compact(null), "–");
+eq(count3(1234567), "123만");
+eq(count3(8500), "8,500");
+eq(money(2404e12, "krw"), "₩2,404조", "won reads the same in both languages");
+eq(pct(0.1234), "12.3%");
+eq(int(5112345), "5,112,345");
+setLang("en");
+eq(money(2404e12, "krw"), "₩2,404조");
+
+// What a person types, in either language.
+eq(parseAmount("1,234"), 1234);
+eq(parseAmount("1.5M"), 1.5e6);
+eq(parseAmount("320k"), 320000);
+eq(parseAmount("5,112만"), 51120000);
+eq(parseAmount("5,112만 명"), 51120000);
+eq(parseAmount("3억"), 3e8);
+eq(parseAmount("2조 4,000억"), 2.4e12);
+eq(parseAmount("₩8,300억"), 8300e8);
+eq(parseAmount("-150만"), -1.5e6);
+eq(parseAmount("1억 2,500만"), 125000000);
+assert.ok(Number.isNaN(parseAmount("abc")) && Number.isNaN(parseAmount("")) && Number.isNaN(parseAmount("1.2.3")) && Number.isNaN(parseAmount("만")));
+
+off();
+console.log(`i18n: ${keys} keys in both languages; data text, language choice and Korean numbers all check out`);

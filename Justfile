@@ -13,7 +13,8 @@ test:
     node "$t"
   done
 
-# Pyflakes-level errors in Python, a syntax check of every JS file, and every relative JS import resolving.
+# Pyflakes-level errors in Python, a syntax check of every JS file, every relative JS import resolving, and no
+# interface text outside the dictionaries (web/dev/i18n.check.mjs says what it can and cannot see).
 lint:
   #!/usr/bin/env bash
   set -euo pipefail
@@ -22,6 +23,7 @@ lint:
     node --check "$f"
   done < <(git ls-files 'web/*.js' 'web/*.mjs')
   node web/dev/imports.check.mjs
+  node web/dev/i18n.check.mjs
 
 # Rebuild web/data from the publishers (cached downloads are reused), then validate it.
 build:

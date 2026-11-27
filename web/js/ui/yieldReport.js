@@ -3,7 +3,7 @@
 //
 // The first half is pure data (statDefs, buildReport): plain objects from nation.json, states.json, cities.json and
 // lenses.json, no DOM, so it is easy to check from the console (`window.__app.reports`). The second half renders.
-import { compact, esc, int, isMoney, money, moneyFull, pct } from "../format.js";
+import { compact, count3, esc, int, isMoney, money, moneyFull, pct } from "../format.js";
 import { NATION, TERMS } from "../locale.js";
 import { hasIcon } from "../icons.js";
 import { icon, glyph } from "./icon.js";
@@ -36,18 +36,7 @@ const fin = Number.isFinite;
 const ratio = (a, b) => (fin(a) && fin(b) && b > 0 ? a / b : null);
 export const signedPct = (g, d = 1) => (fin(g) ? `${g >= 0 ? "+" : "−"}${Math.abs(g * 100).toFixed(d)}%` : "–");
 
-// Counts to three significant figures (leaderboards: 1.12M vs 1.11M rather than 1.1M twice).
-export function count3(n) {
-  if (!fin(n)) return "–";
-  const a = Math.abs(n);
-  if (getLang() === "ko") return a >= 1e4 ? compact(n) : int(n); // 만 and 억 already carry three or four figures
-  const sig = (d, unit) => (n / d).toFixed(a / d >= 100 ? 0 : a / d >= 10 ? 1 : 2) + unit;
-  if (a >= 1e12) return sig(1e12, "T");
-  if (a >= 1e9) return sig(1e9, "B");
-  if (a >= 1e6) return sig(1e6, "M");
-  if (a >= 1e4) return sig(1e3, "K");
-  return int(n);
-}
+export { count3 };
 
 // Formats a value of a stat (a currency unit → money, "rate" → %, anything else → compact count).
 export function fmtStat(def, v) {
