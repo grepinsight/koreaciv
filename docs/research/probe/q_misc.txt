@@ -1,0 +1,8 @@
+[out:json][timeout:180];
+area["ISO3166-1"="KR"][admin_level=2]->.kr;
+nwr["landuse"="quarry"](area.kr); out count;
+nwr["aeroway"="aerodrome"](area.kr); out count;
+nwr["power"="plant"](area.kr); out count;
+nwr["landuse"="industrial"]["name"](area.kr); out count;
+nwr["industrial"="shipyard"](area.kr); out count;
+way["railway"="rail"](area.kr); out count;

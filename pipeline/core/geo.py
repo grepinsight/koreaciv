@@ -1,8 +1,14 @@
 """Small, dependency-free geometry helpers.
 
-Everything on the map lives in "map km": an Albers equal-area projection of the
-contiguous US, shifted so the top-left of the map is (0, 0) and y points *down*
-(like screen coordinates). Both the hex grid and the browser use this space.
+Everything on the map lives in "map units": an Albers equal-area projection of the
+Korean peninsula, magnified by MAP_UNITS_PER_KM and shifted so the top-left of the map
+is (0, 0) and y points *down* (like screen coordinates). Both the hex grid and the
+browser use this space.
+
+Why a magnification: the renderer inherited from usaciv is tuned for hexes 25 units in
+radius (zoom caps, art levels, label sizes, ring distances). Korea needs 3 km hexes, so
+one map unit is 0.12 km and a hex is still 25 units. Convert with km()/units() whenever
+a real distance or area is shown or compared.
 """
 
 from __future__ import annotations
@@ -15,12 +21,25 @@ from dataclasses import dataclass
 from typing import IO, Iterable, Iterator
 
 R_EARTH_KM = 6371.0088
+HEX_RADIUS_KM = 3.0
+HEX_RADIUS_UNITS = 25.0
+MAP_UNITS_PER_KM = HEX_RADIUS_UNITS / HEX_RADIUS_KM
+
+
+def km(units: float) -> float:
+    """Map units → real km."""
+    return units / MAP_UNITS_PER_KM
+
+
+def units(kilometres: float) -> float:
+    """Real km → map units."""
+    return kilometres * MAP_UNITS_PER_KM
 
 
 class Albers:
-    """Albers equal-area conic, standard USGS parameters for the lower 48."""
+    """Albers equal-area conic centred on South Korea (standard parallels 34 and 38 N), in km."""
 
-    def __init__(self, lat1=29.5, lat2=45.5, lat0=37.5, lon0=-96.0):
+    def __init__(self, lat1=34.0, lat2=38.0, lat0=36.0, lon0=127.5):
         p1, p2, p0 = map(math.radians, (lat1, lat2, lat0))
         self.lon0 = math.radians(lon0)
         self.n = (math.sin(p1) + math.sin(p2)) / 2
@@ -77,25 +96,29 @@ class AlbersEllipsoid:
 
 @dataclass
 class MapProjection:
-    """lon/lat → map km (origin top-left, y down)."""
+    """lon/lat → map units (origin top-left, y down).
+
+    min_x and max_y are the Albers km of the map's left and top data edge; margin is in map units.
+    """
 
     min_x: float
     max_y: float
     margin: float
+    scale: float = MAP_UNITS_PER_KM
 
     def __post_init__(self):
         self._albers = Albers()
 
     def __call__(self, lon: float, lat: float) -> tuple[float, float]:
         x, y = self._albers(lon, lat)
-        return x - self.min_x + self.margin, self.max_y - y + self.margin
+        return (x - self.min_x) * self.scale + self.margin, (self.max_y - y) * self.scale + self.margin
 
     def inverse(self, x: float, y: float) -> tuple[float, float]:
-        """map km → (lon, lat)."""
-        return self._albers.inverse(x + self.min_x - self.margin, self.max_y + self.margin - y)
+        """map units → (lon, lat)."""
+        return self._albers.inverse((x - self.margin) / self.scale + self.min_x, self.max_y - (y - self.margin) / self.scale)
 
     def to_dict(self) -> dict:
-        return {"min_x": self.min_x, "max_y": self.max_y, "margin": self.margin}
+        return {"min_x": self.min_x, "max_y": self.max_y, "margin": self.margin, "scale": self.scale}
 
 
 def ring_contains(ring: list[tuple[float, float]], x: float, y: float) -> bool:

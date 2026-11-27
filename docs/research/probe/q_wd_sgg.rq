@@ -1,0 +1,8 @@
+SELECT DISTINCT ?item ?itemLabel ?ko ?pop ?area ?coord ?typeLabel WHERE {
+  { VALUES ?type { wd:Q29045252 wd:Q17143371 } ?item wdt:P31 ?type . }
+  UNION { wd:Q15634846 wdt:P279 ?parent . ?type wdt:P279 ?parent . ?item wdt:P31 ?type . }
+  ?item wdt:P17 wd:Q884 .
+  OPTIONAL { ?item rdfs:label ?ko FILTER(LANG(?ko)="ko") }
+  OPTIONAL { ?item wdt:P1082 ?pop } OPTIONAL { ?item wdt:P2046 ?area } OPTIONAL { ?item wdt:P625 ?coord }
+  SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
+}

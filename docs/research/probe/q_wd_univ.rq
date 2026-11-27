@@ -1,0 +1,1 @@
+SELECT DISTINCT ?item ?itemLabel ?ko ?coord ?students WHERE { ?item wdt:P31/wdt:P279* wd:Q3918 ; wdt:P17 wd:Q884 ; wdt:P625 ?coord . OPTIONAL{?item wdt:P2196 ?students} OPTIONAL { ?item rdfs:label ?ko FILTER(LANG(?ko)="ko") } SERVICE wikibase:label { bd:serviceParam wikibase:language "en". } }

@@ -1,0 +1,10 @@
+[out:json][timeout:180];
+area["ISO3166-1"="KR"][admin_level=2]->.kr;
+relation["route"="train"]["service"="high_speed"](area.kr);
+out tags;
+way["railway"="rail"]["usage"="main"](area.kr);
+out count;
+way["highway"="trunk"](area.kr);
+out count;
+way["waterway"="river"](area.kr);
+out count;

@@ -1,0 +1,1 @@
+SELECT ?item ?itemLabel ?ko ?coord ?whs WHERE { ?item wdt:P1435 wd:Q9259 ; wdt:P17 wd:Q884 . OPTIONAL{?item wdt:P625 ?coord} OPTIONAL{?item wdt:P757 ?whs} OPTIONAL { ?item rdfs:label ?ko FILTER(LANG(?ko)="ko") } SERVICE wikibase:label { bd:serviceParam wikibase:language "en". } }
