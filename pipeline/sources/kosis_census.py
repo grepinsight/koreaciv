@@ -141,6 +141,20 @@ def read_table(t: CensusTable, grid: kosis.Grid) -> list[tuple[str, dict]]:
     return out
 
 
+def restore_withheld(rec: dict, total: str = "total") -> bool:
+    """Fill in the one part a row withholds, as the total minus the others. The parts of these tables add up
+    to the total, so a single withheld cell is known exactly; two or more stay null. True when a cell was filled."""
+    missing = [k for k, v in rec.items() if v is None and k != total]
+    if len(missing) != 1 or rec.get(total) is None:
+        return False
+    rec[missing[0]] = max(0, rec[total] - sum(v for k, v in rec.items() if k != total and v is not None))
+    return True
+
+
+# Tables whose categories partition the total (religion's "religious" is a subtotal, so it is not one).
+PARTITIONED = ("education", "commute_mode", "commute_time")
+
+
 class KosisCensus(Source):
     needs = ("kr_boundaries",)
     info = SourceInfo(
@@ -175,6 +189,15 @@ class KosisCensus(Source):
             print(f"    {placed.report()}")
             nation = placed.nation[1] if placed.nation else None
             counties = {g: r[1] for g, r in placed.counties.items()}
+            if t.key in PARTITIONED:
+                for c in counties.values():  # a category the table leaves out of a unit is withheld too
+                    for key in (t.categories.values() if t.category is not None else t.columns):
+                        c.setdefault(key, None)
+                restored = sum(restore_withheld(c) for c in counties.values())
+                still = sum(1 for c in counties.values() if any(v is None for v in c.values()))
+                if restored or still:
+                    print(f"      {restored} units had one withheld cell (restored as the total minus the rest); "
+                          f"{still} units still have withheld cells")
             if nation and nation.get("total"):
                 parts = sum(c.get("total") or 0 for c in counties.values())
                 print(f"      Σ units {parts:,} vs the national row {nation['total']:,} ({(parts / nation['total'] - 1) * 100:+.2f}%)")

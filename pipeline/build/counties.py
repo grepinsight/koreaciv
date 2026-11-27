@@ -1,176 +1,331 @@
-"""Counties: one row per county on the map for the Explorer table (column-oriented).
+"""Counties: one row per 시군구 for the Explorer table (column-oriented), and the point each one stands at.
 
-The metrics are the county values behind the lenses (same ACS 5-year formulas, see lenses.py),
-plus land area and density (Gazetteer), land-cover shares averaged over the county's hex samples
-(world.py `pct`) and the cities.json id of the CBSA the county belongs to.
+Every measure is defined once, in FIELDS: its key, how it reads, where it comes from and the function that
+computes it for a unit. lenses.py spreads the same values over the hexes, so a lens and its column never
+disagree.
+
+`_county_points` (an interim) holds each unit's area in km² (from its 행정동 outlines; the projection is
+equal-area) and the centre of its residents, the same point rule the city banners use. The lens builder
+places a 시군구 too small for any hex sample by that point, and `check` tests it.
 """
 
 from __future__ import annotations
 
-import json
-import re
 from collections import Counter
+from dataclasses import dataclass
+from typing import Callable
 
+from ..core import geo
 from ..core.geo import MapProjection
 from ..core.hexgrid import HexGrid
-from ..core.paths import WEB_DATA
-from ..core.store import load_interim, load_interim_payload, write_web
-from .cities import nearest_land
-from .disasters import county_declarations
-from .lenses import (AMENITIES_NOTE, COUNTY_LENSES, DISASTERS_NOTE, FAITH_CATEGORIES, FAITH_NOTE, _optional,
-                     amenities_by_county, dominant_tradition, faith_county, ratio, veterans_share)
+from ..core.store import load_interim, load_interim_payload, save_interim, write_web
+from ..sources import (kosis_births, kosis_census, kosis_foreign, kosis_grdp, kosis_occupation, mois_population,
+                       nec_election, nts_income)
+from .cities import city_positions, nearest_land, outline_centre
+from .city_model import cities_of
+from .growth import BASELINE_YEAR, Growth
 
-REQUIRES = ["_world", "census_gazetteer", "acs_5yr", "cbsa_delineation", "cities.json",
-            "usrc_2020", "cdc_places", "fema_declarations"]
-PRODUCES = ["counties.json"]
+REQUIRES = ["_world", "kr_boundaries", "mois_population", "kosis_grdp", "nts_income", "kosis_census",
+            "kosis_occupation", "kosis_births", "kosis_foreign", "nec_election"]
+PRODUCES = ["counties.json", "_county_points"]
 
-# Output key → lens id (lenses.COUNTY_LENSES); the lens supplies the formula and metadata.
-METRICS = {
-    "income": "income", "home_value": "home", "poverty": "poverty", "median_age": "age",
-    "foreign_born": "foreign_born", "bachelors": "bachelors", "broadband": "broadband",
-    "commute": "commute", "homeownership": "homeownership", "uninsured": "uninsured",
+ELDER_FROM = 65
+YOUNG_WOMEN = (20, 39)
+CHILD_UNDER = 15
+LONG_COMMUTE = ("60_89", "90_119", "120_plus")
+DEGREE_LEVELS = ("university", "masters", "doctorate")
+PUBLIC_TRANSPORT = ("bus", "coach", "subway", "rail", "mixed")
+MAJOR_RELIGIONS = ("buddhist", "protestant", "catholic")
+RELIGION_NAMES = {"buddhist": "Buddhist", "protestant": "Protestant", "catholic": "Catholic"}
+LEADERS = ("lee_jm", "kim_ms")  # the two leading candidates the margin compares
+LAND = {  # output key → (world pct keys, label, what it is)
+    "forest": (("forest",), "Forest", "forest"),
+    "farmland": (("crop", "pasture"), "Farmland", "cropland or pasture"),
+    "developed": (("developed",), "Built-up", "urban and built-up land"),
 }
-LAND = {  # output key → (world pct key, label, description)
-    "forest": ("forest", "Forest", "Share of the county's land covered by forest (NLCD 41–43)"),
-    "crop": ("crop", "Cropland", "Share of the county's land in cultivated crops (NLCD 82)"),
-    "pasture": ("pasture", "Pasture", "Share of the county's land in pasture or hay (NLCD 81)"),
-    "developed": ("developed", "Built-up", "Share of the county's land developed at low, medium or high intensity (NLCD 22–24)"),
-}
-LAND_NOTE = (", averaged over the hex samples that fall in the county (each hex's share counted once per sample). "
-             "Null for small counties that no sample hits.")
+
+_POP = f"행정안전부 주민등록 인구통계, {mois_population.MONTH[0]}-{mois_population.MONTH[1]:02d}"
+_CENSUS = f"인구주택총조사 {kosis_census.YEAR}, 20% sample"
+_ELECTION = f"{nec_election.ELECTION} ({nec_election.DATE})"
 
 
-def _field(key, label, fmt, unit, higher_is, source, description):
-    return {"key": key, "label": label, "format": fmt, "unit": unit, "higher_is": higher_is,
-            "source": source, "description": description}
+def band_range(bands: list[str], lo: int, hi: int | None) -> list[int]:
+    """Indices of the age bands lying wholly inside [lo, hi] (hi None = no upper end). Raises when an edge
+    cuts a band in two: the measure would then be a guess."""
+    out = []
+    for k, band in enumerate(bands):
+        a, _, b = band.rstrip("+").partition("-")
+        start, end = int(a), (int(b) if b else None)
+        inside = start >= lo and (hi is None or (end is not None and end <= hi))
+        outside = (end is not None and end < lo) or (hi is not None and start > hi)
+        if inside:
+            out.append(k)
+        elif not outside:
+            raise ValueError(f"age band {band} straddles {lo}-{hi}")
+    return out
 
 
-def _county_text(desc: str) -> str:
-    """A lens description reworded for a single county (drop the hex-weighting remarks)."""
-    desc = desc.replace(" of the counties in each hex", "").replace(", weighted by population", "")
-    return re.sub(r" A hex [^.]*\.", "", desc)
+def share(num, den) -> float | None:
+    return num / den if num is not None and den else None
+
+
+def extinction_risk(women_20_39, elders) -> float | None:
+    """소멸위험지수: women aged 20 to 39 ÷ residents aged 65 and over. Under 0.5 the unit is called at risk of
+    extinction, under 0.2 at high risk (한국고용정보원, 이상호 2016)."""
+    return women_20_39 / elders if women_20_39 is not None and elders else None
+
+
+class Units:
+    """The interims behind the columns, read once; `raw(geoid)` is everything known about one 시군구."""
+
+    def __init__(self):
+        self.population = load_interim("mois_population")
+        self.grdp = load_interim("kosis_grdp")["counties"]
+        self.income = load_interim("nts_income")["counties"]
+        self.census = load_interim("kosis_census")
+        self.occupation = load_interim("kosis_occupation")["counties"]
+        self.births = load_interim("kosis_births")["counties"]
+        self.foreign = load_interim("kosis_foreign")["counties"]
+        self.election = load_interim("nec_election")["counties"]
+        self.growth = Growth(self.population, self.population["year"])
+        bands = self.population["five_year"]["bands"]
+        self._elder = band_range(bands, ELDER_FROM, None)
+        self._women = band_range(bands, *YOUNG_WOMEN)
+        self._child = band_range(bands, 0, CHILD_UNDER - 1)
+
+    def age_counts(self, five: dict | None) -> dict:
+        """{elders, young_women, children} from one unit's five-year bands (or the sum of several units')."""
+        if not five:
+            return {"elders": None, "young_women": None, "children": None}
+        return {"elders": sum(five["age"][k] for k in self._elder),
+                "young_women": sum(five["age_female"][k] for k in self._women),
+                "children": sum(five["age"][k] for k in self._child)}
+
+    def raw(self, geoid: str) -> dict:
+        pop = self.population["counties"].get(geoid)
+        return {
+            "population": pop["total"] if pop else None,
+            **self.age_counts(self.population["five_year"]["counties"].get(geoid)),
+            "growth": self.growth.of([geoid]),
+            "grdp": (self.grdp.get(geoid) or {}).get("total"),
+            "income": self.income.get(geoid),
+            "education": self.census["education"]["counties"].get(geoid),
+            "commute_mode": self.census["commute_mode"]["counties"].get(geoid),
+            "commute_time": self.census["commute_time"]["counties"].get(geoid),
+            "religion": self.census["religion"]["counties"].get(geoid),
+            "occupation": self.occupation.get(geoid),
+            "fertility": self.births.get(geoid),
+            "foreign": self.foreign.get(geoid),
+            "election": self.election.get(geoid),
+        }
+
+
+def part(rec: dict | None, keys, total: str = "total") -> float | None:
+    """Σ rec[keys] ÷ rec[total]; None when the table has no row or withholds a part."""
+    if not rec or not rec.get(total) or any(rec.get(k) is None for k in keys):
+        return None
+    return sum(rec[k] for k in keys) / rec[total]
+
+
+def vote_share(e: dict | None, key: str) -> float | None:
+    if not e:
+        return None
+    valid = sum(e["votes"].values())
+    return e["votes"][key] / valid if valid else None
+
+
+def margin(e: dict | None) -> float | None:
+    """Lead of the first of LEADERS over the second, in percentage points of valid votes."""
+    a, b = vote_share(e, LEADERS[0]), vote_share(e, LEADERS[1])
+    return (a - b) * 100 if a is not None and b is not None else None
+
+
+def largest_religion(r: dict | None) -> str | None:
+    """The religion with the most followers among MAJOR_RELIGIONS, or None with no row or no follower."""
+    if not r:
+        return None
+    best = max(MAJOR_RELIGIONS, key=lambda k: r.get(k) or 0)
+    return best if (r.get(best) or 0) > 0 else None
+
+
+@dataclass(frozen=True)
+class Field:
+    key: str
+    label: str
+    format: str
+    unit: str | None
+    higher_is: str
+    source: str
+    description: str
+    value: Callable[[dict], object] | None = None  # from Units.raw(); None = filled in by build()
+
+    def meta(self) -> dict:
+        return {"key": self.key, "label": self.label, "format": self.format, "unit": self.unit,
+                "higher_is": self.higher_is, "source": self.source, "description": self.description}
+
+
+def _land_field(key: str) -> Field:
+    _, label, what = LAND[key]
+    return Field(key, label, "pct", "share of land", "neutral", "modis_landcover",
+                 f"Share of the 시군구's land that is {what} (MODIS land cover, 500 m), averaged over the hex samples that "
+                 "fall in it. Null for a 구 too small for any sample.")
+
+
+FIELDS = [
+    Field("geoid", "Code", "text", None, "neutral", "kr_boundaries",
+          "행정안전부 5-digit 시군구 code on the 2025-12-31 map (a 시 with 일반구 is one unit)."),
+    Field("name", "시군구", "text", None, "neutral", "kr_boundaries", "Name of the 시, 군 or 구."),
+    Field("state", "시도", "text", None, "neutral", "kr_boundaries", "The 시도 it belongs to, short form."),
+    Field("population", "Population", "int", "people", "neutral", "mois_population",
+          f"Registered residents ({_POP}). Korean nationals at their registered address; foreign residents are not counted.",
+          lambda u: u["population"]),
+    Field("land_km2", "Area", "km2", "km²", "neutral", "kr_boundaries",
+          "Area of the 시군구 in km², from its 행정동 outlines (vuski/admdongkor 2025-12-31) on an equal-area projection. "
+          "The outlines follow the coast, so tidal flats and reclaimed land can differ from the official cadastral area."),
+    Field("density", "Density", "float", "people / km²", "neutral", "mois_population",
+          "Registered residents per km² of the 시군구's area."),
+    Field("growth", "Population change", "pct", f"{BASELINE_YEAR} to {mois_population.MONTH[0]}", "neutral", "mois_population",
+          f"Change in registered residents from December {BASELINE_YEAR} to December {mois_population.MONTH[0]}, on today's borders.",
+          lambda u: u["growth"]),
+    Field("elderly", "Aged 65+", "pct", "of residents", "neutral", "mois_population",
+          f"Share of registered residents aged 65 and over ({_POP}, five-year bands).",
+          lambda u: share(u["elders"], u["population"])),
+    Field("children", "Under 15", "pct", "of residents", "neutral", "mois_population",
+          f"Share of registered residents under 15 ({_POP}, five-year bands).",
+          lambda u: share(u["children"], u["population"])),
+    Field("extinction_risk", "Extinction-risk index", "float", "women 20-39 per resident 65+", "good", "mois_population",
+          "소멸위험지수: registered women aged 20 to 39 divided by registered residents aged 65 and over "
+          f"({_POP}). Under 0.5 a 시군구 is called at risk of extinction (소멸위험지역), under 0.2 at high risk "
+          "(the index of 한국고용정보원, 2016). Lower is worse.",
+          lambda u: extinction_risk(u["young_women"], u["elders"])),
+    Field("fertility", "Fertility rate", "float", "children per woman", "good", "kosis_births",
+          f"Total fertility rate in {kosis_births.YEAR}: the children a woman would have over her life at the year's "
+          f"age-specific birth rates (KOSIS {kosis_births.ORG}/{kosis_births.TABLE}). In a small 군 a few dozen births move it.",
+          lambda u: u["fertility"]),
+    Field("foreign", "Foreign residents", "pct", "of census population", "neutral", "kosis_foreign",
+          f"외국인주민 in November {kosis_foreign.YEAR} (foreign nationals staying 90 days or more, naturalised citizens and "
+          f"their children) divided by the census population in the same table (KOSIS {kosis_foreign.ORG}/{kosis_foreign.TABLE}). "
+          "Not published for 여주시 and 당진시 through this route.",
+          lambda u: share((u["foreign"] or {}).get("foreign"), (u["foreign"] or {}).get("population"))),
+    Field("gdp", "GRDP", "krw", "won", "neutral", "kosis_grdp",
+          f"Gross regional domestic product in {kosis_grdp.YEAR} at current prices, counted where the work is done "
+          "(the provincial 시군구 GRDP tables on KOSIS).",
+          lambda u: u["grdp"]),
+    Field("gdp_per_capita", "GRDP per resident", "krw", "won per resident", "neutral", "kosis_grdp",
+          f"GRDP {kosis_grdp.YEAR} divided by registered residents. Output is counted at the workplace and residents at "
+          "home, so a 구 full of offices or a 군 with one large plant reads far above what its residents earn.",
+          lambda u: share(u["grdp"], u["population"])),
+    Field("income", "Wage income", "krw", "won per employee", "good", "nts_income",
+          f"Average pay of employees who settled their {nts_income.YEAR} income tax (급여총계 ÷ 인원), by where they live "
+          f"(국세청, KOSIS {nts_income.ORG}/{nts_income.TABLE}). Employees only: the self-employed and people without "
+          "earned income are not in it, so this is not household income.",
+          lambda u: share((u["income"] or {}).get("pay"), (u["income"] or {}).get("earners"))),
+    Field("bachelors", "Degrees", "pct", "of people 15+", "good", "kosis_census",
+          f"Share of people aged 15 and over whose highest school is a four-year university or graduate school "
+          f"({_CENSUS}, KOSIS {kosis_census.ORG}/{kosis_census.BY_KEY['education'].tbl}). The census counts the level "
+          "attended, so students still enrolled are included.",
+          lambda u: part(u["education"], DEGREE_LEVELS)),
+    Field("professionals", "Managers & professionals", "pct", "of employed residents", "neutral", "kosis_occupation",
+          f"Managers, professionals and associate professionals among employed residents ({kosis_occupation.PERIOD_LABEL}, "
+          f"지역별고용조사, KOSIS {kosis_occupation.ORG}/{kosis_occupation.TABLE}). Published in thousands: coarse for a small 군.",
+          lambda u: part(u["occupation"], ("professional",))),
+    Field("farmers", "Farm & fishery workers", "pct", "of employed residents", "neutral", "kosis_occupation",
+          f"Skilled farm, forestry and fishery workers among employed residents ({kosis_occupation.PERIOD_LABEL}, "
+          f"지역별고용조사, KOSIS {kosis_occupation.ORG}/{kosis_occupation.TABLE}). Published in thousands.",
+          lambda u: part(u["occupation"], ("farming",))),
+    Field("transit", "Public transport", "pct", "of commuters", "neutral", "kosis_census",
+          f"Commuters to work who use a bus, the subway or rail, alone or combined with another means ({_CENSUS}, "
+          f"KOSIS {kosis_census.ORG}/{kosis_census.BY_KEY['commute_mode'].tbl}). The census's 복합수단 (two or more "
+          "means) is counted here, since most such trips mix bus and subway.",
+          lambda u: part(u["commute_mode"], PUBLIC_TRANSPORT)),
+    Field("car", "Drive to work", "pct", "of commuters", "neutral", "kosis_census",
+          f"Commuters to work who go by car, van or truck only ({_CENSUS}).",
+          lambda u: part(u["commute_mode"], ("car", "truck"))),
+    Field("long_commute", "Long commute", "pct", "of commuters", "bad", "kosis_census",
+          f"Commuters whose trip to work takes 60 minutes or more one way ({_CENSUS}, "
+          f"KOSIS {kosis_census.ORG}/{kosis_census.BY_KEY['commute_time'].tbl}).",
+          lambda u: part(u["commute_time"], LONG_COMMUTE)),
+    Field("religious", "Religious", "pct", "of Korean nationals", "neutral", "kosis_census",
+          f"Korean nationals who say they have a religion ({_CENSUS}, KOSIS {kosis_census.ORG}/{kosis_census.BY_KEY['religion'].tbl}).",
+          lambda u: part(u["religion"], ("religious",))),
+    Field("buddhist", "Buddhist", "pct", "of Korean nationals", "neutral", "kosis_census",
+          f"Korean nationals who say they are Buddhist ({_CENSUS}).", lambda u: part(u["religion"], ("buddhist",))),
+    Field("protestant", "Protestant", "pct", "of Korean nationals", "neutral", "kosis_census",
+          f"Korean nationals who say they are Protestant ({_CENSUS}).", lambda u: part(u["religion"], ("protestant",))),
+    Field("catholic", "Catholic", "pct", "of Korean nationals", "neutral", "kosis_census",
+          f"Korean nationals who say they are Catholic ({_CENSUS}).", lambda u: part(u["religion"], ("catholic",))),
+    Field("religion", "Largest religion", "text", None, "neutral", "kosis_census",
+          f"The religion with the most followers among Buddhist, Protestant and Catholic ({_CENSUS}). In most 시군구 "
+          "people without a religion outnumber all three together.",
+          lambda u: largest_religion(u["religion"])),
+    Field("vote_lee_jm", "Lee Jae-myung vote", "pct", "of valid votes", "neutral", "nec_election",
+          f"Share of valid votes for Lee Jae-myung (Democratic Party) in the {_ELECTION}, polling stations added up to the 시군구.",
+          lambda u: vote_share(u["election"], "lee_jm")),
+    Field("vote_kim_ms", "Kim Moon-soo vote", "pct", "of valid votes", "neutral", "nec_election",
+          f"Share of valid votes for Kim Moon-soo (People Power Party) in the {_ELECTION}.",
+          lambda u: vote_share(u["election"], "kim_ms")),
+    Field("vote_lee_js", "Lee Jun-seok vote", "pct", "of valid votes", "neutral", "nec_election",
+          f"Share of valid votes for Lee Jun-seok (Reform Party) in the {_ELECTION}.",
+          lambda u: vote_share(u["election"], "lee_js")),
+    Field("vote_margin", "Presidential margin", "float", "points", "neutral", "nec_election",
+          f"Lee Jae-myung's share of valid votes minus Kim Moon-soo's, in percentage points, in the {_ELECTION}. "
+          "Positive: Lee led; negative: Kim led.",
+          lambda u: margin(u["election"])),
+    Field("turnout", "Turnout", "pct", "of electors", "neutral", "nec_election",
+          f"Ballots cast divided by electors in the {_ELECTION}, including early, postal and overseas ballots.",
+          lambda u: share((u["election"] or {}).get("cast"), (u["election"] or {}).get("electors"))),
+    _land_field("forest"), _land_field("farmland"), _land_field("developed"),
+    Field("cbsa", "City", "text", None, "neutral", "kr_boundaries",
+          "cities.json id of the city the 시군구 belongs to: its 특별시 or 광역시 for a 구 or 군 inside one, otherwise itself."),
+    Field("cell", "Map hex", "int", None, "neutral", "mois_population",
+          "A representative land hex: the one under the centre of the 시군구's residents, or the nearest land hex of "
+          "its 시도. Lets a 구 smaller than a hex still be found on the map."),
+]
+BY_KEY = {f.key: f for f in FIELDS}
 
 
 def fields() -> list[dict]:
-    out = [
-        _field("geoid", "FIPS", "text", None, "neutral", "census_gazetteer", "5-digit county FIPS code (state + county)."),
-        _field("name", "County", "text", None, "neutral", "census_gazetteer", "County or county-equivalent name."),
-        _field("state", "State", "text", None, "neutral", "census_gazetteer", "State postal abbreviation."),
-        _field("population", "Population", "int", "people", "neutral", "acs_5yr", "Total population (ACS B01003)."),
-        _field("land_km2", "Land area", "km2", "km²", "neutral", "census_gazetteer", "Land area (Census Gazetteer ALAND)."),
-        _field("density", "Density", "float", "people / km²", "neutral", "acs_5yr",
-               "Residents per km² of land: ACS population ÷ Gazetteer land area."),
-    ]
-    for key, lid in METRICS.items():
-        meta = COUNTY_LENSES[lid][1]
-        out.append(_field(key, meta["name"], meta["format"], meta["unit"], meta["higher_is"], "acs_5yr",
-                          _county_text(meta["description"])))
-    for key, (_, label, desc) in LAND.items():
-        out.append(_field(key, label, "pct", "share of land", "neutral", "nlcd", desc + LAND_NOTE))
-    out.append(_field("cbsa", "Metro area", "text", None, "neutral", "cbsa_delineation",
-                      "cities.json id of the metro or micro area the county belongs to (OMB delineation); "
-                      "null if none, or if that area is too small for ACS 1-year data."))
-    out.append(_field("cell", "Map hex", "int", None, "neutral", "census_gazetteer",
-                      "A representative US land hex: the one nearest the county's Gazetteer centre point (in its own "
-                      "state where possible). Lets a county smaller than a hex still be found on the map."))
-    out += community_fields()
-    return out
+    return [f.meta() for f in FIELDS]
 
 
-def community_fields() -> list[dict]:
-    """Faith, wellbeing, disaster and veteran columns, after `cell` (see docs/DATA_CONTRACTS.md counties.json)."""
-    cats = "; ".join(f"{c['id']} = {c['name']}" for c in FAITH_CATEGORIES)
-    return [
-        _field("faith", "Faith", "float", "adherents per 100 residents", "neutral", "usrc_2020",
-               "Religious adherents reported by congregations in the county ÷ 2020 population × 100 (2020 U.S. "
-               "Religion Census, via ARDA). Can exceed 100 where a congregation draws from neighbouring counties. "
-               + FAITH_NOTE),
-        _field("faith_tradition", "Largest tradition", "text", None, "neutral", "usrc_2020",
-               f"The religious tradition with the most adherents in 2020 ({cats}); null where none were reported. "
-               + FAITH_NOTE),
-        _field("amenities", "Wellbeing", "float", "index (100 = average county)", "good", "cdc_places",
-               "Health and wellbeing index: 100 − 10 × the mean z-score of the CDC PLACES age-adjusted shares of adults with frequent mental "
-               "distress, depression, fair or poor health and no leisure-time physical activity (z against all "
-               "mapped counties). " + AMENITIES_NOTE),
-        _field("mhlth", "Mental distress", "pct", "adults, age-adjusted", "bad", "cdc_places",
-               "Share of adults reporting 14 or more days of poor mental health in the past 30 (CDC PLACES "
-               "age-adjusted, model-based estimate)."),
-        _field("loneliness", "Loneliness", "pct", "adults, age-adjusted", "bad", "cdc_places",
-               "Share of adults who feel lonely always, usually or sometimes (CDC PLACES age-adjusted, model-based "
-               "estimate). Not published for several states in the 2025 release."),
-        _field("disasters", "Disasters", "int", "major-disaster declarations", "bad", "fema_declarations",
-               "Distinct FEMA major-disaster (DR) declarations naming the county since 2000-01-01, each disaster once; "
-               "Biological (COVID-19), emergency and fire-management declarations excluded. " + DISASTERS_NOTE),
-        _field("veterans", "Veterans", "int", "people", "neutral", "acs_5yr",
-               "Civilian veterans aged 18 and over (ACS B21001 line 2)."),
-        _field("veterans_pct", "Veterans share", "pct", "of civilian adults", "neutral", "acs_5yr",
-               "Veterans among the civilian population aged 18 and over (ACS B21001 line 2 ÷ line 1)."),
-        _field("armed_forces", "Armed forces", "int", "people", "neutral", "acs_5yr",
-               "Residents aged 16 and over on active duty in the armed forces, counted where they live (ACS B23025 line 6)."),
-        _field("armed_forces_pct", "Armed forces share", "pct", "of people 16+", "neutral", "acs_5yr",
-               "Active-duty armed forces among residents aged 16 and over (ACS B23025 line 6 ÷ line 1)."),
-    ]
-
-
-def community_values(geoids: list[str], acs: dict) -> dict[str, dict]:
-    """geoid → the community_fields() column values (null where the source has no data or its interim is missing)."""
-    usrc, places, fema = _optional("usrc_2020"), _optional("cdc_places"), _optional("fema_declarations")
-    pl = places["data"]["counties"] if places else {}
-    amen = amenities_by_county(pl, geoids)[0] if places else {}
-    decl = county_declarations(fema["data"], geoids) if fema else {}
-    out = {}
-    for g in geoids:
-        rec = acs.get("0500000US" + g, {})
-        fc = faith_county(usrc["data"]["counties"].get(g)) if usrc else None
-        trad = dominant_tradition(fc["trad"]) if fc else None
-        p = pl.get(g) or {}
-        vet = rec.get("B21001_002")
-        af = rec.get("B23025_006")
-        out[g] = {
-            "faith": round(fc["faith"], 1) if fc else None,
-            "faith_tradition": FAITH_CATEGORIES[trad]["id"] if trad is not None else None,
-            "amenities": round(amen[g], 1) if amen.get(g) is not None else None,
-            "mhlth": round(p["mhlth"] / 100, 4) if p.get("mhlth") is not None else None,
-            "loneliness": round(p["loneliness"] / 100, 4) if p.get("loneliness") is not None else None,
-            "disasters": decl[g]["total"] if g in decl else None,
-            "veterans": round(vet) if vet is not None else None,
-            "veterans_pct": _round(veterans_share(rec), "pct"),
-            "armed_forces": round(af) if af is not None else None,
-            "armed_forces_pct": _round(ratio(rec, ["B23025_006"], "B23025_001"), "pct"),
-        }
-    return out
-
-
-def _round(v, fmt):
-    if v is None:
-        return None
+def _round(v, fmt: str):
+    if v is None or isinstance(v, str):
+        return v
     if fmt == "pct":
         return round(v, 4)
-    return round(v, 1) if abs(v) < 1000 else round(v)
+    if fmt in ("int", "krw"):
+        return round(v)
+    return round(v, 3) if abs(v) < 10 else round(v, 1) if abs(v) < 1000 else round(v)
 
 
-def build() -> None:
-    world = load_interim("_world")
-    gaz = load_interim("census_gazetteer")["counties"]
-    acs_payload = load_interim_payload("acs_5yr")
-    acs = acs_payload["data"]["geos"]
-    deline = load_interim("cbsa_delineation")
-    city_ids = {c["id"] for c in json.loads((WEB_DATA / "cities.json").read_text())}
-    cbsa_of = {g: code for code, geoids in deline["counties"].items() if code in city_ids for g in geoids}
+def unit_values(raw: dict) -> dict:
+    """Every computed column of one unit (the columns build() fills in itself are absent)."""
+    return {f.key: _round(f.value(raw), f.format) for f in FIELDS if f.value}
+
+
+@dataclass(frozen=True)
+class _Unit:
+    id: str
+    counties: tuple[str, ...]
+
+
+def unit_points(bounds: dict, dong_pop: dict, proj: MapProjection) -> dict[str, dict]:
+    """geoid → {x, y (map units), km2, name}: the centre of its residents and its area."""
+    where = city_positions([_Unit(c["geoid"], (c["geoid"],)) for c in bounds["counties"]], bounds, dong_pop, proj)
+    area: Counter = Counter()
+    for d in bounds["dongs"]:
+        area[d["county"]] += outline_centre([[proj(lon, lat) for lon, lat in r] for r in d["rings"]])[2]
+    km2_per_unit2 = geo.km(1.0) ** 2
+    return {c["geoid"]: {"x": round(where[c["geoid"]][0], 2), "y": round(where[c["geoid"]][1], 2),
+                         "km2": round(area[c["geoid"]] * km2_per_unit2, 2), "name": c["name"]}
+            for c in bounds["counties"]}
+
+
+def land_shares(world: dict) -> list[dict]:
+    """Per world county index: {key: share 0..1} over the hex samples that fall in it ({} when none does)."""
     pct, cover = world.get("pct"), world.get("cover")
-    proj, grid, owner = MapProjection(**world["projection"]), HexGrid(**world["grid"]), world["owner"]
-    state_idx = {fips: k for k, fips in enumerate(world["states"])}
-
-    def rep_cell(geoid, g):
-        if g.get("lon") is None or g.get("lat") is None:
-            return None
-        x, y = proj(g["lon"], g["lat"])
-        c = nearest_land(grid, owner, max(grid.cell_at(x, y), 0), x, y, state_idx.get(geoid[:2], -9))
-        return c if c >= 0 else None
-
-    # Land shares: sum each sample's hex share, per county.
-    land_sum = [Counter() for _ in world["counties"]]
-    land_n = Counter()
+    sums = [Counter() for _ in world["counties"]]
+    hits: Counter = Counter()
     if pct and cover:
         for cell, s in enumerate(world["county_samples"]):
             if not s or not cover[cell] or world["owner"][cell] < 0:
@@ -178,36 +333,46 @@ def build() -> None:
             for k in s:
                 if k < 0:
                     continue
-                land_n[k] += 1
-                for key, (pk, _, _) in LAND.items():
-                    land_sum[k][key] += pct[pk][cell]
+                hits[k] += 1
+                for key, (pkeys, _, _) in LAND.items():
+                    sums[k][key] += sum(pct[p][cell] for p in pkeys)
+    return [{key: round(sums[k][key] / hits[k] / 100, 4) for key in LAND} if hits[k] else {} for k in range(len(sums))]
 
-    extra = community_values(world["counties"], acs)
-    fs = fields()
-    columns = [f["key"] for f in fs]
-    fmt = {f["key"]: f["format"] for f in fs}
-    rows, no_acs = [], []
+
+def build() -> None:
+    world = load_interim("_world")
+    bounds = load_interim("kr_boundaries")
+    pop_payload = load_interim_payload("mois_population")
+    units = Units()
+    proj, grid, owner = MapProjection(**world["projection"]), HexGrid(**world["grid"]), world["owner"]
+    state_idx = {fips: k for k, fips in enumerate(world["states"])}
+    abbr = {s["fips"]: s["abbr"] for s in bounds["states"]}
+    by_geoid = {c["geoid"]: c for c in bounds["counties"]}
+    city_of = {g: c.id for c in cities_of(bounds) for g in c.counties}
+    points = unit_points(bounds, units.population["dongs"], proj)
+    save_interim("_county_points", {"counties": points})
+    land = land_shares(world)
+
+    columns = [f.key for f in FIELDS]
+    rows = []
     for k, geoid in enumerate(world["counties"]):
-        g = gaz.get(geoid, {})
-        rec = acs.get("0500000US" + geoid, {})
-        pop = rec.get("B01003_001")
-        if pop is None:
-            no_acs.append(geoid)
-        area = g.get("aland_km2")
+        c, p = by_geoid[geoid], points[geoid]
+        v = unit_values(units.raw(geoid))
+        cell = grid.cell_at(p["x"], p["y"])
+        if cell < 0 or owner[cell] < 0:
+            cell = nearest_land(grid, owner, max(cell, 0), p["x"], p["y"], state_idx[c["state_fips"]])
         row = {
-            "geoid": geoid, "name": g.get("name"), "state": g.get("usps"),
-            "population": round(pop) if pop is not None else None,
-            "land_km2": round(area, 1) if area else None,
-            "density": round(pop / area, 1) if pop is not None and area else None,
-            **{key: _round(COUNTY_LENSES[lid][0](rec), fmt[key]) if pop is not None else None for key, lid in METRICS.items()},
-            **{key: (round(land_sum[k][key] / land_n[k] / 100, 4) if land_n[k] else None) for key in LAND},
-            "cbsa": cbsa_of.get(geoid),
-            "cell": rep_cell(geoid, g),
-            **extra[geoid],
+            **v, "geoid": geoid, "name": c["name"], "state": abbr[c["state_fips"]],
+            "land_km2": p["km2"] or None,
+            "density": _round(share(v["population"], p["km2"]), "float"),
+            **{key: land[k].get(key) for key in LAND},
+            "cbsa": city_of.get(geoid), "cell": cell if cell >= 0 else None,
         }
-        rows.append([row[c] for c in columns])
+        rows.append([row[col] for col in columns])
 
-    write_web("counties.json", {"vintage": acs_payload["vintage"], "fields": fs, "columns": columns, "rows": rows})
-    in_cbsa = sum(1 for r in rows if r[columns.index("cbsa")])
-    print(f"    {len(rows)} counties, {in_cbsa} in a cities.json CBSA, {sum(1 for k in range(len(rows)) if not land_n[k])} without land shares"
-          + (f"; no ACS row for {', '.join(no_acs[:5])}" if no_acs else ""))
+    write_web("counties.json", {"vintage": pop_payload["vintage"], "fields": fields(), "columns": columns, "rows": rows})
+    empty = {col: sum(1 for r in rows if r[j] is None) for j, col in enumerate(columns)}
+    total_km2 = sum(p["km2"] for p in points.values())
+    print(f"    {len(rows)} 시군구 × {len(columns)} columns; total area {total_km2:,.0f} km²")
+    gaps = ", ".join(f"{col} {n}" for col, n in empty.items() if n)
+    print(f"    units without a value: {gaps or 'none'}")
