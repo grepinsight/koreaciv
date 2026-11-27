@@ -52,11 +52,11 @@ KINDS = [
             "소분류 입시/교과학원(중분류 일반 교육)이며 입시, 보습, 교과 학원이 여기에 듭니다. 외국어, 음악, 미술, 태권도 "
             "학원은 다른 분류라서 세지 않습니다")),
     Kind("cafes", ("I21201",), bi("Cafés", "카페"),
-         bi("the class 카페 (비알코올 음료점)", "소분류 카페(중분류 비알코올)")),
+         bi("the class 카페 (비알코올 음료점)", "소분류 카페(중분류 비알코올)입니다")),
     Kind("chicken", ("I21006",), bi("Fried-chicken shops", "치킨집"),
-         bi("the class 치킨 (기타 간이 음식점)", "소분류 치킨(중분류 기타 간이)")),
+         bi("the class 치킨 (기타 간이 음식점)", "소분류 치킨(중분류 기타 간이)입니다")),
     Kind("convenience", ("G20405",), bi("Convenience stores", "편의점"),
-         bi("the class 편의점 (종합 소매)", "소분류 편의점(중분류 종합 소매)")),
+         bi("the class 편의점 (종합 소매)", "소분류 편의점(중분류 종합 소매)입니다")),
     Kind("clinics", ("Q101", "Q102"), bi("Hospitals and clinics", "병의원"),
          bi("every class under 병원 and 의원, dental and Korean-medicine clinics included; pharmacies and 유사 "
             "의료업 are not",

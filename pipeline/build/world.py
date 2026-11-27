@@ -56,7 +56,7 @@ WATER_TABLE = [
         "육각형의 표본점 7개(중심과 둘레 6개) 가운데 4개 이상이 행정동 경계나 Natural Earth 국가 경계 안에 들거나, "
         "토지피복 점 92개 가운데 절반 이상이 행정동 경계 안에 들면 육지입니다. 행정동 경계는 해안선을 따르므로 해안은 "
         "이 경계로 정하고 고도는 보지 않습니다. 다만 경계 안에 든 점의 절반 이상이 토지피복에서 수면이거나, 수면이 아닌 "
-        "땅이 육각형 전체 점의 4분의 1에 못 미치면 물로 둡니다. 주민등록 인구가 km²당 "
+        "땅이 육각형 전체 점의 4분의 1에 못 미치면 물로 둡니다. 주민등록인구가 km²당 "
         f"{CITY_DENSITY_KM2:,}명 이상인 읍면동 안의 수면은 땅으로 셉니다. 토지피복의 수면 자료가 송도 같은 매립지보다 "
         "오래되었기 때문입니다.")},
     {"id": OCEAN, "name": bi("Ocean", "대양"), "color": "#1b4266", "rule": bi(
@@ -103,7 +103,7 @@ KNOWN_APPROXIMATIONS = bi(
     "해안의 알려진 근사입니다. 육각형 세 칸은 땅이 면적의 절반에 못 미치지만 그 땅에 논밭과 마을이 있어 육지로 둡니다. "
     "새만금 방조제 안쪽 동진강 하구(김제, 땅 34%), 곰소만(부안, 43%), 김포 하성면의 한강 하구(41%)입니다. 당진 송산면의 "
     "한 칸은 표본점 7개가 모두 면 안에 있는데도 물로 그립니다. 토지피복의 수면 자료가 정확히 절반을 덮기 때문입니다. "
-    "수면 자료가 만들어진 뒤 산업용으로 매립되었고 주민등록 인구가 적은 땅이기 때문으로 보입니다.",
+    "수면 자료가 만들어진 뒤 산업용으로 매립되었고 주민등록인구가 적은 땅이기 때문으로 보입니다.",
 )
 
 WATER_NOTE = join([
@@ -123,8 +123,8 @@ WATER_NOTE = join([
        "only for this reason as built-up land. Reclaimed ground where few people are registered (industrial estates, "
        "port yards) stays water when the mask covers at least half of it.",
        f"매립지: MODIS의 수면은 2000년 무렵의 자료라서 그 뒤에 바다를 메운 송도 같은 곳이 수면으로 남아 있습니다. 그 "
-       f"점이 속한 읍면동의 주민등록 인구(행정안전부)가 경계 면적 km²당 {CITY_DENSITY_KM2:,}명 이상이면 그 수면을 땅으로 "
-       "세고, 이 이유만으로 육지가 된 육각형에서는 시가지로 셉니다. 주민등록 인구가 적은 매립지(산업단지, 항만 부지)는 "
+       f"점이 속한 읍면동의 주민등록인구(행정안전부)가 경계 면적 km²당 {CITY_DENSITY_KM2:,}명 이상이면 그 수면을 땅으로 "
+       "세고, 이 이유만으로 육지가 된 육각형에서는 시가지로 셉니다. 주민등록인구가 적은 매립지(산업단지, 항만 부지)는 "
        "수면 자료가 절반 이상을 덮으면 물로 남습니다."),
     bi("The 행정동 outlines and Natural Earth don't meet exactly along the DMZ: a sea hex whose ETOPO 2022 mean is above "
        "sea level (and under half of its samples below it) becomes land when at least 4 of its 6 neighbours are land, "
