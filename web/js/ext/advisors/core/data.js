@@ -69,13 +69,16 @@ export function buildData(app) {
 
   // --- fields ---------------------------------------------------------------------------------------------------
   const F = (key, label, format, o = {}) => ({ key, label, format, unit: o.unit || null, higher_is: o.higher_is || "neutral", source: o.source || "", description: o.description || "", lens: o.lens || null, group: o.group || tr("advisors.data_economy"), derived: !!o.derived });
+  const partYields = (nation.yields || []).filter((y) => y.key !== "gold");
   const econFields = () => [
     F("population", tr("advisors.data_population"), "int", { unit: "people", source: "mois_population", group: tr("advisors.data_people"), description: tr("advisors.data_registered_residents", { vintage }), lens: "density" }),
     F("growth", tr("advisors.data_growth"), "signed", { unit: tr("advisors.data_population_change"), higher_is: "neutral", source: "mois_population", group: tr("advisors.data_people"), description: tr("advisors.data_change_in_registered_residents", { growth_years: (nat.growth_years || []).join("–") }) }),
     F("gdp", "GDP", "money", { unit: tr("advisors.data_won_per_year"), source: "kosis_grdp", description: tr("advisors.data_gross_regional_domestic_product", { gdp_vintage: nation.gdp_vintage || "GRDP" }) }),
     F("gdp_pc", tr("advisors.data_gdp_per_person"), "krw", { unit: tr("advisors.data_won_per_resident"), higher_is: "good", source: "kosis_grdp", description: tr("advisors.data_grdp_registered_residents_output") }),
-    F("employed", tr("advisors.data_workers"), "int", { unit: tr("advisors.data_workers_at_establishments"), source: "kosis_jobs", description: tr("advisors.data_people_working_at_establishments_3", { jobs_vintage: nation.jobs_vintage || tr("advisors.data_jobs_survey") }) }),
-    ...(nation.yields || []).filter((y) => !["usd", "krw"].includes(y.unit)).map((y) => F(`y_${y.key}`, tr("advisors.yield_workers", { label: y.label }), "int", { unit: tr("advisors.unit_workers"), source: y.key === "food" ? "kosis_farm" : "kosis_jobs", group: tr("advisors.data_yields"), description: y.description })),
+    F("employed", tr("advisors.data_workers"), "int", { unit: tr("advisors.data_workers_at_establishments"), source: "kosis_economic_census", description: tr("advisors.data_people_working_at_establishments_3", { jobs_vintage: nation.jobs_vintage || tr("advisors.data_jobs_survey") }) }),
+    // Gold is the gdp column; the other four yields are parts of it, in won.
+    ...partYields.map((y) => F(`y_${y.key}`, tr("advisors.yield_value", { label: y.label }), "money", { unit: tr("advisors.data_won_per_year"), source: "kosis_grdp", group: tr("advisors.data_yields"), description: y.description })),
+    F("farm_workers", tr("advisors.data_farm_workers"), "int", { unit: tr("advisors.data_farm_workers_unit"), source: "kosis_farm", group: tr("advisors.data_land"), description: tr("advisors.land_farm_workers_are_members") }),
   ];
   const rollupFields = () => counties ? [...ROLLUP.map((k) => {
     const f = counties.fields.find((x) => x.key === k);
@@ -157,7 +160,8 @@ export function buildData(app) {
     gdp: o.gdp ?? o.yields?.gold ?? null,
     gdp_pc: ratio(o.gdp ?? o.yields?.gold, o.population),
     employed: o.employed ?? null,
-    ...Object.fromEntries((nation.yields || []).filter((y) => !["usd", "krw"].includes(y.unit)).map((y) => [`y_${y.key}`, o.yields?.[y.key] ?? null])),
+    ...Object.fromEntries(partYields.map((y) => [`y_${y.key}`, o.yields?.[y.key] ?? null])),
+    farm_workers: o.farm ? Object.values(o.farm).reduce((sum, v) => sum + (fin(v) ? v : 0), 0) : null,
   });
 
   // --- resources by place ---------------------------------------------------------------------------------------

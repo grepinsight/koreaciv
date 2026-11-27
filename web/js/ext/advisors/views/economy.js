@@ -202,7 +202,7 @@ export function mount(ctx) {
   }
   setIndustry(industry);
 
-  el.insertAdjacentHTML("beforeend", sourcesHtml(data, ["kosis_grdp", "kosis_jobs", "mois_population"], [
+  el.insertAdjacentHTML("beforeend", sourcesHtml(data, ["kosis_grdp", "kosis_economic_census", "mois_population"], [
     tr("advisors.economy_grdp_and_workers_are"),
     tr("advisors.economy_grdp_is_while_population", { gdp_vintage: esc(nation.gdp_vintage || ""), vintage: esc(nation.vintage || "") }),
     tr("advisors.economy_a_city_s_grdp"),

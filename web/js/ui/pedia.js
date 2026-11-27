@@ -52,6 +52,7 @@ export function initPedia(data) {
       ${h2("y-production", "⚙️", t("almanac.page_yields"))}
       <p>${t("almanac.yields_p")}</p>
       <table>${data.nation.yields.map((y) => `<tr><td class="ic" style="color:${esc(y.color)}">${glyph(y, 26)}</td><td><b style="color:${esc(y.color)}">${esc(y.key === "gold" ? t("panel.gdp_paren", { label: y.label }) : y.label)}</b><br>${esc(y.description)}</td></tr>`).join("")}</table>
+      ${data.nation.yield_parts?.note ? `<p>${esc(data.nation.yield_parts.note)}</p>` : ""}
       <h4>${t("almanac.industries")}</h4>
       <p>${t("almanac.industries_p")}</p>
       ${industryTable(t("almanac.th_jobs"), data.nation.industries)}${industryTable(t("almanac.th_gdp"), data.nation.gdp_industries)}

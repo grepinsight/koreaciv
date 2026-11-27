@@ -15,11 +15,9 @@ const board = (key, mode, tab) => buildReport(key, data).boards.modes.find((m) =
 assert.deepEqual(statDefs(data.nation).map((d) => d.key), ["population", "food", "production", "gold", "science", "culture"]);
 assert.equal(statDefs({ ...data.nation, nation: { ...data.nation.nation, unemployment: 0.03 } }).at(-1).key, "unemployment");
 
-// Each yield cites the table its numbers come from.
+// Every yield is value added from the regional accounts and cites that table.
 const source = Object.fromEntries(statDefs(data.nation).map((d) => [d.key, d.source]));
-assert.match(source.gold, /DT_1C91/);
-assert.match(source.food, /DT_1AG25204/);
-assert.match(source.production, /DT_118N_SAUPM78/);
+for (const key of ["food", "production", "gold", "science", "culture"]) assert.match(source[key], /DT_1C91/, key);
 assert.match(source.population, /주민등록/);
 
 // Gold: won, 서울 first among cities, and every ranked city is a 시 or a metropolitan city (a 군 is not ranked).
@@ -32,20 +30,28 @@ for (const key of ["gold", "food", "production", "population"]) {
 }
 assert.equal(gold.breakdown.groups[0].rows[0].label, "Manufacturing");
 
-// Food is counted per resident (farm-household members), not as a share of the jobs at establishments.
-const food = buildReport("food", data);
-assert.ok(!food.context.some((line) => /jobs at establishments/.test(line)), food.context.join(" | "));
-assert.deepEqual(food.breakdown.groups[0].rows.map((r) => r.label), ["Farming", "Forestry", "Fishing"]);
-const top = board("food", "rel", "metros")[0];
-const city = cityById.get(top.ref);
-const national = data.nation.nation.yields.food / data.nation.nation.population;
-assert.ok(Math.abs(top.value - city.yields.food / city.population / national) < 1e-9);
-assert.match(top.sub, /per 1,000 residents/);
-assert.ok(top.sub.startsWith(city.states[0]), "the 시도 stays beside the city's name");
-
-// Production is a share of jobs, and industrial cities lead it.
-const production = buildReport("production", data);
-assert.ok(production.context.some((line) => /of the .* jobs at establishments/.test(line)));
-assert.ok(board("production", "rel", "metros").slice(0, 3).some((r) => ["아산", "구미", "화성"].includes(r.name)));
+// Food, Production, Science and Culture are parts of Gold: won, broken down by their own industries only.
+const N = data.nation.nation;
+const won = (v) => Math.round(v / 1e10) / 100; // 조, to two places
+assert.deepEqual(["food", "production", "gold", "science", "culture"].map((k) => won(N.yields[k])), [34.96, 769.35, 2411.86, 417.2, 136.09]);
+for (const key of ["food", "production", "science", "culture"]) {
+  const rep = buildReport(key, data);
+  const def = data.nation.yields.find((y) => y.key === key);
+  assert.match(rep.totalText, /^₩[\d,.]+조$/, key);
+  const rows = rep.breakdown.groups[0].rows;
+  assert.equal(rows.length, def.gdp_industries.length, `${key}: only its own industries`);
+  assert.ok(Math.abs(rows.reduce((a, r) => a + r.value, 0) - N.yields[key]) < 1e6, `${key}: its industries add up to it`);
+  for (const r of rows) assert.ok(r.value <= N.yields[key], `${key}: ${r.label} is a part, never more than the whole`);
+  assert.equal(rep.breakdown.note, data.nation.yield_parts.note, `${key}: says how the parts relate to Gold`);
+  // The leaderboards rank the yield itself, in total and per resident.
+  const top = board(key, "abs", "metros")[0], city = cityById.get(top.ref);
+  assert.equal(top.value, city.yields[key]);
+  assert.ok(data.cities.every((c) => c.metro === false || !(c.yields[key] > top.value)), `${key}: the largest city leads`);
+  const per = board(key, "rel", "metros")[0], pc = cityById.get(per.ref);
+  assert.ok(Math.abs(per.value - pc.yields[key] / pc.population) < 1e-6);
+}
+assert.equal(board("science", "abs", "metros")[0].name, "서울");
+assert.equal(board("culture", "abs", "metros")[0].name, "서울");
+assert.equal(board("production", "abs", "metros")[0].name, "화성");
 
 console.log("yieldReport: ok");

@@ -46,10 +46,8 @@ export function fmtStat(def, v) {
   return compact(v);
 }
 
-// Which of nation.json's vintages a yield's numbers come from: GDP, the farm census (a yield counted per resident)
-// or the establishment survey.
-const yieldSource = (nation, y) =>
-  (isMoney(y.unit) ? nation.gdp_vintage : y.per === "population" ? nation.farm_vintage : nation.jobs_vintage) || nation.vintage || "";
+// Every yield is value added from the regional accounts, so each cites the GRDP vintage.
+const yieldSource = (nation) => nation.gdp_vintage || nation.vintage || "";
 
 // Every top-bar stat in display order: population, the yields from nation.json, and unemployment when the data
 // build has a labour-force table (none yet: the stat is then left out, not shown as a dash).
@@ -63,7 +61,7 @@ export function statDefs(nation) {
     yield: y,
     unit: y.unit,
     description: y.description || "",
-    source: yieldSource(nation, y),
+    source: yieldSource(nation),
     value: y.key === "gold" ? n.gdp ?? n.yields?.gold ?? null : n.yields?.[y.key] ?? null,
   }));
   const unemployment = {
@@ -158,8 +156,8 @@ export function buildReport(key, { nation, states, cities, lenses } = {}) {
 
   if (key === "population") reportPopulation(rep, n, st, metros);
   else if (key === "unemployment") reportUnemployment(rep, n, st, metros);
-  else if (isMoney(def.unit)) reportGold(rep, nation, n, st, metros);
-  else reportJobs(rep, def, nation, n, st, metros);
+  else if (key === "gold") reportGold(rep, nation, n, st, metros);
+  else reportPart(rep, def, nation, n, st, metros);
   return rep;
 }
 
@@ -249,72 +247,36 @@ function reportGold(rep, nation, n, st, metros) {
   ];
 }
 
-// The parts of a yield that is not a sum of job sections: the farm census splits Food by main field of work.
-const FARM_PARTS = [["farming", "🌾"], ["forestry", "🌲"], ["fishing", "🎣"]];
-
-function reportJobs(rep, def, nation, n, st, metros) {
+// Food, Production, Science and Culture: each is the value added by some of the regional accounts' industries
+// (yield.gdp_industries), a part of Gold. The report shows those industries, and ranks places by the yield itself.
+function reportPart(rep, def, nation, n, st, metros) {
   const key = def.key;
-  // A yield counted per resident (Food: farm-household members) is not a share of the jobs at establishments.
-  const perResident = def.yield?.per === "population";
-  const baseOf = (o) => (perResident ? o.population : o.employed);
-  const nShare = ratio(rep.total, baseOf(n));
-  if (nShare != null && !perResident) rep.context.push(t("report.share_of_jobs_total", { share: pct(nShare), jobs: compact(n.employed) }));
-  const per1k = ratio(rep.total, n.population);
-  if (per1k != null) rep.context.push(t("report.per_1000", { n: Math.round(per1k * 1000) }));
+  const gold = n.gdp ?? n.yields?.gold;
+  const goldLabel = (nation.yields || []).find((y) => y.key === "gold")?.label || "";
+  const share = ratio(rep.total, gold);
+  if (share != null) rep.context.push(t("report.part_of_gold", { share: pct(share), gold: goldLabel }));
+  const perResident = (o) => ratio(o.yields?.[key], o.population);
+  if (perResident(n) != null) rep.context.push(t("report.part_per_resident", { value: money(perResident(n)) }));
+  if (n.gdp_year) rep.context.push(t("report.year_prices", { year: n.gdp_year }));
 
-  const inds = Array.isArray(def.yield?.industries) ? def.yield.industries : [];
-  const gdpInds = Array.isArray(def.yield?.gdp_industries) ? def.yield.gdp_industries : inds;
-  const gdpOf = gdpInds.map((k) => n.gdp_by_industry?.[k]);
-  if (gdpInds.length && gdpOf.every(fin) && fin(n.gdp)) {
-    const sum = gdpOf.reduce((a, b) => a + b, 0);
-    const what = gdpInds.map((k) => industryLabel(nation, k, true).label.toLowerCase()).join(", ");
-    const id = `report.gdp_${gdpInds.length > 1 ? "many" : "one"}${n.gdp_year ? "_year" : ""}`;
-    rep.context.push(t(id, { what, sum: money(sum), share: pct(sum / n.gdp), year: n.gdp_year }));
-  }
-  // The counts and the GDP figures come from different tables: credit both.
-  if (gdpInds.some((k) => fin(n.gdp_by_industry?.[k])) && nation.gdp_vintage && nation.gdp_vintage !== rep.source) {
-    rep.source = rep.source ? t("report.src_workers_gdp", { workers: rep.source, gdp: nation.gdp_vintage }) : t("report.src_gdp_only", { gdp: nation.gdp_vintage });
-  }
-  const farmRows = perResident && n.farm
-    ? FARM_PARTS.filter(([k]) => fin(n.farm[k])).map(([k, emoji]) => ({
-        label: t(`report.${k}`), full: t(`report.${k}`), iconId: null, emoji, value: n.farm[k], text: compact(n.farm[k]),
-        sub: rep.total ? t("report.of_total", { share: pct(n.farm[k] / rep.total) }) : "",
-      }))
-    : [];
-  const rows = farmRows.length ? farmRows : inds
-    .map((k) => {
-      const v = n.jobs?.[k];
-      if (!fin(v)) return null;
-      const { label, full } = industryLabel(nation, k);
-      const s = ratio(v, n.employed);
-      const g = n.gdp_by_industry?.[k];
-      const sub = [s != null ? t("report.of_all_jobs", { share: pct(s) }) : "", fin(g) ? t("report.gdp_amount", { value: money(g) }) : ""].filter(Boolean).join(", ");
-      return { label, full, iconId: industryIcon(k), emoji: DISTRICT_ICON[k] || "•", value: v, text: compact(v), sub };
-    })
-    .filter(Boolean)
-    .sort((a, b) => b.value - a.value);
-  if (rows.length) {
-    rep.breakdown = farmRows.length
-      ? { title: t("report.by_field"), note: t("report.by_field_note"), groups: [{ rows }] }
-      : { title: t("report.by_industry"), note: t("report.by_industry_note"), groups: [{ rows }] };
-  }
+  const rows = (def.yield?.gdp_industries || [])
+    .map((k) => [k, n.gdp_by_industry?.[k]])
+    .filter(([, v]) => fin(v))
+    .sort((x, y) => y[1] - x[1])
+    .map(([k, v]) => {
+      const { label, full } = industryLabel(nation, k, true);
+      const sub = t("report.part_row", { part: pct(ratio(v, rep.total) ?? 0), gold: pct(ratio(v, gold) ?? 0) });
+      return { label, full, iconId: industryIcon(k), emoji: DISTRICT_ICON[k] || "•", value: v, text: money(v), sub };
+    });
+  if (rows.length) rep.breakdown = { title: t("report.part_industries"), note: nation.yield_parts?.note || "", groups: [{ rows }] };
 
-  const y = (o) => o.yields?.[key];
-  const lq = (o) => (nShare ? ratio(ratio(y(o), baseOf(o)), nShare) : null);
-  const shareSub = (o) => {
-    const s = ratio(y(o), baseOf(o));
-    return s == null ? "" : perResident ? t("report.per_1000", { n: Math.round(s * 1000) }) : t("report.share_of_jobs", { share: pct(s) });
-  };
-  const fmtLq = (v) => `×${v.toFixed(2)}`;
-  const exactLq = (v) => `×${v.toFixed(3)}`;
+  const total = (o) => o.yields?.[key];
+  const o = { fmt: money, exact: moneyFull };
   rep.boards.modes = [
-    { id: "abs", label: t("report.mode_most_workers"), states: rank(st, y), metros: rank(metros, y) },
+    { id: "abs", label: t("report.mode_largest_value"), states: rank(st, total, o), metros: rank(metros, total, o) },
     {
-      id: "rel", label: t("report.mode_specialisation"),
-      hint: perResident
-        ? t("report.hint_spec_resident", { label: def.label, n: Math.round((nShare || 0) * 1000), min: compact(METRO_MIN) })
-        : t("report.hint_spec_jobs", { label: getLang() === "en" ? String(def.label).toLowerCase() : def.label, share: pct(nShare), min: compact(METRO_MIN) }),
-      states: rank(st, lq, { fmt: fmtLq, exact: exactLq, subOf: shareSub }), metros: rank(metros, lq, { fmt: fmtLq, exact: exactLq, subOf: shareSub, min: METRO_MIN }),
+      id: "rel", label: t("report.mode_per_resident"), hint: t("report.hint_part", { min: compact(METRO_MIN) }),
+      states: rank(st, perResident, o), metros: rank(metros, perResident, { ...o, min: METRO_MIN }),
     },
   ];
 }

@@ -62,13 +62,13 @@ export function scienceLens(data) {
     const { app, cellMetro } = data;
     const n = app.w.grid.size, owner = app.w.raw.owner;
     const values = new Array(n).fill(null);
-    const share = (c) => (fin(c.yields?.science) && c.employed > 0 ? c.yields.science / c.employed : null);
+    const share = (c) => (fin(c.yields?.science) && c.gdp > 0 ? c.yields.science / c.gdp : null);
     for (const [cell, city] of cellMetro) if (owner[cell] >= 0) values[cell] = share(city);
     const sci = app.data.nation?.yields?.find((y) => y.key === "science");
     return {
       id: "adv-science-share", group: "knowledge", name: tr("advisors.lenses_science_jobs"),
       icon: "l-degrees", emoji: "🔬", unit: tr("advisors.lenses_of_workers_at_establishments"), format: "pct", scale: "linear",
-      domain: robust(data.levels.metros.rows.map((r) => share(r.ref))), ramp: SCIENCE_RAMP, higher_is: "neutral", source: "kosis_jobs",
+      domain: robust(data.levels.metros.rows.map((r) => share(r.ref))), ramp: SCIENCE_RAMP, higher_is: "neutral", source: "kosis_grdp",
       description: tr("advisors.lenses_workers_as_a_share", { sci: sci?.label || tr("advisors.lenses_science") }),
       values,
     };

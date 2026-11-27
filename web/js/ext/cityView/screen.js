@@ -241,7 +241,7 @@ function workforce(m) {
     <h3 id="cv-h-workforce">${icon("y-production", "⚙️", { size: 15 })}${t("city.tab_workforce")}</h3>
     <p class="cv-lead">${t("city.workforce_lead", { n: int(m.city.employed) })}</p>
     <div class="cv-blds">${cards || `<p class="muted cv-note">${t("city.no_industry")}</p>`}</div>
-    <p class="cv-note">${t("city.workforce_note", { vintage: esc(m.nation.vintage) })}</p>
+    <p class="cv-note">${t("city.workforce_note", { vintage: esc(m.nation.jobs_vintage || "") })}</p>
   </section>`;
 }
 
@@ -283,10 +283,10 @@ const COMPARE = {
     ["rank_growth", (c) => (Number.isFinite(c.growth) ? c.growth : null), (v) => signed(v)],
   ],
   yields: [
-    ["cmp_food", (c) => c.yields?.food, compact],
-    ["cmp_production", (c) => c.yields?.production, compact],
-    ["cmp_science", (c) => c.yields?.science, compact],
-    ["cmp_culture", (c) => c.yields?.culture, compact],
+    ["cmp_food", (c) => c.yields?.food, money],
+    ["cmp_production", (c) => c.yields?.production, money],
+    ["cmp_science", (c) => c.yields?.science, money],
+    ["cmp_culture", (c) => c.yields?.culture, money],
   ],
 };
 

@@ -141,7 +141,7 @@ export function mount(ctx) {
 
   // --- who works the land ---------------------------------------------------------------------------------------
   const food = app.data.nation.yields?.find((y) => y.key === "food");
-  const fBody = section(el, { title: tr("advisors.land_who_works_the_land"), note: tr("advisors.land_ranked_by_their_number", { description: esc(food?.description || tr("advisors.land_workers_in_agriculture_forestry")) }) });
+  const fBody = section(el, { title: tr("advisors.land_who_works_the_land"), note: tr("advisors.land_ranked_by_their_number") });
   const fHost = document.createElement("div");
   let fLevel = "states";
   segmented(fBody, { label: tr("advisors.land_areas"), value: fLevel, options: [{ value: "states", label: tr("common.term_state") }, { value: "metros", label: tr("advisors.land_cities") }], onChange: (v) => { fLevel = v; drawFood(); } });
@@ -149,10 +149,10 @@ export function mount(ctx) {
   function drawFood() {
     fHost.innerHTML = "";
     const lv = data.levels[fLevel];
-    const list = topBy(lv.rows, (r) => ratio(r.v.y_food, r.v.population), { n: 10, min: fLevel === "metros" ? 100000 : 0 });
+    const list = topBy(lv.rows, (r) => ratio(r.v.farm_workers, r.v.population), { n: 10, min: fLevel === "metros" ? 100000 : 0 });
     barList(fHost, {
       rank: true, ariaLabel: tr("advisors.land_farm_forestry_and_fishing"),
-      rows: list.map((x) => ({ key: x.r.key, label: x.r.name, sub: tr("advisors.n_workers", { n: count3(x.r.v.y_food) }), value: x.v, text: pct(x.v), color: food?.color, row: x.r })),
+      rows: list.map((x) => ({ key: x.r.key, label: x.r.name, sub: tr("advisors.n_workers", { n: count3(x.r.v.farm_workers) }), value: x.v, text: pct(x.v), color: food?.color, row: x.r })),
       onHover: (r) => link.hover(r ? rowsHighlight(lv, [r.row]) : null),
       onClick: (r) => lv.focus(r.row),
     });

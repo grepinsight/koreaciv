@@ -18,7 +18,7 @@ export function mount(ctx) {
   const { metros, counties } = data.levels;
   const sci = nation.yields?.find((y) => y.key === "science");
   const usSci = n.yields?.science;
-  const usShare = ratio(usSci, n.employed);
+  const usShare = ratio(usSci, n.gdp);
   const wavg = (k) => {
     if (!counties) return null;
     let a = 0, w = 0;
@@ -27,7 +27,7 @@ export function mount(ctx) {
   };
 
   el.insertAdjacentHTML("beforeend", tiles([
-    { label: tr("advisors.knowledge_science_workers"), value: count3(usSci), sub: tr("advisors.knowledge_of_workers", { us_share: pct(usShare) }), color: sci?.color },
+    { label: tr("advisors.knowledge_science_workers"), value: money(usSci), sub: tr("advisors.knowledge_of_workers", { us_share: pct(usShare) }), color: sci?.color },
     { label: tr("advisors.knowledge_went_to_university_2"), value: pct(wavg("bachelors")), sub: tr("advisors.knowledge_of_people_15_averaged") },
     { label: tr("advisors.knowledge_professionals_2"), value: pct(wavg("professionals")), sub: tr("advisors.knowledge_of_employed_residents") },
   ]));
@@ -58,13 +58,13 @@ export function mount(ctx) {
   sMap.addEventListener("click", () => picker.set("science"));
   sBody.querySelector(".adv-seg")?.after(sMap);
   sBody.appendChild(sHost);
-  const share = (r) => ratio(r.v.y_science, r.v.employed);
+  const share = (r) => ratio(r.v.y_science, r.v.gdp);
   function drawSci() {
     sHost.innerHTML = "";
     const list = mode === "abs" ? topBy(metros.rows, (r) => r.v.y_science, { n: 12 }) : topBy(metros.rows, share, { n: 12, min: METRO_MIN });
     barList(sHost, {
       rank: true, ariaLabel: tr("advisors.knowledge_science_leaders"),
-      rows: list.map((x) => ({ key: x.r.key, label: x.r.name, sub: mode === "abs" ? pct(share(x.r)) : `×${(share(x.r) / usShare).toFixed(2)} KR`, value: x.v, text: mode === "abs" ? count3(x.v) : pct(x.v), color: sci?.color, row: x.r })),
+      rows: list.map((x) => ({ key: x.r.key, label: x.r.name, sub: mode === "abs" ? pct(share(x.r)) : `×${(share(x.r) / usShare).toFixed(2)}`, value: x.v, text: mode === "abs" ? money(x.v) : pct(x.v), color: sci?.color, row: x.r })),
       onHover: (r) => link.hover(r ? rowsHighlight(metros, [r.row]) : null),
       onClick: (r) => metros.focus(r.row),
     });
@@ -73,7 +73,7 @@ export function mount(ctx) {
 
   if (!counties) {
     el.insertAdjacentHTML("beforeend", `<p class="adv-empty pad">${tr("advisors.counties_missing")}</p>`);
-    el.insertAdjacentHTML("beforeend", sourcesHtml(data, ["kosis_jobs"], []));
+    el.insertAdjacentHTML("beforeend", sourcesHtml(data, ["kosis_grdp"], []));
     return {};
   }
 
@@ -143,7 +143,7 @@ export function mount(ctx) {
   });
   ctx.cleanup(() => degTable.destroy());
 
-  el.insertAdjacentHTML("beforeend", sourcesHtml(data, ["kosis_jobs", "kosis_census", "kosis_occupation", "nts_income"], [
+  el.insertAdjacentHTML("beforeend", sourcesHtml(data, ["kosis_grdp", "kosis_census", "kosis_occupation", "nts_income"], [
     tr("advisors.knowledge_science_workers_are_counted"),
     tr("advisors.knowledge_degrees_are_the_census"),
     tr("advisors.knowledge_occupation_shares_come_from"),
