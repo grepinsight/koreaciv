@@ -1,6 +1,7 @@
 // The starting points: a small strip on the first screen with one line per comparison found in the data
 // (app/stories.js). A line flies the camera to the place it names and opens the lens or the panel that shows it.
-// The strip can be closed, stays closed on later visits (localStorage), and comes back from the help sheet.
+// The strip can be closed, stays closed on later visits (localStorage), and comes back from the help sheet. On a
+// wide screen it is a card over the map's top left corner, so once a line is picked it folds to its title.
 import { esc, compact, int } from "../format.js";
 import { icon, glyph } from "../ui/icon.js";
 import { formatLensValue } from "../ui/lenses.js";
@@ -26,7 +27,8 @@ export function initStart(app, { linked = false } = {}) {
   const el = document.getElementById("start");
   if (!el) return { show() {}, hide() {}, get isOpen() { return false; } };
   const { world, cities, nation, lenses, states } = app.data;
-  let wonders = null, counties = null; // both arrive after the first frame
+  let wonders = null, counties = null, districts = null; // all arrive after the first frame
+  let folded = false; // a line was picked: only the title shows (wide screens; css)
   let stories = [];
   let open = false;
   let marked = null; // the highlight a lens story put on the map...
@@ -47,15 +49,21 @@ export function initStart(app, { linked = false } = {}) {
     return lens.format === "float" ? v.toFixed(2) : formatLensValue(lens, v);
   };
   const industry = (key) => String(nation.industries?.[key] || key).replace(/\s*\(.*\)\s*$/, "");
+  // The name of an industry inside an English sentence: "jobs in quarrying & salt", but "IT services" as it is.
+  const inSentence = (name) => (getLang() === "en" && /^[A-Z][a-z]/.test(name) ? name[0].toLowerCase() + name.slice(1) : name);
 
   function line(s) {
     if (s.kind === "lens") {
       const p = { lens: s.lens.name, a: countyName(s.a.county), av: lensNumber(s.lens, s.a.v), b: countyName(s.b.county), bv: lensNumber(s.lens, s.b.v) };
       return { ic: glyph(s.lens, 15), text: t(`start.${s.id}`, p), tip: t("start.tip_lens", { lens: s.lens.name, unit: s.lens.unit, a: p.a }) };
     }
+    if (s.kind === "rate") {
+      const a = countyName(s.a.county);
+      return { ic: glyph(s.lens, 15), text: t("start.shops", { lens: s.lens.name, unit: s.unit, a, av: s.a.v.toFixed(1), nv: s.national.toFixed(1) }), tip: t("start.tip_rate", { lens: s.lens.name, a }) };
+    }
     if (s.kind === "city") {
       const a = placeName(s.city);
-      return { ic: icon("pop", "🏙️", { size: 15 }), text: t("start.specialty", { a, industry: industry(s.industry), lq: int(Math.round(s.lq)) }), tip: t("start.tip_city", { a }) };
+      return { ic: icon("pop", "🏙️", { size: 15 }), text: t("start.specialty", { a, industry: inSentence(s.label || industry(s.industry)), lq: int(Math.round(s.lq)) }), tip: t("start.tip_city", { a }) };
     }
     const a = placeName(s.a);
     return {
@@ -66,8 +74,10 @@ export function initStart(app, { linked = false } = {}) {
   }
 
   function render() {
-    stories = computeStories({ world, cities, nation, lenses, counties, wonders });
+    stories = computeStories({ world, cities, nation, lenses, counties, wonders, districts });
+    el.classList.toggle("folded", folded);
     el.innerHTML = `<span class="st-title">${esc(t("start.title"))}</span>
+      <button type="button" class="st-reopen" aria-expanded="${!folded}" title="${esc(t("start.unfold"))}">${icon("layers", "▤", { size: 13 })}<span>${esc(t("start.title"))}</span><span class="caret" aria-hidden="true">▾</span></button>
       <div class="st-list">${stories.map((s, k) => {
         const l = line(s);
         return `<button type="button" class="st-chip" data-k="${k}" title="${esc(l.tip)}"><span class="st-ic">${l.ic}</span><span class="st-tx">${esc(l.text)}</span></button>`;
@@ -88,11 +98,11 @@ export function initStart(app, { linked = false } = {}) {
   function go(s) {
     unmark();
     const fit = app.cam.fitScale;
-    if (s.kind === "lens") {
+    if (s.kind === "lens" || s.kind === "rate") {
       app.clearSelection();
       app.setLens(s.lens.id);
       const first = cellsOf(s.a.county);
-      marked = { cells: new Set([...first, ...cellsOf(s.b.county)]) };
+      marked = { cells: new Set([...first, ...(s.b ? cellsOf(s.b.county) : [])]) };
       markedLens = s.lens;
       app.setHighlight(marked);
       const b = app.highlightBounds({ cells: new Set(first) });
@@ -107,8 +117,17 @@ export function initStart(app, { linked = false } = {}) {
   }
 
   const sync = () => { el.hidden = !open || !!app.mode || !stories.length; };
+  function fold(on) {
+    folded = on;
+    el.classList.toggle("folded", on);
+    const reopen = el.querySelector(".st-reopen");
+    reopen?.setAttribute("aria-expanded", String(!on));
+    // Where the fold applies (css shows the title button), the focus must not stay on a line that is now hidden.
+    if (on && reopen && getComputedStyle(reopen).display !== "none") reopen.focus({ preventScroll: true });
+  }
   function show() {
     open = true;
+    folded = false;
     store(null);
     draw();
   }
@@ -121,19 +140,23 @@ export function initStart(app, { linked = false } = {}) {
 
   el.addEventListener("click", (e) => {
     if (e.target.closest(".st-close")) return hide();
+    if (e.target.closest(".st-reopen")) return fold(!folded);
     const chip = e.target.closest(".st-chip");
-    if (chip) go(stories[+chip.dataset.k]);
+    if (!chip) return;
+    go(stories[+chip.dataset.k]);
+    fold(true);
   });
   onLangChange(() => { if (open) draw(); });
   app.on("mode", sync);
   // Another lens takes the map: the two outlines belong to the story's lens.
   app.on("lens", (lens) => { if (marked && lens !== markedLens) unmark(); });
-  // The strip is drawn once, when its two files are in (124 KB of JSON, fetched only while it is wanted), so the
-  // lines do not shuffle as they arrive.
+  // The strip is drawn once, when the lens file and its three files are in (77 KB compressed, fetched only while it
+  // is wanted), so the lines do not shuffle as they arrive.
   let loading = null;
-  const load = () => (loading ??= Promise.all([app.loadData("wonders"), app.loadData("counties")]).then(([w, c]) => {
+  const load = () => (loading ??= Promise.all([app.loadData("wonders"), app.loadData("counties"), app.loadData("districts"), app.loadData("lenses")]).then(([w, c, d]) => {
     wonders = w;
     counties = c;
+    districts = d;
   }, () => {}));
   const draw = () => load().then(() => { if (open) { render(); sync(); } });
 

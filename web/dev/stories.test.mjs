@@ -1,16 +1,19 @@
 // The starting points come out of web/data by rule. Run: node web/dev/stories.test.mjs
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { computeStories, countyValues } from "../js/app/stories.js";
+import { computeStories, countyValues, namedSpeciality } from "../js/app/stories.js";
 
 const load = (name) => JSON.parse(readFileSync(new URL(`../data/${name}.json`, import.meta.url), "utf8"));
-const data = { world: load("world"), cities: load("cities"), nation: load("nation"), lenses: load("lenses"), counties: load("counties"), wonders: load("wonders") };
+import { createLensCatalogue } from "../js/lensData.js";
+const catalogue = createLensCatalogue({ size: 0, landCells: () => [], load: () => Promise.reject(new Error("unused")) });
+catalogue.adopt(load("lenses2"));
+const data = { world: load("world"), cities: load("cities"), nation: load("nation"), lenses: catalogue.file, counties: load("counties"), wonders: load("wonders"), districts: load("districts") };
 const stories = computeStories(data);
 const byId = new Map(stories.map((s) => [s.id, s]));
 
-assert.deepEqual(stories.map((s) => s.id), ["risk", "income", "specialty", "age", "vote", "wonder"], "six stories, in display order");
+assert.deepEqual(stories.map((s) => s.id), ["risk", "income", "specialty", "shops", "vote", "wonder"], "six stories, in display order");
 
-for (const id of ["risk", "income", "age", "vote"]) {
+for (const id of ["risk", "income", "vote"]) {
   const s = byId.get(id);
   const all = countyValues(data.world, data.counties, s.lens.id).map((r) => r.v);
   assert.ok(all.length > 200, `${id}: one value per 시군구`);
@@ -25,6 +28,30 @@ assert.ok(byId.get("vote").a.v > 0 && byId.get("vote").b.v < 0, "the vote story 
 
 const sp = byId.get("specialty");
 assert.ok(sp.city.name && sp.lq > 1.15 && data.nation.industries[sp.industry], "a city, its industry and a quotient over the plate's floor");
+// The speciality is named by the district catalogue where the city has one there, with that speciality's own quotient.
+const named = namedSpeciality(data.districts, sp.city.id);
+if (named) {
+  const labels = data.districts.catalog.flatMap((c) => Object.values(c.sub || {}));
+  assert.ok(labels.includes(named.label), "the label is one of the catalogue's speciality names");
+  assert.equal(sp.label, named.label);
+  assert.equal(sp.lq, named.lq);
+  const rows = data.districts.cities[sp.city.id].districts.filter((r) => r.sub != null && Number.isFinite(r.sub_lq));
+  assert.equal(named.lq, Math.max(...rows.map((r) => r.sub_lq)), "the strongest of the city's named specialities");
+} else assert.equal(sp.label, null);
+const plain = computeStories({ ...data, districts: null }).find((s) => s.id === "specialty");
+assert.equal(plain.label, null, "without districts.json the industry section names it");
+assert.equal(namedSpeciality({ catalog: [{ id: "z", sub: { "07": "Quarrying & salt", "30": "Cars" } }], cities: { x: { districts: [{ id: "z", sub: "30", sub_lq: 4 }, { id: "z", sub: "07", sub_lq: 225 }, { id: "q", sub: null }, { id: "z", sub: "99", sub_lq: 900 }] } } }, "x").label,
+  "Quarrying & salt", "the highest quotient among the specialities the catalogue names");
+
+const shops = byId.get("shops");
+{
+  const col = (k) => countyValues(data.world, data.counties, k);
+  assert.equal(shops.a.v, Math.max(...col("academies_per_1000").map((r) => r.v)), "the 시군구 with the highest rate");
+  const total = (k) => col(k).reduce((a, r) => a + r.v, 0);
+  assert.ok(Math.abs(shops.national - (1000 * total("academies")) / total("population")) < 1e-9, "beside the rate of all 시군구 together");
+  assert.ok(shops.a.v > shops.national && shops.national > 0);
+  assert.equal(shops.lens.id, "academies");
+}
 
 const w = byId.get("wonder");
 assert.ok(w.a.metrics.visits >= w.b.metrics.visits && w.a.name && w.b.name);

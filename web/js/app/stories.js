@@ -4,11 +4,13 @@
 //
 //   risk      the 시군구 with the lowest and the highest extinction_risk (low is at risk)
 //   income    ...the highest and the lowest income
-//   age       ...the lowest and the highest share aged 65+ (elderly)
 //   vote      ...the widest lead each way in vote_margin
+//   shops     the 시군구 with the most 학원 per 1,000 residents, beside the rate of all 시군구 together
 // These four read the per-시군구 table (counties.json), not a lens's cells: several lenses are drawn per hex, and a
 // hex is not a 시군구. The lens of the same id supplies the name and the number format, and is what the line opens.
-//   specialty the city whose plate medallion (render/banners.js specialty) has the highest location quotient
+//   specialty the city whose plate medallion (render/banners.js specialty) has the highest location quotient,
+//             named by its strongest speciality in districts.json where it has one: 신안's mining and quarrying
+//             jobs are salt works, and the district catalogue says so
 //   wonder    the two wonders with the most visits (wonders.json metrics.visits)
 import { specialty } from "../render/banners.js";
 
@@ -38,19 +40,34 @@ const extremes = (rows) => {
 const LENS_STORIES = [
   { id: "risk", lens: "extinction_risk", first: "lo" },
   { id: "income", lens: "income", first: "hi" },
-  { id: "age", lens: "elderly", first: "lo" },
   { id: "vote", lens: "vote_margin", first: "hi" },
 ];
+// A rate per 1,000 residents: the lens that maps the count, and the columns of counties.json it is made of.
+const RATE_STORY = { id: "shops", lens: "academies", rate: "academies_per_1000", count: "academies", people: "population" };
 
 /**
- * data: {world, cities, nation, lenses (the lenses.json object), counties (counties.json or null), wonders
- * (wonders.json or null)}.
+ * The city's strongest named speciality in districts.json: {label, lq}, or null. A district row carries `sub` (the
+ * speciality inside it that stands out most) and the catalogue names it.
+ */
+export function namedSpeciality(districts, cityId) {
+  let best = null;
+  for (const row of districts?.cities?.[cityId]?.districts || []) {
+    const label = row.sub == null ? null : districts.catalog?.find((c) => c.id === row.id)?.sub?.[row.sub];
+    if (label && Number.isFinite(row.sub_lq) && (!best || row.sub_lq > best.lq)) best = { label, lq: row.sub_lq };
+  }
+  return best;
+}
+
+/**
+ * data: {world, cities, nation, lenses (the lens file), counties (counties.json or null), wonders (wonders.json or
+ * null), districts (districts.json or null)}.
  * Returns the stories that the data can back, in display order:
  *   {id, kind: "lens", lens, a: {county, v}, b: {...}}   county = index into world.counties
- *   {id: "specialty", kind: "city", city, industry, lq}
+ *   {id: "specialty", kind: "city", city, industry, lq, label}   label: the speciality's name, or null
+ *   {id: "shops", kind: "rate", lens, unit, a: {county, v}, national}
  *   {id: "wonder", kind: "wonder", a: wonder, b: wonder, year}
  */
-export function computeStories({ world, cities, nation, lenses, counties, wonders }) {
+export function computeStories({ world, cities, nation, lenses, counties, wonders, districts }) {
   const out = [];
   const byId = new Map((lenses?.lenses || []).map((l) => [l.id, l]));
   const lensStory = (def) => {
@@ -66,7 +83,19 @@ export function computeStories({ world, cities, nation, lenses, counties, wonder
     const s = specialty(city, nation);
     if (s && (!best || s.lq > best.lq)) best = { city, industry: s.key, lq: s.lq };
   }
-  if (best) out.push({ id: "specialty", kind: "city", ...best });
+  if (best) {
+    const named = namedSpeciality(districts, best.city.id);
+    out.push({ id: "specialty", kind: "city", ...best, lq: named?.lq ?? best.lq, label: named?.label ?? null });
+  }
+  const rateLens = byId.get(RATE_STORY.lens);
+  const rates = rateLens ? countyValues(world, counties, RATE_STORY.rate) : [];
+  if (rates.length) {
+    const sum = (key) => countyValues(world, counties, key).reduce((a, r) => a + r.v, 0);
+    const people = sum(RATE_STORY.people);
+    const top = rates.reduce((a, r) => (r.v > a.v ? r : a));
+    const unit = counties.fields?.find((f) => f.key === RATE_STORY.rate)?.unit ?? "";
+    if (people > 0) out.push({ id: RATE_STORY.id, kind: "rate", lens: rateLens, unit, a: { county: top.index, v: top.v }, national: (1000 * sum(RATE_STORY.count)) / people });
+  }
   LENS_STORIES.slice(2).forEach(lensStory);
   const visited = (wonders?.wonders || []).filter((x) => Number.isFinite(x.metrics?.visits)).sort((p, q) => q.metrics.visits - p.metrics.visits);
   if (visited.length >= 2) out.push({ id: "wonder", kind: "wonder", a: visited[0], b: visited[1], year: visited[0].metrics.year ?? null });

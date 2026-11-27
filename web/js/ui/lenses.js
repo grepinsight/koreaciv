@@ -359,7 +359,8 @@ export function initLensDock(opts) {
     const src = sources.find((s) => s.id === lens.source);
     const name = src ? src.publisher && src.title.length > 44 ? src.publisher : src.title : lens.source;
     const vintage = src?.vintage || lensFile?.vintage || "";
-    return [name, vintage].filter(Boolean).map(esc).join(", ");
+    // A vintage that opens with the source's own name ("소상공인시장진흥공단 상가(상권)정보, 2026년 9월 말") says both.
+    return (name && vintage.startsWith(name) ? [vintage] : [name, vintage]).filter(Boolean).map(esc).join(", ");
   }
 
   // Categorical lenses (format "category"): values are indices into lens.categories, whose colours are the ramp

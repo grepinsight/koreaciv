@@ -482,6 +482,16 @@ body.listing-open #lens-area { right: calc(394px + var(--dock-right, 0px)); }
 .st-chip:hover, .st-chip:focus-visible { border-color: var(--gold); background: rgba(201,164,92,.14); color: var(--gold-bright); }
 .st-ic { display: inline-flex; color: var(--gold-bright); flex: none; }
 .st-tx { overflow: hidden; text-overflow: ellipsis; }
+/* Once a line is picked the card folds to its title, off the city plates at the top left; the title opens it again. */
+.st-reopen { display: none; align-items: center; gap: 6px; cursor: pointer; padding: 3px 4px; background: none; border: none;
+  font-family: var(--serif); font-size: 12px; letter-spacing: .16em; text-transform: uppercase; color: var(--gold); }
+.st-reopen:hover { color: var(--gold-bright); }
+.st-reopen .caret { font-size: 10px; letter-spacing: 0; }
+@media (min-width: 1181px) {
+  .start.folded { padding: 4px 6px 4px 8px; }
+  .start.folded :is(.st-title, .st-list) { display: none; }
+  .start.folded .st-reopen { display: inline-flex; grid-column: 1; grid-row: 1; }
+}
 .help-start { margin: 14px 0 0; }
 @media (max-width: 1180px) {
   .start { top: var(--topbar-h); left: 0; right: 0; max-width: none; padding: 5px 6px 5px 8px; border-radius: 0; border-left: none; border-right: none; border-top: none;
