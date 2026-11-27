@@ -12,6 +12,20 @@
 // <origin> is optional: the id of the place the listing was opened from (a city id, a 시도 code), marked in the rows.
 // Category rows are sorted by `strength`, the district's jobs above the national norm, which districts.json
 // carries as the measure a district is ordered by; a specialty listing by that industry's location quotient.
+// The subway and migration listings have their own modules (transitListings.js, flowListings.js) with the same three
+// functions; an address none of the kinds above claims is offered to them.
+import * as transit from "./transitListings.js";
+import * as flows from "./flowListings.js";
+
+const EXTRA = [transit, flows];
+const extraOf = (spec) => EXTRA.find((m) => m.format(spec));
+
+/** The optional data files a listing is built from (app.loadData names). */
+export function listingData(spec) {
+  if (!spec) return [];
+  if (spec.kind === "rank") return [];
+  return extraOf(spec)?.DATA ?? ["districts"];
+}
 
 const SEP = ".";
 
@@ -22,6 +36,10 @@ export function parseListing(text) {
   if (p[0] === "district" && p[1]) return { kind: "district", district: p[1], origin: p[2] || null };
   if (p[0] === "specialty" && p[1]) return { kind: "specialty", ksic: p[1], origin: p[2] || null };
   if (p[0] === "rank" && (p[1] === "city" || p[1] === "state") && p[2]) return { kind: "rank", set: p[1], key: p[2], origin: p[3] || null };
+  for (const m of EXTRA) {
+    const spec = m.parse(p);
+    if (spec) return spec;
+  }
   return null;
 }
 
@@ -32,7 +50,7 @@ export function formatListing(s) {
   if (s.kind === "district") return ["district", s.district, ...from].join(SEP);
   if (s.kind === "specialty") return ["specialty", s.ksic, ...from].join(SEP);
   if (s.kind === "rank") return ["rank", s.set, s.key, ...from].join(SEP);
-  return "";
+  return extraOf(s)?.format(s) ?? "";
 }
 
 const catalogOf = (districts, id) => (districts?.catalog || []).find((c) => c.id === id) || null;
@@ -78,8 +96,11 @@ function categoryRows(districts, cities, pick) {
  *    here?, cell?, footprint?}], origin: index of the marked row or -1}
  * label, text and vintage are passed through as the data holds them (a string, or {en, ko} in a raw file).
  */
-export function buildListing(spec, { cities, states, nation, districts }) {
+export function buildListing(spec, data) {
   if (!spec) return null;
+  const extra = extraOf(spec);
+  if (extra) return extra.build(spec, data);
+  const { cities, states, nation, districts } = data;
   if (spec.kind === "rank") {
     const yields = nation?.yields || [];
     const y = yields.find((x) => x.key === spec.key);
@@ -92,7 +113,7 @@ export function buildListing(spec, { cities, states, nation, districts }) {
       .sort((a, b) => a.rank - b.rank);
     if (!rows.length) return null;
     return {
-      spec, kind: "rank", set: spec.set, key: spec.key, yield: y || null, label: y ? y.label : null, text: y?.description ?? null,
+      spec, kind: "rank", ranked: true, set: spec.set, key: spec.key, yield: y || null, label: y ? y.label : null, text: y?.description ?? null,
       vintage: y || spec.key.startsWith("gdp") ? nation?.gdp_vintage ?? null : nation?.vintage ?? null,
       measure: spec.key, format, rows, origin: rows.findIndex((r) => r.here),
     };
@@ -123,7 +144,7 @@ export function buildListing(spec, { cities, states, nation, districts }) {
     .sort((a, b) => b.value - a.value)
     .map((r, k) => ({ ...r, rank: k + 1, here: spec.origin != null && r.id === spec.origin }));
   return {
-    spec, kind: spec.kind, set: "city", label, text, rule: districts?.rule?.text ?? null, vintage: districts?.vintage ?? null,
+    spec, kind: spec.kind, ranked: false, set: "city", label, text, rule: districts?.rule?.text ?? null, vintage: districts?.vintage ?? null,
     measure, format: measure === "lq" ? "lq" : "jobs", rows, origin: rows.findIndex((r) => r.here),
   };
 }
