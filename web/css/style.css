@@ -594,6 +594,19 @@ body.listing-open #lens-area { right: calc(394px + var(--dock-right, 0px)); }
   .yields.clipped { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent); }
 }
 
+/* ---------- short screens that are not narrow (a phone on its side) ---------- */
+/* The chooser, the legend and the dock stand in one column that was taller than the screen: the chooser rose over
+   the top bar and hid the search and the buttons. The legend keeps its name, ramp and ticks; the chooser's lenses
+   scroll in what height is left; the minimap leaves the corner to the map. */
+@media (max-height: 560px) and (min-width: 701px) {
+  .legend :is(.desc, .lg-note, .lg-meta, .lg-hint) { display: none; }
+  #lens-area.choosing .legend :is(.lg-hist, .lg-keys) { display: none; }
+  .lc-lenses { min-height: 60px; max-height: calc(100vh - var(--topbar-h) - 250px); }
+  .flow-legend:not([open]) { align-self: flex-end; }
+  #minimap-wrap { display: none; }
+  #lens-area { left: calc(12px + var(--dock-left, 0px)); }
+}
+
 /* ---------- phones ---------- */
 @media (max-width: 700px) {
   /* Two rows. The first holds the controls and never scrolls: emblem, search, language, buttons. The second holds
