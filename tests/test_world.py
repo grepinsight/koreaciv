@@ -101,10 +101,8 @@ class RegistryTest(unittest.TestCase):
                  "nssc_nuclear", "kpx_capacity", "knps_visitors", "academyinfo"}
         active = {s.id for s in sources_pkg.SOURCES}
         self.assertLessEqual(base_map | people | sites, active)
-        self.assertFalse(active & sources_pkg.PARKED)
         self.assertLessEqual({"world", "cities", "states", "infrastructure", "resources", "wonders", "catalog"},
                              set(build_pkg.BUILDERS))
-        self.assertFalse(set(build_pkg.BUILDERS) & build_pkg.PARKED)
         self.assertEqual(list(build_pkg.BUILDERS)[-1], "catalog")
         self.assertEqual(set(world.REQUIRES), base_map)
         self.assertEqual(set(build_pkg.BUILDERS["cities"].REQUIRES), {"_world", "kr_boundaries"} | people)
@@ -123,21 +121,6 @@ class RegistryTest(unittest.TestCase):
         self.assertEqual(process_order(["a"], {"a": ("b",)}), ["a"])  # b was not asked for: its interim must exist
         with self.assertRaises(RuntimeError):
             process_order(["a", "b"], {"a": ("b",), "b": ("a",)})
-
-    def test_every_parked_name_is_a_module_that_still_exists(self):
-        # A stale name would hide nothing today and silently park a new module of that name later.
-        for pkg in (sources_pkg, build_pkg):
-            folder = Path(pkg.__file__).parent
-            missing = [name for name in pkg.PARKED if not (folder / f"{name}.py").exists()]
-            self.assertEqual(missing, [], pkg.__name__)
-
-    def test_parked_builders_are_not_checked(self):
-        from pipeline import check
-
-        self.assertFalse({name for name, _ in check.builder_checks()} & build_pkg.PARKED)
-        self.assertLessEqual({"world.json", "sources.json", "cities.json", "nation.json", "states.json",
-                              "infrastructure.json", "resources.json", "wonders.json"}, check.ported_outputs())
-        self.assertFalse({"military.json", "trade.json", "disasters.json"} & check.ported_outputs())
 
 
 class EtopoProcessTest(unittest.TestCase):

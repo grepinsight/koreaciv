@@ -996,8 +996,6 @@ def builder_checks() -> list[tuple[str, object]]:
 
     out = []
     for m in sorted(pkgutil.iter_modules(build_pkg.__path__), key=lambda m: m.name):
-        if m.name in build_pkg.PARKED:
-            continue
         mod = importlib.import_module(f"{build_pkg.__name__}.{m.name}")
         fn = getattr(mod, "check", None)
         if callable(fn):
@@ -1030,32 +1028,17 @@ def run_builder_checks(r: Report, web_dir: Path, checks=None) -> None:
             r._add(level, f"{name}: {msg}")
 
 
-def ported_outputs() -> set[str]:
-    """The web/data files the active (not parked) builders produce."""
-    from .build import BUILDERS
-
-    return {out for mod in BUILDERS.values() for out in mod.PRODUCES if not out.startswith("_")}
-
-
-def run(web_dir: Path = WEB_DATA, interim_dir: Path = INTERIM, quiet: bool = False, builder_checks_=None,
-        only: set[str] | None = None) -> Report:
+def run(web_dir: Path = WEB_DATA, interim_dir: Path = INTERIM, quiet: bool = False, builder_checks_=None) -> Report:
     """Run every check and return the report.
 
     builder_checks_: None = discover the builder check() functions (part 3); a list of (name, fn) to run those
     instead; [] to skip part 3.
-    only: the contract files to check; the others are skipped with a NOTE even when a file of that name
-    exists (a leftover of a parked builder would be checked against a world it was not built for).
-    None = all of them.
     """
     r = Report(quiet)
     r.section("contracts (docs/DATA_CONTRACTS.md v2)")
     docs = {}
     for name, required in [(n, True) for n in REQUIRED] + [(n, False) for n in OPTIONAL]:
-        if only is not None and name not in only:
-            r.note(f"{name}: not checked, its builder is parked" + (" (a file of that name exists and is stale)" if (web_dir / name).exists() else ""))
-            docs[name] = None
-        else:
-            docs[name] = _load(r, web_dir, name, required)
+        docs[name] = _load(r, web_dir, name, required)
     ctx = check_world(r, docs["world.json"]) if docs["world.json"] is not None else None
     source_ids = check_sources(r, docs["sources.json"]) if docs["sources.json"] is not None else None
     yield_keys = check_nation(r, docs["nation.json"]) if docs["nation.json"] is not None else YIELD_KEYS
@@ -1111,7 +1094,7 @@ def run(web_dir: Path = WEB_DATA, interim_dir: Path = INTERIM, quiet: bool = Fal
 
 
 def main(web_dir: Path = WEB_DATA, interim_dir: Path = INTERIM) -> int:
-    r = run(web_dir, interim_dir, only=ported_outputs())
+    r = run(web_dir, interim_dir)
     print(f"\ncheck: {r.count('PASS')} pass, {r.count('WARN')} warn, {r.count('FAIL')} fail")
     return 1 if r.failed else 0
 
