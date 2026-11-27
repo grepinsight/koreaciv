@@ -63,10 +63,10 @@ def dataset():
                   **{k: (None if v is None else 1) for k, v in YIELDS.items()}}
     cities = [
         {"id": "10000", "name": "Big", "full": "Big, AL", "states": ["AL"], "metro": True, "capital": True,
-         "x": 1.0, "y": 1.0, "cell": 0, **ECON, "counties": ["01001"], "footprint": [0, 1],
+         "x": 1.0, "y": 1.0, "cell": 0, **ECON, "counties": ["01001"], "footprint": [0, 1], "footprint_residents": [80, 0],
          "pop_series": {"2020": 990, "2021": 995, "2025": 1020}, "ranks": city_ranks, "peers": ["10001"]},
         {"id": "10001", "name": "Small", "full": "Small, AL", "states": ["AL"], "metro": False, "capital": False,
-         "x": 40.0, "y": 40.0, "cell": 4, **ECON, "population": 10, "counties": ["01003"], "footprint": [3, 4],
+         "x": 40.0, "y": 40.0, "cell": 4, **ECON, "population": 10, "counties": ["01003"], "footprint": [3, 4], "footprint_residents": [4, 6],
          "pop_series": None, "ranks": {k: (None if v is None else (1 if k == "gdp_per_capita" else 2))
                                        for k, v in city_ranks.items()}, "peers": ["10000"]},
     ]
@@ -217,6 +217,8 @@ class CheckTest(unittest.TestCase):
             "growth windows differ": lambda w: w["cities.json"][1].__setitem__("growth_years", [2020, 2025]),
             # City view
             "footprint without own cell": lambda w: w["cities.json"][0].__setitem__("footprint", [1]),
+            "footprint residents not one per cell": lambda w: w["cities.json"][0].__setitem__("footprint_residents", [80]),
+            "footprint residents not whole": lambda w: w["cities.json"][0].__setitem__("footprint_residents", [80, 0.5]),
             "footprint unsorted": lambda w: w["cities.json"][0].__setitem__("footprint", [1, 0]),
             "footprint on water": lambda w: w["cities.json"][0].__setitem__("footprint", [0, 2]),
             "city missing footprint": lambda w: w["cities.json"][0].pop("footprint"),
@@ -289,6 +291,7 @@ class CheckTest(unittest.TestCase):
         web, interim = dataset()
         web["cities.json"][1]["cell"] = 0  # shares Big's cell
         web["cities.json"][1]["footprint"] = [0, 3, 4]
+        web["cities.json"][1]["footprint_residents"] = [80, 4, 6]
         web["lenses.json"]["lenses"][0]["values"][0] *= 3  # breaks conservation
         web["world.json"]["rivers"].append({"name": "Lost", "rank": 5, "pts": [-500.0, -500.0, -400.0, -450.0]})
         rep = self.run_check(web, interim)
@@ -301,6 +304,7 @@ class CheckTest(unittest.TestCase):
         web, interim = dataset()
         web["cities.json"][1]["cell"] = 2
         web["cities.json"][1]["footprint"] = [2, 3, 4]
+        web["cities.json"][1]["footprint_residents"] = [0, 4, 6]
         web["lenses.json"]["lenses"][0]["values"][3] = None
         rep = self.run_check(web, interim)
         warns = " | ".join(self.levels(rep, "WARN"))

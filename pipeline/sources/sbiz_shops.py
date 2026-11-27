@@ -148,7 +148,7 @@ class SbizShops(Source):
             "영업 중인 가게의 전수조사가 아니라 업소 위치 등록부입니다. 폐업한 가게가 남아 있거나 새 가게가 빠져 있을 수 "
             "있고, 여러 업종을 하는 업소도 한 분류로만 올라 있습니다. koreaciv가 좌표를 써서 다섯 가지 업종을 육각형과 "
             "시군구별로 셌으며, 그 수는 공단의 공식 수치가 아닙니다."),
-        used_for=[bi("Shops per hex", "육각형별 가게 수"), bi("Shops per 1,000 residents by 시군구", "시군구별 주민 천 명당 가게 수")],
+        used_for=[bi("Shops per hex", "육각형별 가게 수"), bi("Shops per 1,000 residents by 시군구", "시군구별 주민 1,000명당 가게 수")],
     )
 
     def fetch(self, force=False):

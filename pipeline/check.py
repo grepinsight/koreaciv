@@ -463,6 +463,9 @@ def _check_city_view(r: Report, what: str, c: dict, ctx: dict | None, ids: set) 
         owner = ctx["owner"] if ctx else None
         if owner and any(not 0 <= v < ctx["n"] or owner[v] < 0 for v in fp):
             r.fail(f"{what}: footprint has cells that are not South Korean land")
+        people = c.get("footprint_residents")
+        if not (isinstance(people, list) and len(people) == len(fp) and all(is_int(v) and v >= 0 for v in people)):
+            r.fail(f"{what}: footprint_residents must hold one whole number of residents per footprint cell")
     cs = c.get("counties")
     if not (isinstance(cs, list) and all(isinstance(g, str) and re.fullmatch(r"\d{5}", g) for g in cs)):
         r.fail(f"{what}: counties must be a list of 5-digit GEOID strings")

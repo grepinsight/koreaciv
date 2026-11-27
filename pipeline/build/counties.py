@@ -22,12 +22,13 @@ from ..core.store import load_interim, load_interim_payload, save_interim, write
 from ..core.text import Bi, bi, same
 from ..sources import (kosis_births, kosis_census, kosis_foreign, kosis_grdp, kosis_migration, kosis_occupation,
                        mois_population, nec_election, nts_income)
+from ..sources import sbiz_shops
 from .cities import city_positions, nearest_land, outline_centre
 from .city_model import cities_of
 from .growth import BASELINE_YEAR, Growth
 
 REQUIRES = ["_world", "kr_boundaries", "mois_population", "kosis_grdp", "nts_income", "kosis_census",
-            "kosis_occupation", "kosis_births", "kosis_foreign", "nec_election", "_transit", "kosis_migration"]
+            "kosis_occupation", "kosis_births", "kosis_foreign", "nec_election", "_transit", "kosis_migration", "_shops"]
 PRODUCES = ["counties.json", "_county_points"]
 
 ELDER_FROM = 65
@@ -101,6 +102,7 @@ class Units:
         self.election = load_interim("nec_election")["counties"]
         self.transit = load_interim("_transit")["counties"]
         self.migration = migration_by_unit(load_interim("kosis_migration"))
+        self.shops = shops_by_unit(load_interim("_shops"))
         self.growth = Growth(self.population, self.population["year"])
         bands = self.population["five_year"]["bands"]
         self._elder = band_range(bands, ELDER_FROM, None)
@@ -133,7 +135,14 @@ class Units:
             "election": self.election.get(geoid),
             "transit": self.transit.get(geoid),
             "migration": self.migration.get(geoid),
+            "shops": self.shops.get(geoid),
         }
+
+
+def shops_by_unit(shops: dict) -> dict[str, dict]:
+    """geoid → {kind: shops whose coordinates fall in the 시군구} (the `_shops` interim); 0 where a kind has none."""
+    units = {g for rec in shops["kinds"].values() for g in rec["counties"]}
+    return {g: {key: rec["counties"].get(g, 0) for key, rec in shops["kinds"].items()} for g in units}
 
 
 def migration_by_unit(mig: dict) -> dict[str, dict]:
@@ -211,6 +220,31 @@ _MOVES = bi(
     f"{kosis_migration.YEAR}년 한 해 동안 신고된 전입(전입신고)이며 KOSIS {kosis_migration.ORG}/{kosis_migration.TABLE} "
     "기준입니다. 한 해의 흐름이지 거주 인구를 센 값이 아닙니다.")
 _PER_1000 = bi("per 1,000 residents", "주민 1,000명당")
+
+
+def _shop_fields() -> list[Field]:
+    """Two columns per kind of shop: the count in the 시군구 and the count per 1,000 registered residents."""
+    out = []
+    for kind in sbiz_shops.KINDS:
+        key = kind.key
+        counted = bi(
+            f"Business locations on the register of 소상공인시장진흥공단 상가(상권)정보 whose coordinates fall in the 시군구: "
+            f"{kind.classes.en}. {_OURS.en} A register at the end of one quarter, not a census of open shops; the "
+            "quarter is in the Almanac. The file's own 시군구 codes follow a later administrative map and are not used.",
+            f"소상공인시장진흥공단 상가(상권)정보 등록부에서 좌표가 시군구 안에 놓인 업소 수입니다. 대상은 {kind.classes.ko}. "
+            f"{_OURS.ko} 한 분기 말 등록부이며 영업 중인 가게의 전수조사가 아닙니다. 기준 분기는 자료 출처에 있습니다. "
+            "파일의 시군구 코드는 이후 행정구역 기준이라 쓰지 않았습니다.")
+        out.append(Field(key, kind.name, "int", bi("shops", "곳"), "neutral", "sbiz_shops", counted,
+                         lambda u, key=key: (u.get("shops") or {}).get(key)))
+        out.append(Field(f"{key}_per_1000", kind.name + bi(" per 1,000", " (1,000명당)"), "float", _PER_1000, "neutral",
+                         "sbiz_shops", bi(
+            f"{kind.name.en} in the 시군구 per 1,000 registered residents ({_POP.en}). {_OURS.en} Residents are "
+            "counted where they are registered: visitors, soldiers and commuters are not among them, so resorts, "
+            "garrison towns and office districts read high.",
+            f"시군구의 {kind.name.ko} 수를 주민등록인구 1,000명당으로 나타냈습니다({_POP.ko}). {_OURS.ko} 주민은 주민등록지 "
+            "기준이라 관광객, 군인, 통근자는 들어 있지 않으며, 그래서 관광지, 군부대 주변, 업무지구는 높게 나옵니다."),
+                         lambda u, key=key: share((u.get("shops") or {}).get(key), u["population"] / 1000 if u["population"] else None)))
+    return out
 
 
 def _migration_fields() -> list[Field]:
@@ -428,6 +462,7 @@ FIELDS = [
         "인천, 용인)을 각 파일의 기간대로 썼습니다. 파일이 없는 역(신분당선, 김포골드라인, 의정부경전철, GTX-A, "
         "부산김해경전철)은 더해지지 않아 그런 역이 있는 시군구는 낮게 나옵니다. 수치가 있는 역이 없으면 값이 없습니다."),
         lambda u: share(u["transit"]["on"], u["population"]) if (u.get("transit") or {}).get("counted") else None),
+    *_shop_fields(),
     _land_field("forest"), _land_field("farmland"), _land_field("developed"),
     Field("cbsa", bi("City", "도시"), "text", None, "neutral", "kr_boundaries", bi(
         "cities.json id of the city the 시군구 belongs to: its 특별시 or 광역시 for a 구 or 군 inside one, otherwise itself.",

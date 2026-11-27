@@ -25,7 +25,8 @@ NEAR_RINGS = 2
 
 
 def place(bins: list, bin_deg: float, cell_of, county_of) -> dict:
-    """{hex {cell: shops}, counties {county index: shops}, moved, outside, no_county} for one kind's lattice counts.
+    """{hex {cell: shops}, counties {county index: shops}, moved, outside, no_county} for one kind's lattice counts
+    (build() saves `counties` by geoid).
 
     `cell_of(lon, lat)` is (land hex or -1, True when the shop was moved there off a water hex);
     `county_of(lon, lat)` the 시군구 index or -1."""
@@ -73,7 +74,8 @@ def build() -> None:
         rec = shops["kinds"][kind.key]
         out = place(rec["bins"], shops["bin_deg"], lambda lon, lat: locate(lon, lat)[0], lambda lon, lat: locate(lon, lat)[1])
         binned = sum(n for _, _, n in rec["bins"])
-        kinds[kind.key] = {**out, "total": rec["total"], "no_coordinates": rec["total"] - binned}
+        kinds[kind.key] = {**out, "counties": {world["counties"][k]: n for k, n in out["counties"].items()},
+                           "total": rec["total"], "no_coordinates": rec["total"] - binned}
         print(f"    {kind.name.ko}: {rec['total']:,} in the file, {sum(out['hex'].values()):,} on {len(out['hex']):,} hexes "
               f"({out['moved']:,} moved off a water hex), {out['outside']:,} on no hex, {out['no_county']:,} in no 시군구 outline")
     save_interim("_shops", {"quarter": shops["quarter"], "vintage": payload["vintage"], "kinds": kinds})

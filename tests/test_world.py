@@ -106,7 +106,7 @@ class RegistryTest(unittest.TestCase):
                              set(build_pkg.BUILDERS))
         self.assertEqual(list(build_pkg.BUILDERS)[-1], "catalog")
         self.assertEqual(set(world.REQUIRES), base_map)
-        self.assertEqual(set(build_pkg.BUILDERS["cities"].REQUIRES), {"_world", "kr_boundaries"} | people)
+        self.assertEqual(set(build_pkg.BUILDERS["cities"].REQUIRES), {"_world", "kr_boundaries", "_residents"} | people)
 
     def test_sources_are_processed_after_the_interims_they_read(self):
         from pipeline.__main__ import process_order

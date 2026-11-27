@@ -6,7 +6,7 @@ for a metropolitan city (a sum of 구 would lose every section the census withho
 
 Each city keeps a true position (x, y) and gets one land cell for its banner; see POSITION_RULE.
 For the City view each city also gets its member counties, a hex footprint (cells where most county
-samples are member counties), its yearly population series, ranks among all cities and its 5 nearest
+samples are member counties) with the residents of each of those hexes (build/residents.py), its yearly population series, ranks among all cities and its 5 nearest
 peers by population (see docs/DATA_CONTRACTS.md).
 """
 
@@ -23,7 +23,8 @@ from .city_model import CITY_RULE, City, cities_of
 from .growth import Growth
 from .yields import GDP_INDUSTRIES, JOB_SECTIONS, PARTS_NOTE, UNASSIGNED, YIELDS, economy, sum_farm, sum_gdp
 
-REQUIRES = ["_world", "kr_boundaries", "mois_population", "kosis_grdp", "kosis_economic_census", "kosis_farm"]
+REQUIRES = ["_world", "kr_boundaries", "mois_population", "kosis_grdp", "kosis_economic_census", "kosis_farm",
+            "_residents"]
 PRODUCES = ["cities.json", "nation.json"]
 
 POSITION_RULE = bi(
@@ -312,8 +313,10 @@ def build() -> None:
 
     feet = footprints(world, {c.id: list(c.counties) for c in model})
     notes = banner_cells(cities, grid, owner, home_cells(world, model, feet), state_index)
+    hex_residents = load_interim("_residents")["residents"]
     for c in cities:
         c["footprint"] = sorted(feet.get(c["id"], set()) | {c["cell"]})
+        c["footprint_residents"] = [hex_residents[cell] for cell in c["footprint"]]
         del c["state_fips"]
     add_ranks(cities)
 
