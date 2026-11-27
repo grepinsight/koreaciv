@@ -77,6 +77,10 @@ function specMap(city) {
   return m;
 }
 
+// The standout card names the category furthest above its national share, among categories that hold at least a
+// tenth of their row here. Without the floor 울산 headlined "Bicycle, scooter, taxi & other" (7% of commuters).
+const STANDOUT_MIN_SHARE = 0.1;
+
 /** The Citizens rows. data = citizens.json (or null / undefined while loading). */
 export function citizensHtml(m, data) {
   const c = m.city;
@@ -96,7 +100,7 @@ export function citizensHtml(m, data) {
   const ba = row0.education?.bachelors_plus, usBa = nat.education?.bachelors_plus;
   const rel = row0.religion?.religious, natRel = nat.religion?.religious;
   const chip = (v, us, fmt, lbl, tip) => (v == null ? "" : `<div class="cv-cz-chip" title="${esc(tip)}"><b>${fmt(v)}</b><span>${esc(lbl)}</span>${us != null ? `<small>${t("city.nation_value", { nation: NATION.abbr, value: fmt(us) })}</small>` : ""}</div>`);
-  const top = (row0.specialists || []).find((s) => s.ratio >= (data.rule?.specialist_high ?? 1.5));
+  const top = (row0.specialists || []).find((s) => s.ratio >= (data.rule?.specialist_high ?? 1.5) && s.share >= STANDOUT_MIN_SHARE);
   const topRow = ROWS.find((r) => r.id === top?.row);
   const great = top && topRow ? `<div class="cv-great" style="--fc:${esc(CATEGORY_COLOR[top.row]?.[top.key] || "#c9a45c")}">
       <span class="cv-great-fig" data-great="${esc(top.row)}|${esc(top.key)}" aria-hidden="true"></span>

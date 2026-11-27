@@ -575,7 +575,10 @@ body.panel-open #lens-area { right: calc(394px + var(--dock-right, 0px)); }
   .yield-tile .val { font-size: 13px; }
 
   .modal-card { grid-template-columns: 1fr; grid-template-rows: auto 1fr; width: 100vw; height: 100%; height: 100dvh; border-radius: 0; }
-  #pedia-nav { display: flex; overflow-x: auto; border-right: none; border-bottom: 1px solid var(--line); padding: 8px 44px 8px 0; }
+  /* The tabs scroll in a strip that ends before the close button, with a fade where more follow. */
+  #pedia-nav { display: flex; overflow-x: auto; border-right: none; border-bottom: 1px solid var(--line); padding: 8px 20px 8px 0; margin-right: 46px; scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent); }
+  #pedia-nav::-webkit-scrollbar { display: none; }
   #pedia-nav .hd { display: none; }
   .modal-card .close { background: #1c2836; top: 7px; right: 8px; }
   #pedia-nav button { width: auto; white-space: nowrap; padding: 6px 12px; }

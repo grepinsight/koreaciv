@@ -88,12 +88,14 @@
 .adv-tile .s { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-size: 10.5px; line-height: 1.3; color: var(--ink-dim); overflow-wrap: break-word; }
 
 /* ---------- controls ---------- */
-.adv-seg { display: inline-flex; border: 1px solid rgba(201,164,92,.5); border-radius: 4px; overflow: hidden; flex: none; }
+/* A control wider than its dock wraps onto a second row (English: Degrees, Science jobs, Professionals, Terrain). */
+.adv-seg { display: inline-flex; flex-wrap: wrap; max-width: 100%; border: 1px solid rgba(201,164,92,.5); border-radius: 4px; overflow: hidden; flex: 0 1 auto; }
 .adv-seg button {
   border: none; background: rgba(0,0,0,.25); color: var(--ink-dim); padding: 3px 9px; cursor: pointer; font-size: 12px;
   border-right: 1px solid rgba(201,164,92,.3);
 }
 .adv-seg button:last-child { border-right: none; }
+.adv-seg button { flex: 1 0 auto; border-bottom: 1px solid rgba(201,164,92,.25); margin-bottom: -1px; }
 .adv-seg button:hover { color: var(--gold-bright); }
 .adv-seg button[aria-pressed="true"] { background: linear-gradient(180deg, #5a4a24, #3a2f15); color: var(--gold-bright); }
 .adv-select { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--ink-dim); min-width: 0; }
@@ -363,6 +365,10 @@ body.adv-tip-on #tooltip { display: none !important; }
 .adv-row .adv-framebtn { margin-left: 2px; }
 @media (max-width: 700px) {
   .adv-mappick .adv-seg button { padding: 4px 8px; }
+  /* The column picker opens from the row's left edge, not from its own button, so it stays on screen. */
+  .adv-row { position: relative; }
+  .adv-cols { position: static; }
+  .adv-cols-pop { left: 0; }
 }
 
 /* ---------- ten advisors, detail cards, caveats ---------- */
