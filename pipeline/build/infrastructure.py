@@ -24,7 +24,7 @@ from pathlib import Path
 from ..core.geo import MapProjection, km, units
 from ..core.hexgrid import HexGrid
 from ..core.store import load_interim, load_interim_payload, write_web
-from .sites import SiteLocator, SNAP_KM, join_names, norm_label, tier_of
+from .sites import SiteLocator, SNAP_KM, join_names, tier_of
 
 REQUIRES = ["_world", "kr_boundaries", "osm_roads", "osm_rail", "kosis_ports", "kosis_airports", "unlocode",
             "wikidata_points"]

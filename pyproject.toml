@@ -1,9 +1,18 @@
 [project]
 name = "koreaciv"
 version = "0.1.0"
-description = "A Civilization-style visualizer of the real South Korea (a fork of usaciv)"
+description = "South Korea as a Civilization-style hex map built from public data (a fork of usaciv)"
+readme = "README.md"
+license = { text = "MIT" }
 requires-python = ">=3.11"
 dependencies = []  # standard library only, on purpose
 
 [tool.uv]
 package = false
+
+[tool.ruff]
+line-length = 200
+
+[tool.ruff.lint]
+# Syntax errors and pyflakes (unused or undefined names). The inherited code has its own layout.
+select = ["E9", "F"]
