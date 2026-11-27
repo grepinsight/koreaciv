@@ -21,6 +21,8 @@ Two options remove that name join, for any table (the sources written before the
 * `download_tree` asks treeInfo.do, the request the page makes to draw its classification tree, for
   every member of every classification at every level (`Member`). A table page embeds only the top
   level, so this is how a source learns the ids of the lower members instead of guessing them.
+
+`download_note` keeps the table's footnote (cmmtInfo.do), which is where an agency writes its definitions.
 """
 
 from __future__ import annotations
@@ -34,6 +36,7 @@ import time
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
+from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -46,6 +49,7 @@ ENCODING = "cp949"
 ANY_CLASS = "*"
 NOTHING = "-"
 CODES_AND_NAMES = "cdko"  # the page's dataOpt value for "코드 + 한글명" label cells
+TABLE_NOTE = "1210610"    # cmmtInfo.do's cmmtSe value for the footnote of the table as a whole
 _STAT_INFO = re.compile(r"var g_jsonStatInfo\s*=\s*'(.*?)';\s*\n", re.S)
 _TREE_SOURCE = re.compile(r"var source = (\[.*?\]);\s*\n")
 _last_request = 0.0
@@ -304,6 +308,16 @@ class Session:
             raise fetch.UnexpectedContentError(f"KOSIS {req.org}/{req.tbl}: got an HTML page, not a CSV")
         return body, info
 
+    def note(self, org: str, tbl: str) -> str:
+        """The table's own footnote (통계표 주석), where the agency states its definitions; "" when it has none."""
+        referer = f"{BASE}statHtmlContent.do?orgId={org}&tblId={tbl}&conn_path=I2"
+        self.page(org, tbl)
+        form = {"orgId": org, "tblId": tbl, "cmmtSe": TABLE_NOTE, "objVarId": "", "itmId": "", "itmRcgnSn": "",
+                "dataOpt": "ko", "language": "ko", "pub": "", "dbUser": "NSI.", "st": "", "inheritYn": "N",
+                "originOrgId": "", "originTblId": ""}
+        answer = json.loads(self._open(BASE + "cmmtInfo.do", referer, form, xhr=True))
+        return unescape(re.sub(r"<[^>]+>", "", answer.get("result") or "")).strip()
+
     def tree(self, org: str, tbl: str) -> list[Member]:
         referer = f"{BASE}statHtmlContent.do?orgId={org}&tblId={tbl}&conn_path=I2"
         html = self.page(org, tbl)
@@ -355,6 +369,13 @@ def download_tree(source_id: str, org: str, tbl: str, rel_path: str, *, force: b
 
     extra = {"kosis_table": f"{org}/{tbl}", "what": "classification members (treeInfo.do)"}
     return fetch.download_bytes(source_id, page_url(org, tbl), rel_path, produce, force=force, extra=extra)
+
+
+def download_note(source_id: str, org: str, tbl: str, rel_path: str, *, force: bool = False) -> Path:
+    """Fetch the table's footnote to data/raw/<source_id>/<rel_path> (cached, UTF-8 text)."""
+    extra = {"kosis_table": f"{org}/{tbl}", "what": "table footnote (cmmtInfo.do)"}
+    return fetch.download_bytes(source_id, page_url(org, tbl), rel_path, lambda: Session().note(org, tbl).encode(),
+                                force=force, extra=extra)
 
 
 def load_tree(path: Path) -> list[Member]:
