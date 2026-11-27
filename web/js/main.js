@@ -64,6 +64,15 @@ const PANEL_W = 394; // city panel width + margins (css #city-panel)
 const TOPBAR_H = 40;
 const CACHE_MARGIN = 160; // css px of map rendered beyond each edge of the viewport, so short pans are a blit
 const PAN_LEAD = 0.6; // a pan that runs off the cache re-renders it shifted this share of the margin ahead
+// A static render costs 40 to 120 ms at a zoom whose sprites are not painted yet, so a zoom in motion renders as
+// rarely as it can. Zooming in, the cache is blitted up to ZOOM_BLUR_MOVING times its size before it is rendered
+// again (2 at rest never shows: a settled view always renders at its own scale). Zooming out, the cache that runs
+// out is rendered ZOOM_LEAD_OUT times further out than the camera, so it covers the frames that follow. A render
+// made while the camera moves leaves out the terrain glyphs (half of its time even with warm sprites); the view
+// renders in full as soon as it rests.
+const ZOOM_BLUR = 2;
+const ZOOM_BLUR_MOVING = 3;
+const ZOOM_LEAD_OUT = 2.5;
 const DOUBLE_MS = 260;
 const SELECT_ANIM_MS = 33; // ~30 fps while a state's border highlight animates
 const isMobile = () => matchMedia("(max-width: 700px)").matches;
@@ -150,10 +159,11 @@ async function main() {
 
   // lead: [-1|0|1, -1|0|1], the direction a pan ran off the cache; the new cache reaches further that way (and less
   // the other way, same size), so a steady pan re-renders less often.
-  function renderStatic(lead = null) {
+  // `at` ({x, y, s}): render for that camera instead of the current one (a zoom-out in motion, see zoomOutLead).
+  function renderStatic(lead = null, at = null, moving = false) {
     const t0 = performance.now();
-    const s = cam.scale;
-    const v = cam.view();
+    const s = at ? at.s : cam.scale;
+    const v = at ? { x0: at.x - cam.w / 2 / s, y0: at.y - cam.h / 2 / s, x1: at.x + cam.w / 2 / s, y1: at.y + cam.h / 2 / s } : cam.view();
     const m = CACHE_MARGIN / s;
     const ox = lead ? lead[0] * PAN_LEAD * m : 0, oy = lead ? lead[1] * PAN_LEAD * m : 0;
     const vp = {
@@ -169,8 +179,9 @@ async function main() {
     const hitsOut = {};
     drawStatic(cctx, vp, w, {
       lens: state.lens, showResources: state.showResources, resourceFilter: state.resourceFilter, selectedCity: state.selectedCity, hits: hitsOut,
-      layers: staticLayers, app,
+      layers: staticLayers, app, moving,
     });
+    cache.moving = moving;
     cache.hits = { resources: hitsOut.resources || [] };
     cache.vp = vp;
     cache.key = cacheKey();
@@ -235,6 +246,22 @@ async function main() {
     if (list.length > 60) list.shift();
   }
 
+  // The camera a zoom-out in motion should render for: further out than now, so the frames that follow blit it.
+  // A wheel zoom keeps the point under the pointer fixed, so the views nest and the one at the lead scale covers
+  // them all; it stops at the zoom's target, where the settled view then needs no second render. A flight pans as
+  // it zooms, so its lead is centred on the current view.
+  let lastScale = 0;
+  function zoomOutLead() {
+    const z = cam.zoomTarget;
+    if (z && z.scale < cam.scale * 0.98) {
+      const s = Math.max(z.scale, cam.scale / ZOOM_LEAD_OUT);
+      const [ax, ay] = cam.toWorld(z.sx, z.sy);
+      return { x: ax + (cam.w / 2 - z.sx) / s, y: ay + (cam.h / 2 - z.sy) / s, s };
+    }
+    if (cam.flight && cam.scale < lastScale * 0.999) return { x: cam.x, y: cam.y, s: cam.scale / ZOOM_LEAD_OUT };
+    return null;
+  }
+
   function draw(moving) {
     const t0 = performance.now();
     const v = cam.view();
@@ -245,13 +272,15 @@ async function main() {
     // Re-render when the cache misses the view, when the zoom has settled, or when a zoom-in gets too blurry.
     // A pinch counts as moving: the scale changes every pointer event, and re-rendering each one would stall.
     const settling = moving || gestureZoom;
-    if (!covers || (!settling && Math.abs(ratio - 1) > 1e-3) || ratio > 2) {
+    if (!covers || (!settling && (cache.moving || Math.abs(ratio - 1) > 1e-3)) || ratio > (settling ? ZOOM_BLUR_MOVING : ZOOM_BLUR)) {
       // A pure pan (same layer, same zoom) that ran off an edge: lead the new cache in that direction.
       const pan = sameKey && cam.scale === c.s && !gestureZoom
         ? [v.x0 < c.x0 ? -1 : v.x1 > c.x1 ? 1 : 0, v.y0 < c.y0 ? -1 : v.y1 > c.y1 ? 1 : 0] : null;
-      renderStatic(pan);
+      const zooming = moving && !pan && !!(cam.zoomTarget || cam.flight);
+      renderStatic(pan, zooming ? zoomOutLead() : null, zooming);
       if (!settling) scheduleWarm();
     }
+    lastScale = cam.scale;
 
     const vp = cache.vp;
     const k = cam.scale / vp.s;
