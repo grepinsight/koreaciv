@@ -391,7 +391,7 @@ takes its value, unit, format, source and description from its column) and from 
 | `vote_margin` | politics | `vote_margin` (Lee Jae-myung minus Kim Moon-soo) | pct, signed | symmetric around 0 |
 | `turnout` | politics | `turnout` | pct | percentile |
 | `forest`, `farmland`, `developed` | land | world.json `pct` | pct | percentile |
-| `subway_distance` | life | not a column: km from the hex centre to the nearest transit.json station (`_transit` interim) | float, log | fixed `[0.5, 50]`; near is the bright end, and beyond 50 km (most of the country) is the darkest colour |
+| `subway_distance` | life | not a column: km from the hex centre to the nearest transit.json station (`_transit` interim) | float, log | fixed `[0.5, 50]`; near is the bright end, and beyond 50 km (39% of hexes) is the darkest colour |
 
 * **Spreading.** A 시군구's residents are spread over the hexes in proportion to its sample points in each (world.py
   takes 7 per hex), so everyone is counted once. A 구 no sample hits (부산 중구) goes whole to the hex under the centre

@@ -179,9 +179,9 @@ SUBWAY_LENS = {
     "ramp": ["#fff3b0", "#f6c85f", "#e07b39", "#a23b5a", "#4a2a6a", "#17142b"], "higher_is": "neutral",
     "source": "osm_subway", "domain": [0.5, 50],
     "note": bi("Only six metro regions have a subway. Beyond 50 km a hex is drawn in the darkest colour, which is "
-               "most of the country: dark means far from a station, not a bad score.",
-               "도시철도는 여섯 권역에만 있습니다. 50 km를 넘으면 가장 어두운 색으로 칠하며 국토 대부분이 그렇습니다. 어두운 "
-               "색은 역에서 멀다는 뜻이지 나쁜 점수가 아닙니다."),
+               "about two fifths of the country: dark means far from a station, not a bad score.",
+               "도시철도는 여섯 권역에만 있습니다. 50 km를 넘으면 가장 어두운 색으로 칠하며 국토의 약 5분의 2가 그렇습니다. "
+               "어두운 색은 역에서 멀다는 뜻이지 나쁜 점수가 아닙니다."),
     "description": bi(
         "Straight-line distance from the centre of the hex to the nearest subway, light-rail or commuter-rail "
         "station, in km, measured across water too. Computed by koreaciv from the station points of transit.json. "
