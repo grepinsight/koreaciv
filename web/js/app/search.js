@@ -1,8 +1,9 @@
 // Top-bar search over cities and states: prefix matches first, then word-prefix, then substring; ties by population.
+// A query of bare consonants ("ㅅㅇ") matches by the first consonant of each syllable (초성 search).
 import { esc, popShort } from "../format.js";
 import { icon } from "../ui/icon.js";
 import { TERMS } from "../locale.js";
-import { normalize as norm, matchScore as score } from "./searchText.js";
+import { normalize as norm, normalizeQuery, matchScore, initials, initialsQuery, matchInitials } from "./searchText.js";
 
 const MAX = 8;
 
@@ -21,21 +22,23 @@ export function initSearch(opts) {
 
   const entries = [];
   for (const c of opts.cities || []) {
-    entries.push({ kind: "city", city: c, name: c.name, n: norm(c.name), full: norm(c.full), pop: c.population || 0,
-      sub: c.full || "", label: c.name });
+    entries.push({ kind: "city", city: c, name: c.name, n: norm(c.name), full: norm(c.full), ini: initials(c.name), iniFull: initials(c.full),
+      pop: c.population || 0, sub: c.full || "", label: c.name });
   }
   (opts.states || []).forEach((s, index) => {
     if (!s) return;
-    entries.push({ kind: "state", index, name: s.name, n: norm(s.name), full: norm(s.abbr), abbr: norm(s.abbr),
+    entries.push({ kind: "state", index, name: s.name, n: norm(s.name), full: norm(s.abbr), abbr: norm(s.abbr), ini: initials(s.name), iniFull: initials(s.abbr),
       pop: s.population || 0, sub: TERMS.state, label: s.name });
   });
 
   let results = [];
   let sel = -1;
 
-  function query(q) {
-    q = norm(q);
+  function query(raw) {
+    const lead = initialsQuery(raw);
+    const q = lead || normalizeQuery(raw);
     if (!q) return [];
+    const score = lead ? matchInitials : matchScore;
     const out = [];
     for (const e of entries) {
       const s = score(e, q);

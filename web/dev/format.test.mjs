@@ -1,7 +1,7 @@
 // Pure-logic checks for the number formats and the search matcher. Run: node web/dev/format.test.mjs
 import assert from "node:assert/strict";
 import { compact, popShort, money, moneyBare, moneyFull, setCurrency, isMoney, yieldValue, yieldBare } from "../js/format.js";
-import { normalize, matchScore } from "../js/app/searchText.js";
+import { normalize, normalizeQuery, matchScore, initials, initialsQuery, matchInitials } from "../js/app/searchText.js";
 
 const eq = (got, want) => assert.equal(got, want);
 
@@ -59,9 +59,35 @@ eq(hit(entry("순천"), "수"), 1, "and of a syllable that adds a final consonan
 eq(hit(entry("서울특별시", "", "서울"), "서울"), 0, "a 시도 matches by its short name");
 eq(hit(entry("평창", "강원특별자치도 평창군"), "강원"), 3);
 eq(hit(entry("부산"), "서울"), -1);
-eq(hit(entry("San José"), "san jose"), 0);
-eq(hit(entry("New York", "New York-Newark-Jersey City, NY-NJ Metro Area"), "york"), 2);
-eq(hit(entry("Texas", "", "TX"), "tx"), 0);
-eq(normalize("  St. Louis, MO–IL "), "st louis mo il");
+eq(hit(entry("Café Séoul"), "cafe seoul"), 0, "accents and case are ignored in Latin names");
+eq(hit(entry("Jeju Island", "Jeju Special Self-Governing Province"), "island"), 2);
+eq(normalize("  충청북도, 청주시–상당구 "), normalize("충청북도 청주시 상당구"));
+
+// 초성 search: bare consonants match the first consonant of each syllable.
+const named = (name, full = "") => ({ ini: initials(name), iniFull: initials(full) });
+const lead = (e, raw) => matchInitials(e, initialsQuery(raw));
+eq(initials("서울특별시"), "ㅅㅇㅌㅂㅅ");
+eq(initials("까치 Bridge 2호"), "ㄲㅊㅎ", "only Hangul syllables count");
+eq(initialsQuery("ㅅㅇ"), "ㅅㅇ");
+eq(initialsQuery(" ㅅ ㅇ "), "ㅅㅇ");
+eq(initialsQuery("ㄳ"), "ㄱㅅ", "a cluster the keyboard joined is two consonants");
+eq(initialsQuery("서ㅇ"), null, "a syllable makes it an ordinary query");
+eq(initialsQuery("ㅏ"), null);
+eq(initialsQuery(""), null);
+eq(lead(named("서울"), "ㅅㅇ"), 0);
+eq(lead(named("수원"), "ㅅㅇ"), 0);
+eq(lead(named("서울"), "ㅅ"), 1);
+eq(lead(named("성남"), "ㅅㅇ"), -1);
+eq(lead(named("세종", "세종특별자치시"), "ㅅㅈㅌ"), 3);
+eq(lead(named("고성", "강원특별자치도 고성군"), "ㄳ"), 0);
+eq(lead(named("부산"), "ㅅ"), 4, "inside the name ranks after a start");
+
+// A consonant the IME has not joined to a vowel yet still finds the place being typed.
+const typing = (e, raw) => matchScore(e, normalizeQuery(raw));
+eq(typing(entry("서울"), "서ㅇ"), 1);
+eq(typing(entry("서울"), "서우"), 1);
+eq(typing(entry("서울"), "서울"), 0);
+eq(typing(entry("서산"), "서ㅇ"), -1);
+eq(typing(entry("수원"), "수원 "), 0);
 
 console.log("format and search: all checks passed");
