@@ -34,7 +34,6 @@ from .core.paths import INTERIM, WEB_DATA
 # land-share formula, so this mainly catches dropped or double-counted people.
 CONSERVATION_TOLERANCE = 0.005
 LENS_NULL_WARN = 0.05  # share of US cells with a null lens value
-CONUS_EXCLUDE = {"02", "15", "60", "66", "69", "72", "78"}  # AK, HI, territories
 
 REQUIRED = ["world.json", "cities.json", "states.json", "nation.json", "lenses.json", "sources.json"]
 OPTIONAL = ["resources.json", "counties.json"]
@@ -45,6 +44,7 @@ COVER_KEYS = [
     "none", "forest_deciduous", "forest_evergreen", "forest_mixed", "scrub", "grassland",
     "pasture", "cropland", "wetland", "urban", "barren", "ice",
 ]
+PROJECTION_KEYS = ["min_x", "max_y", "margin", "scale"]
 PCT_KEYS = ["forest", "crop", "pasture", "grass", "shrub", "wetland", "developed"]
 YIELD_KEYS = ["food", "production", "gold", "science", "culture"]
 LENS_FORMATS = {"int", "usd", "pct", "float", "minutes", "years", "category"}
@@ -161,16 +161,29 @@ def check_world(r: Report, w) -> dict | None:
         r.fail(f"world.json grid: bad values {g}")
         return None
     n = g["cols"] * g["rows"]
-    need_keys(r, "world.json", w, ["width", "height", "margin", "owner", "county", "elev", "water", "relief", "cover", "pct", "tables", "states", "counties", "rivers"])
+    need_keys(r, "world.json", w, ["width", "height", "margin", "projection", "owner", "county", "elev", "water", "relief", "cover", "pct", "tables", "states", "counties", "rivers"])
     for k in ("width", "height", "margin"):
         if k in w and not is_num(w[k]):
             r.fail(f"world.json {k}: not a number ({w[k]!r})")
 
+    proj = w.get("projection")
+    if "projection" in w and need_keys(r, "world.json projection", proj, PROJECTION_KEYS):
+        bad = [k for k in PROJECTION_KEYS if not is_num(proj[k])]
+        if bad or proj["scale"] <= 0:
+            r.fail(f"world.json projection: {bad or ['scale']} must be numbers (scale > 0), got {proj}")
+        elif is_num(w.get("margin")) and abs(proj["margin"] - w["margin"]) > 0.1:
+            r.fail(f"world.json projection: margin {proj['margin']} differs from world margin {w['margin']} (both are map units)")
+
     states, counties = w.get("states") or [], w.get("counties") or []
     if not all(isinstance(s, dict) and {"fips", "abbr", "name"} <= s.keys() for s in states):
         r.fail("world.json states: every entry needs fips, abbr, name")
-    if not all(isinstance(c, dict) and {"geoid", "name"} <= c.keys() for c in counties):
-        r.fail("world.json counties: every entry needs geoid, name")
+    if not all(isinstance(c, dict) and {"geoid", "name", "state_fips"} <= c.keys() for c in counties):
+        r.fail("world.json counties: every entry needs geoid, name, state_fips")
+    else:
+        fips = {s.get("fips") for s in states if isinstance(s, dict)}
+        orphans = [c["geoid"] for c in counties if c["state_fips"] not in fips]
+        if orphans:
+            r.fail(f"world.json counties: {len(orphans)} have a state_fips that is not in states ({_sample(orphans)})")
 
     ok = True
     owner = w.get("owner")
@@ -214,7 +227,7 @@ def check_world(r: Report, w) -> dict | None:
                 if over:
                     r.fail(f"world.json pct: {len(over)} cells sum above 100% (cells {_sample(over)})")
                 if outside:
-                    r.fail(f"world.json pct: {len(outside)} non-US cells have non-zero land-cover shares (must be 0)")
+                    r.fail(f"world.json pct: {len(outside)} cells outside the home country have non-zero land-cover shares (must be 0)")
 
     tables = w.get("tables")
     if "tables" in w and need_keys(r, "world.json tables", tables, ["water", "relief", "cover"]):
@@ -238,6 +251,7 @@ def check_world(r: Report, w) -> dict | None:
     return {
         "n": n, "grid": g, "owner": owner if owner_ok else None, "states": states, "counties": counties,
         "width": w.get("width"), "height": w.get("height"), "rivers": rivers,
+        "county": w.get("county") if isinstance(w.get("county"), list) and len(w["county"]) == n else None,
     }
 
 
@@ -803,6 +817,24 @@ def quality_growth(r: Report, name: str, rows: list) -> None:
     r.note(f"{name} growth{span}: {len(have)} of {len(rows)} have a rate{rng}")
 
 
+def quality_world(r: Report, ctx: dict) -> None:
+    """States that own no hex (a WARN), and the counties too small to be any hex's county (a NOTE)."""
+    owner, county = ctx["owner"], ctx["county"]
+    if not owner:
+        return
+    owned = Counter(o for o in owner if o >= 0)
+    empty = [s.get("abbr") for k, s in enumerate(ctx["states"]) if not owned[k]]
+    if empty:
+        r.warn(f"world: {len(empty)} states own no hex ({_sample(empty, 8)})")
+    else:
+        r.ok(f"world: all {len(ctx['states'])} states own hexes ({sum(owned.values())} land hexes; smallest {min(owned.values())})")
+    if county:
+        seen = {k for k in county if is_int(k) and k >= 0}
+        missing = [c.get("name") for k, c in enumerate(ctx["counties"]) if k not in seen]
+        r.note(f"world: {len(ctx['counties']) - len(missing)} of {len(ctx['counties'])} counties are the county of at least one hex"
+               + (f"; none for {_sample(missing, 12)}" if missing else ""))
+
+
 def quality_rivers(r: Report, ctx: dict) -> None:
     W, H = ctx["width"], ctx["height"]
     if not (is_num(W) and is_num(H)):
@@ -839,6 +871,11 @@ def quality_counties(r: Report, ctx: dict, world_interim: dict | None, county_po
     geoids = world_interim.get("counties") or [c.get("geoid") for c in ctx["counties"]]
     hit = {k for s in world_interim["county_samples"] for k in s if k >= 0}
     hit |= {k for k in (world_interim.get("county") or []) if is_int(k) and k >= 0}
+    if not county_pop:
+        missed = [geoids[k] for k in range(len(geoids)) if k not in hit]
+        r.note(f"county coverage: {len(missed)} of {len(geoids)} counties are hit by no hex sample"
+               + (f" ({_sample(missed, 8)})" if missed else "") + "; no county populations to weigh them by yet")
+        return
     unsampled = [(geoids[k], county_pop[geoids[k]]) for k in range(len(geoids)) if k not in hit and geoids[k] in county_pop]
     if not unsampled:
         r.ok("county coverage: every county with ACS population is hit by a hex sample")
@@ -925,6 +962,8 @@ def builder_checks() -> list[tuple[str, object]]:
 
     out = []
     for m in sorted(pkgutil.iter_modules(build_pkg.__path__), key=lambda m: m.name):
+        if m.name in build_pkg.PARKED:
+            continue
         mod = importlib.import_module(f"{build_pkg.__name__}.{m.name}")
         fn = getattr(mod, "check", None)
         if callable(fn):
@@ -957,16 +996,32 @@ def run_builder_checks(r: Report, web_dir: Path, checks=None) -> None:
             r._add(level, f"{name}: {msg}")
 
 
-def run(web_dir: Path = WEB_DATA, interim_dir: Path = INTERIM, quiet: bool = False, builder_checks_=None) -> Report:
+def ported_outputs() -> set[str]:
+    """The web/data files the active (not parked) builders produce."""
+    from .build import BUILDERS
+
+    return {out for mod in BUILDERS.values() for out in mod.PRODUCES if not out.startswith("_")}
+
+
+def run(web_dir: Path = WEB_DATA, interim_dir: Path = INTERIM, quiet: bool = False, builder_checks_=None,
+        only: set[str] | None = None) -> Report:
     """Run every check and return the report.
 
     builder_checks_: None = discover the builder check() functions (part 3); a list of (name, fn) to run those
     instead; [] to skip part 3.
+    only: the contract files to check; the others are skipped with a NOTE even when a file of that name
+    exists (a leftover of a parked builder would be checked against a world it was not built for).
+    None = all of them.
     """
     r = Report(quiet)
     r.section("contracts (docs/DATA_CONTRACTS.md v2)")
-    docs = {name: _load(r, web_dir, name, True) for name in REQUIRED}
-    docs.update({name: _load(r, web_dir, name, False) for name in OPTIONAL})
+    docs = {}
+    for name, required in [(n, True) for n in REQUIRED] + [(n, False) for n in OPTIONAL]:
+        if only is not None and name not in only:
+            r.note(f"{name}: not checked, its builder is parked" + (" (a file of that name exists and is stale)" if (web_dir / name).exists() else ""))
+            docs[name] = None
+        else:
+            docs[name] = _load(r, web_dir, name, required)
     ctx = check_world(r, docs["world.json"]) if docs["world.json"] is not None else None
     source_ids = check_sources(r, docs["sources.json"]) if docs["sources.json"] is not None else None
     yield_keys = check_nation(r, docs["nation.json"]) if docs["nation.json"] is not None else YIELD_KEYS
@@ -995,7 +1050,7 @@ def run(web_dir: Path = WEB_DATA, interim_dir: Path = INTERIM, quiet: bool = Fal
     acs5 = _interim(interim_dir, "acs_5yr")
     gaz = _interim(interim_dir, "census_gazetteer")
     geoids = [c.get("geoid") for c in ctx["counties"] if isinstance(c, dict)]
-    geoids = [g for g in geoids if isinstance(g, str) and g[:2] not in CONUS_EXCLUDE]
+    geoids = [g for g in geoids if isinstance(g, str)]
     county_pop = county_population(acs5, geoids) if acs5 else {}
     samples = world_interim.get("county_samples") if world_interim else None
     ratio = None
@@ -1013,13 +1068,14 @@ def run(web_dir: Path = WEB_DATA, interim_dir: Path = INTERIM, quiet: bool = Fal
         quality_null_yields(r, "states", states)
         quality_growth(r, f"states ({len(states) - 1} + DC)" if any(s.get("abbr") == "DC" for s in states)
                        else "states", states)
+    quality_world(r, ctx)
     quality_rivers(r, ctx)
     run_builder_checks(r, web_dir, builder_checks_)
     return r
 
 
 def main(web_dir: Path = WEB_DATA, interim_dir: Path = INTERIM) -> int:
-    r = run(web_dir, interim_dir)
+    r = run(web_dir, interim_dir, only=ported_outputs())
     print(f"\ncheck: {r.count('PASS')} pass, {r.count('WARN')} warn, {r.count('FAIL')} fail")
     return 1 if r.failed else 0
 

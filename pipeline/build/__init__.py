@@ -8,6 +8,10 @@ A builder is any module in this package that defines:
 
 Optionally RUN_LAST = True (e.g. the catalog, which describes everything else).
 Modules without a `build` function (e.g. yields.py) are helpers, not builders.
+
+PARKED lists the builders inherited from usaciv that still need US sources. They are skipped (not
+imported, not run, not checked), so `pipeline all` runs only what has been ported to Korea. When a
+builder is rewritten for Korean data, or deleted, take its name off the list.
 """
 
 from __future__ import annotations
@@ -17,9 +21,17 @@ import pkgutil
 from types import ModuleType
 
 
+PARKED = {
+    "cities", "citizens", "counties", "disasters", "districts", "infrastructure", "lenses", "military", "resources",
+    "states", "trade", "wonders",
+}
+
+
 def _discover() -> dict[str, ModuleType]:
     mods = {}
     for m in pkgutil.iter_modules(__path__):
+        if m.name in PARKED:
+            continue
         mod = importlib.import_module(f"{__name__}.{m.name}")
         if callable(getattr(mod, "build", None)) and hasattr(mod, "PRODUCES"):
             mods[m.name] = mod

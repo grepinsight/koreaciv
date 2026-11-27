@@ -17,10 +17,11 @@ HEX_AREA = 1.5 * math.sqrt(3) * 25.0**2
 
 
 def dataset():
-    """Grid 3×2: cells 0, 1, 3, 4 are state 0 (counties 0/1), cell 2 is ocean, cell 5 Canada."""
-    owner = [0, 0, -1, 0, 0, -2]
+    """Grid 3×2: cells 0, 1, 3 are state 0 and cell 4 state 1 (counties 0/1), cell 2 is ocean, cell 5 foreign."""
+    owner = [0, 0, -1, 0, 1, -2]
     world = {
         "version": 2, "grid": {"radius": 25.0, "cols": 3, "rows": 2}, "width": 120.0, "height": 60.0, "margin": 0,
+        "projection": {"min_x": 0.0, "max_y": 0.0, "margin": 0, "scale": 1.0},
         "owner": owner, "county": [0, 0, -1, 1, 1, -1], "elev": [10, 20, -50, 30, 40, 100],
         "water": [0, 0, 1, 0, 0, 0], "relief": [0, 1, 0, 0, 2, 1], "cover": [1, 7, 0, 9, 5, 0],
         "pct": {k: [50 if k == "forest" and o >= 0 else 0 for o in owner] for k in check.PCT_KEYS},
@@ -31,7 +32,8 @@ def dataset():
             + [{"id": i, "key": k, "name": k, "color": "#123456"} for i, k in enumerate(check.COVER_KEYS) if i],
         },
         "states": [{"fips": "01", "abbr": "AL", "name": "Alabama"}, {"fips": "02", "abbr": "AK", "name": "Alaska"}],
-        "counties": [{"geoid": "01001", "name": "A County"}, {"geoid": "01003", "name": "B County"}],
+        "counties": [{"geoid": "01001", "name": "A County", "state_fips": "01"},
+                     {"geoid": "01003", "name": "B County", "state_fips": "01"}],
         "rivers": [{"name": "Big", "rank": 1, "pts": [1.0, 1.0, 50.0, 30.0]}],
     }
     # Ranks: equal values keep population order; Small has the higher GDP per person (same GDP, fewer people).
