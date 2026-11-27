@@ -96,22 +96,3 @@ export function countyLens(data, key, opts = {}) {
     };
   });
 }
-
-/** A per-시도 value as a map lens. valueOf(abbr) → number | null. opts as countyLens plus id. */
-export function stateLens(data, id, valueOf, opts = {}) {
-  return memo(data, `state-${id}`, () => {
-    const app = data.app;
-    const n = app.w.grid.size, owner = app.w.raw.owner;
-    const rows = data.levels.states.rows;
-    const byIdx = rows.map((r) => valueOf(r.key));
-    const values = new Array(n).fill(null);
-    for (let i = 0; i < n; i++) if (owner[i] >= 0 && fin(byIdx[owner[i]])) values[i] = byIdx[owner[i]];
-    return {
-      id: `adv-state-${id}`, group: opts.group || "people", name: opts.name || id, icon: opts.icon || "layers", emoji: opts.emoji || "🗺️",
-      unit: opts.unit || "", format: opts.format || "float", scale: "linear", domain: opts.domain || robust(byIdx, 0),
-      ramp: opts.ramp || SCIENCE_RAMP, higher_is: opts.higher_is || "neutral", source: opts.source || "", description: opts.description || "",
-      ...(opts.note ? { note: opts.note } : {}),
-      values,
-    };
-  });
-}
