@@ -8,6 +8,7 @@ import advisors from "./i18n/advisors.js";
 import almanac from "./i18n/almanac.js";
 import city from "./i18n/city.js";
 import common from "./i18n/common.js";
+import flows from "./i18n/flows.js";
 import help from "./i18n/help.js";
 import layers from "./i18n/layers.js";
 import lenses from "./i18n/lenses.js";
@@ -19,9 +20,10 @@ import search from "./i18n/search.js";
 import share from "./i18n/share.js";
 import start from "./i18n/start.js";
 import topbar from "./i18n/topbar.js";
+import transit from "./i18n/transit.js";
 
 export const LANGS = ["ko", "en"];
-export const AREAS = { advisors, almanac, city, common, help, layers, lenses, list, map, panel, report, search, share, start, topbar };
+export const AREAS = { advisors, almanac, city, common, flows, help, layers, lenses, list, map, panel, report, search, share, start, topbar, transit };
 export const STORAGE_KEY = "koreaciv.lang";
 
 let lang = "en";
