@@ -25,7 +25,7 @@ export function siteLabel() {
 export const IMG_W = 1600;
 export const IMG_H = 900;
 export const CAPTION_H = 118;
-const CREDIT = "Data: 행정안전부, KOSIS, © OpenStreetMap contributors, NOAA, NASA, WRI, Wikidata, Natural Earth, admdongkor";
+const CREDIT = "Data: 행정안전부, KOSIS, admdongkor, © OpenStreetMap contributors, NOAA, NASA, WRI, Wikidata";
 
 async function copyText(text) {
   try {

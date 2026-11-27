@@ -56,12 +56,12 @@ export function matchScore(e, q) {
 
 /**
  * The same scale for a 초성 query against an entry's {ini: initials of the name, iniFull: of the longer name}:
- * 0 the whole name, 1 its start, 3 the start of the longer name, 4 / 5 anywhere in them, -1 no match.
+ * 0 the whole name, 1 its start, 3 the start of the longer name, 4 inside the name, -1 no match. Inside the longer
+ * name does not count: "ㅂㅅ" would find 의정부 through 경기도 의정부시.
  */
 export function matchInitials(e, q) {
   if (e.ini.startsWith(q)) return e.ini === q ? 0 : 1;
   if (e.iniFull.startsWith(q)) return 3;
   if (e.ini.includes(q)) return 4;
-  if (e.iniFull.includes(q)) return 5;
   return -1;
 }

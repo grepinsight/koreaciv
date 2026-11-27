@@ -81,6 +81,7 @@ eq(lead(named("성남"), "ㅅㅇ"), -1);
 eq(lead(named("세종", "세종특별자치시"), "ㅅㅈㅌ"), 3);
 eq(lead(named("고성", "강원특별자치도 고성군"), "ㄳ"), 0);
 eq(lead(named("부산"), "ㅅ"), 4, "inside the name ranks after a start");
+eq(lead(named("의정부", "경기도 의정부시"), "ㅂㅅ"), -1, "a match that only spans words of the longer name is noise");
 
 // A consonant the IME has not joined to a vowel yet still finds the place being typed.
 const typing = (e, raw) => matchScore(e, normalizeQuery(raw));
