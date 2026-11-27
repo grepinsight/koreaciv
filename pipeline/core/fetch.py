@@ -29,9 +29,10 @@ from pathlib import Path
 from typing import Callable
 
 from .paths import RAW
+from .project import VERSION
 from .store import atomic_write_text
 
-USER_AGENT = "koreaciv-pipeline/0.1 (open data pipeline)"
+USER_AGENT = f"koreaciv-pipeline/{VERSION} (open data pipeline)"
 OFFLINE = False  # set by the CLI's --offline flag
 RETRIES = 3  # total attempts per download
 BACKOFF = 2.0  # seconds before the 2nd attempt; doubles each time

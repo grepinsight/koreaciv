@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from pipeline import stamp
+from pipeline.core import fetch
 
 CHANGELOG = """# Changelog
 
@@ -73,6 +74,7 @@ class ChangelogTest(unittest.TestCase):
     def test_the_repo_changelog_leads_with_the_project_version(self):
         made = stamp.make_stamp()
         self.assertEqual(made["changelog"][0]["version"], made["version"])
+        self.assertIn(f"koreaciv-pipeline/{made['version']} ", fetch.USER_AGENT, "requests name the version being built")
         self.assertTrue(all(s["items"] for r in made["changelog"] for s in r["sections"]))
 
 

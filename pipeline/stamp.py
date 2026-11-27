@@ -10,11 +10,11 @@ from __future__ import annotations
 import json
 import re
 import subprocess
-import tomllib
 from datetime import datetime
 from pathlib import Path
 
 from .core.paths import ROOT, WEB_DATA
+from .core.project import project as read_project
 from .core.store import atomic_write_text
 
 FILE = "build.json"
@@ -104,7 +104,7 @@ def label(stamp: dict) -> str:
 
 
 def make_stamp(now: datetime | None = None, root: Path = ROOT) -> dict:
-    project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    project = read_project(root)
     now = (now or datetime.now()).astimezone()
     offset = now.strftime("%z")
     stamp = {
