@@ -22,7 +22,7 @@ assert.match(source.population, /주민등록/);
 
 // Gold: won, 서울 first among cities, and every ranked city is a 시 or a metropolitan city (a 군 is not ranked).
 const gold = buildReport("gold", data);
-assert.match(gold.totalText, /^₩[\d,]+조$/);
+assert.match(gold.totalText, /^₩[\d,]+tn$/, "this test runs in English: won in trillions");
 assert.equal(board("gold", "abs", "metros")[0].name, "서울");
 assert.equal(board("gold", "abs", "states")[0].name, "경기도");
 for (const key of ["gold", "food", "production", "population"]) {
