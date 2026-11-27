@@ -2,6 +2,7 @@
 export default {
   en: {
     placeholder: "Search cities, 구 & 시도",
+    gu_title: "{gu}, {city}",
     placeholder_short: "Search",
     label: "Search cities, 구 and 시도 (/ or Ctrl K)",
     county_of: "in {city}",
@@ -11,6 +12,7 @@ export default {
   },
   ko: {
     placeholder: "도시, 구, 시도 검색",
+    gu_title: "{gu}, {city}",
     placeholder_short: "검색",
     label: "도시, 구, 시도 검색 (/ 또는 Ctrl K)",
     county_of: "{city}",

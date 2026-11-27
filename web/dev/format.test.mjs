@@ -144,4 +144,36 @@ eq(typing(entry("서울"), "서울"), 0);
 eq(typing(entry("서산"), "서ㅇ"), -1);
 eq(typing(entry("수원"), "수원 "), 0);
 
+// --- the whole index, from the real files: cities, 시도, the 구 of the metropolitan cities and the 일반구 ------------------
+{
+  const { readFileSync } = await import("node:fs");
+  const { searchEntries, searchRank } = await import("../js/app/searchText.js");
+  const load = (name) => JSON.parse(readFileSync(new URL(`../data/${name}.json`, import.meta.url), "utf8"));
+  const world = load("world"), cities = load("cities");
+  const byId = new Map(cities.map((c) => [c.id, c]));
+  const cityOf = new Map();
+  for (const c of cities) if ((c.counties?.length || 0) > 1) for (const g of c.counties) cityOf.set(g, c);
+  const entries = searchEntries({
+    cities,
+    states: world.states.map((s) => ({ name: s.name, name_en: s.name_en, abbr: s.abbr })),
+    counties: world.counties.map((c, index) => ({ index, name: c.name, name_en: c.name_en, city: cityOf.get(c.geoid) })).filter((c) => c.city),
+    districts: world.general_gu.map((g) => ({ name: g.name, name_en: g.name_en, cell: g.cell, city: byId.get(g.cbsa) })),
+  });
+  const first = (q) => searchRank(entries, q)[0];
+  const found = (q) => searchRank(entries, q).map((e) => `${e.kind}:${e.place.name}`);
+  eq(world.general_gu.length, 35, "the 일반구 of the 12 시 that have them");
+  assert.ok(world.general_gu.every((g) => byId.has(g.cbsa) && Number.isInteger(g.cell)), "each names its city and a hex");
+  for (const [q, name, city] of [["분당", "분당구", "성남"], ["영통", "영통구", "수원"], ["일산동구", "일산동구", "고양"], ["ㅂㄷ", "분당구", "성남"], ["bundang", "분당구", "성남"], ["Yeongtong", "영통구", "수원"]]) {
+    const e = first(q);
+    eq(`${e?.kind}:${e?.place.name}:${e?.city.name}`, `gu:${name}:${city}`, `"${q}" finds ${name} of ${city}`);
+  }
+  // 포항 has a 남구 and a 북구 like the metropolitan cities, so the same name is found once per city.
+  assert.ok(found("북구").filter((x) => x.endsWith(":북구")).length >= 5, "every 북구, 포항's among them");
+  assert.ok(searchRank(entries, "북구", 20).some((e) => e.kind === "gu" && e.city.name === "포항"));
+  eq(first("수원").kind, "city", "a city still comes before its own 구");
+  eq(first("해운대").kind, "county");
+  eq(first("경기").kind, "state");
+  eq(first("ㅅㅇ").place.name, "서울");
+}
+
 console.log("format and search: all checks passed");

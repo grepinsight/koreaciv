@@ -1,18 +1,19 @@
-// Top-bar search over cities, 시도 and the 구 and 군 inside the metropolitan cities: prefix matches first, then
-// word-prefix, then substring; ties by population, a 구 after the cities and by its city's size.
+// Top-bar search over cities, 시도, the 구 and 군 inside the metropolitan cities and the 일반구 of the larger 시:
+// prefix matches first, then word-prefix, then substring; ties by population, a 구 after the cities and by its
+// city's size (searchText.js builds the entries and ranks them).
 // A query of bare consonants ("ㅅㅇ") matches by the first consonant of each syllable (초성 search).
 import { esc, popShort } from "../format.js";
 import { icon } from "../ui/icon.js";
 import { TERMS } from "../locale.js";
 import { t, onLangChange, placeName } from "../i18n.js";
-import { normalize as norm, normalizeQuery, matchScore, initials, initialsQuery, matchInitials } from "./searchText.js";
+import { searchEntries, searchRank } from "./searchText.js";
 
 const MAX = 8;
 
 /**
  * opts: {cities, states (the 시도: list of {name, abbr, population?}), counties (the 구 and 군 of the metropolitan
- * cities: list of {index into world.json counties, name, name_en, city}),
- * onPick({kind:'city'|'state'|'county', city?, index?})}
+ * cities: list of {index into world.json counties, name, name_en, city}), districts (the 일반구: list of {name,
+ * name_en, cell, city}), onPick({kind:'city'|'state'|'county'|'gu', city?, index?, cell?, place?})}
  */
 export function initSearch(opts) {
   const input = document.getElementById("search-input");
@@ -24,39 +25,11 @@ export function initSearch(opts) {
   setPlaceholder();
   narrow.addEventListener?.("change", setPlaceholder);
 
-  const entries = [];
-  for (const c of opts.cities || []) {
-    entries.push({ kind: "city", city: c, place: c, n: norm(c.name), full: norm(c.full), en: norm(c.name_en), ini: initials(c.name), iniFull: initials(c.full),
-      pop: c.population || 0 });
-  }
-  (opts.states || []).forEach((s, index) => {
-    if (!s) return;
-    entries.push({ kind: "state", index, place: s, n: norm(s.name), full: norm(s.abbr), abbr: norm(s.abbr), en: norm(s.name_en), ini: initials(s.name), iniFull: initials(s.abbr),
-      pop: s.population || 0 });
-  });
-
-  for (const c of opts.counties || []) {
-    const full = `${c.city.full || c.city.name} ${c.name}`;
-    entries.push({ kind: "county", index: c.index, city: c.city, place: c, n: norm(c.name), full: norm(full), en: norm(c.name_en), ini: initials(c.name), iniFull: initials(full),
-      pop: 0, cityPop: c.city.population || 0 });
-  }
+  const entries = searchEntries(opts);
 
   let results = [];
   let sel = -1;
-
-  function query(raw) {
-    const lead = initialsQuery(raw);
-    const q = lead || normalizeQuery(raw);
-    if (!q) return [];
-    const score = lead ? matchInitials : matchScore;
-    const out = [];
-    for (const e of entries) {
-      const s = score(e, q);
-      if (s >= 0) out.push([s, e]);
-    }
-    out.sort((a, b) => a[0] - b[0] || b[1].pop - a[1].pop || (b[1].cityPop || 0) - (a[1].cityPop || 0));
-    return out.slice(0, MAX).map((x) => x[1]);
-  }
+  const query = (raw) => searchRank(entries, raw, MAX);
 
   function position() {
     const r = input.getBoundingClientRect();
@@ -78,7 +51,7 @@ export function initSearch(opts) {
     box.innerHTML = results
       .map((e, i) => `<div class="sr-item ${i === sel ? "sel" : ""}" role="option" id="sr-${i}" aria-selected="${i === sel}" data-i="${i}">
         <span class="sr-ic">${e.kind === "state" ? icon("terrain", "🗺️", { size: 16 }) : icon("pop", "🏙️", { size: 16 })}</span>
-        <span class="sr-main"><b>${esc(placeName(e.place))}</b><span class="sr-sub">${esc(sub(e))}</span></span>
+        <span class="sr-main"><b>${esc(title(e))}</b><span class="sr-sub">${esc(sub(e))}</span></span>
         <span class="sr-pop">${e.pop ? popShort(e.pop) : ""}</span></div>`)
       .join("");
     box.hidden = false;
@@ -88,9 +61,12 @@ export function initSearch(opts) {
     position();
   }
 
+  // A 일반구 is named with its 시 ("분당구, 성남시"): 포항 and 창원 have a 남구 or a 북구 too.
+  const cityUnit = (c) => (c.full || c.name).split(" ").at(-1);
+  const title = (e) => (e.kind === "gu" ? t("search.gu_title", { gu: placeName(e.place), city: cityUnit(e.city) }) : placeName(e.place));
   // Under the name: what kind of place it is, and for a 구 the city it belongs to.
   const sub = (e) => (e.kind === "state" ? TERMS.state
-    : e.kind === "county" ? t("search.county_of", { city: placeName({ name: e.city.full || e.city.name, name_en: e.city.name_en }) })
+    : e.kind === "county" || e.kind === "gu" ? t("search.county_of", { city: placeName({ name: e.city.full || e.city.name, name_en: e.city.name_en }) })
       : e.city.full || "");
 
   function choose(i) {
@@ -99,7 +75,7 @@ export function initSearch(opts) {
     close();
     input.value = "";
     input.blur();
-    opts.onPick(e.kind === "state" ? { kind: "state", index: e.index } : { kind: e.kind, city: e.city, index: e.index });
+    opts.onPick(e.kind === "state" ? { kind: "state", index: e.index } : { kind: e.kind, city: e.city, index: e.index, cell: e.cell, place: e.place });
   }
 
   function close() {

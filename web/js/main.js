@@ -802,9 +802,11 @@ async function main() {
     cities,
     states: w.raw.states.map((s, i) => ({ name: states?.[i]?.name || s.name, name_en: states?.[i]?.name_en || s.name_en, abbr: s.abbr, population: states?.[i]?.population })),
     counties: districtsOfMetros(),
+    districts: (world.general_gu || []).map((g) => ({ name: g.name, name_en: g.name_en, cell: g.cell, city: cityById.get(g.cbsa) })).filter((g) => g.city && g.cell != null),
     onPick(r) {
       if (r.kind === "city") selectCity(r.city, { fly: true });
-      else if (r.kind === "county") focusCounty(r.index, r.city);
+      else if (r.kind === "county") focusCounty(countyCells(r.index), world.counties[r.index], r.city);
+      else if (r.kind === "gu") focusCounty(new Set([r.cell]), r.place, r.city);
       else selectState(r.index, { fly: true });
     },
   });
@@ -817,20 +819,24 @@ async function main() {
     return (world.counties || []).map((c, index) => ({ index, name: c.name, name_en: c.name_en, city: cityOf.get(c.geoid) })).filter((c) => c.city);
   }
   // A 구 picked in the search: its city's panel opens (the city is the unit the panels and the City View know),
-  // the camera frames the 구 itself, and its outline stays on the map until the selection changes.
+  // the camera frames the 구 itself, and its outline stays on the map until the selection changes. A 구 of a
+  // metropolitan city has hexes of its own (world.json county); a 일반구 has the one hex world.json general_gu names.
   let countyHighlight = null;
-  function focusCounty(index, city) {
+  const oneName = (p) => (getLang() === "en" && p.name_en ? p.name_en : p.name); // inside a sentence: one name, not both
+  function countyCells(index) {
     const cells = new Set();
     const county = w.raw.county || [];
     for (let i = 0; i < county.length; i++) if (county[i] === index) cells.add(i);
+    return cells;
+  }
+  function focusCounty(cells, place, city) {
     selectCity(city, { fly: !cells.size });
     if (!cells.size) return;
     countyHighlight = { cells };
     state.highlight = countyHighlight;
     const b = highlightBounds(w, countyHighlight);
     if (b) fitBounds(b.x0, b.y0, b.x1, b.y1, { padLeft: 60, padRight: 60, padTop: 60, padBottom: 60, maxScale: Math.min(cam.maxScale, cam.fitScale * 9) });
-    const c = world.counties[index];
-    const said = t("map.announce_county", { name: c.name, city: city.name });
+    const said = t("map.announce_county", { name: oneName(place), city: oneName(city) });
     announce(said);
     toast(said, 3200);
   }

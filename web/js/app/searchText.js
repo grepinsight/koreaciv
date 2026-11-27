@@ -67,3 +67,47 @@ export function matchInitials(e, q) {
   if (e.ini.includes(q)) return 4;
   return -1;
 }
+
+/**
+ * What the search box looks through, one entry per place:
+ *   {kind: "city" | "state" | "county" | "gu", place: the record its name is shown from, city?: the city a 구 belongs
+ *    to, index?: into world.json states or counties, cell?: a 일반구's hex, n, full, en, ini, iniFull: the texts
+ *    matchScore and matchInitials read, pop, cityPop: for ties}
+ * "county" is a 구 or 군 of a metropolitan city (a row of world.json counties); "gu" is a 일반구 of a 시 (world.json
+ * general_gu), which has no row of its own there: 분당구 is part of 성남시's.
+ * cities: cities.json; states: [{name, name_en, abbr, population}]; counties: [{index, name, name_en, city}];
+ * districts: [{name, name_en, cell, city}].
+ */
+export function searchEntries({ cities = [], states = [], counties = [], districts = [] } = {}) {
+  const text = (name, full, en) => ({ n: normalize(name), full: normalize(full), en: normalize(en), ini: initials(name), iniFull: initials(full) });
+  const entries = [];
+  for (const c of cities) entries.push({ kind: "city", city: c, place: c, ...text(c.name, c.full, c.name_en), pop: c.population || 0 });
+  states.forEach((s, index) => {
+    if (s) entries.push({ kind: "state", index, place: s, ...text(s.name, s.abbr, s.name_en), abbr: normalize(s.abbr), pop: s.population || 0 });
+  });
+  for (const c of counties) {
+    entries.push({ kind: "county", index: c.index, city: c.city, place: c, ...text(c.name, `${c.city.full || c.city.name} ${c.name}`, c.name_en), pop: 0, cityPop: c.city.population || 0 });
+  }
+  for (const d of districts) {
+    entries.push({ kind: "gu", cell: d.cell, city: d.city, place: d, ...text(d.name, `${d.city.full || d.city.name} ${d.name}`, d.name_en), pop: 0, cityPop: d.city.population || 0 });
+  }
+  return entries;
+}
+
+/**
+ * The entries a typed query finds, best first: by match (matchScore, or matchInitials for a 초성 query), then by
+ * population, a 구 after the cities and by its city's size.
+ */
+export function searchRank(entries, raw, max = 8) {
+  const lead = initialsQuery(raw);
+  const q = lead || normalizeQuery(raw);
+  if (!q) return [];
+  const score = lead ? matchInitials : matchScore;
+  const out = [];
+  for (const e of entries) {
+    const s = score(e, q);
+    if (s >= 0) out.push([s, e]);
+  }
+  out.sort((a, b) => a[0] - b[0] || b[1].pop - a[1].pop || (b[1].cityPop || 0) - (a[1].cityPop || 0));
+  return out.slice(0, max).map((x) => x[1]);
+}
