@@ -10,12 +10,16 @@ export function icon(id, fallback = "•", { size = 16, title = "" } = {}) {
 }
 
 // For data objects (yields, lenses, resource types). v2 files carry an SVG id in `icon` and the emoji in `emoji`;
-// v1 files put the emoji in `icon`.
+// v1 files put the emoji in `icon`. `icons` (set on a lens by lensData.js) lists the ids to try, best first.
+// The rule, here and nowhere else: the first id that is drawn, else the object's emoji, never an empty box.
+export function glyphOf(o) {
+  const ids = Array.isArray(o?.icons) ? o.icons : [o?.icon];
+  const id = ids.find((x) => x && hasIcon(x)) ?? null;
+  const emoji = o?.emoji || (o?.icon && !/^[a-z]+(-|$)/.test(o.icon) ? o.icon : "•");
+  return { id, emoji };
+}
+
 export function glyph(o, size = 16, title = "") {
-  if (!o) return icon(null, "•", { size, title });
-  // A lens with a glyph of its own (icons.js "l-<lens id>") shows it, whichever shared glyph its file names.
-  const own = o.id && /^l-/.test(o.icon || "") && hasIcon(`l-${o.id}`) ? `l-${o.id}` : null;
-  const id = own || (o.icon && hasIcon(o.icon) ? o.icon : null);
-  const emoji = o.emoji ?? (o.icon && !/^[a-z]+(-|$)/.test(o.icon) ? o.icon : "•");
+  const { id, emoji } = glyphOf(o);
   return icon(id, emoji, { size, title });
 }

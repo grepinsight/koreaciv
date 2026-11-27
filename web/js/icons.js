@@ -851,6 +851,154 @@ const RAW = {
       D('M8 11.4q4 3.6 8 0', 1.4), D(circle(8.6, 8, 0.4) + circle(15.4, 8, 0.4), 1.2),
     ],
   },
+  // ---- lenses of koreaciv's own data. A lens's drawing may be named l-<lens id>: lensData.js looks that up before
+  // the icon id the data names, so lenses that borrow one id in the data (the five shop lenses) still differ.
+  'l-extinction': {
+    // a candle burnt down to a stub
+    bg: '#5a3a2a',
+    paths: [
+      T(rrect(4.6, 19, 14.8, 2.8, 1)),
+      F(rrect(8.6, 13.4, 6.8, 5.8, 0.8)),
+      S('M12 10.6v3', 1.6),
+      F('M12 2.2c.3 1.8 2.4 3 2.4 5.2a2.4 2.4 0 0 1-4.8 0c0-1.5.9-2.4 1.5-3 0 .9.3 1.5.8 1.7-.2-1.3 0-2.7.1-3.9Z'),
+    ],
+  },
+  'l-growth': {
+    // one arrow up, one down: a change that goes either way
+    bg: '#2e6b5a',
+    paths: [
+      T(poly([[16.5, 21.6], [21.6, 15], [18.4, 15], [18.4, 3], [14.6, 3], [14.6, 15], [11.4, 15]])),
+      F(poly([[7.5, 2.4], [12.6, 9], [9.4, 9], [9.4, 21], [5.6, 21], [5.6, 9], [2.4, 9]])),
+    ],
+  },
+  'l-fertility': {
+    // a pram
+    bg: '#8a4a6a',
+    paths: [
+      T('M10.4 9V2.6A6.9 6.9 0 0 1 17.2 9Z'),
+      F('M3 10.4h14.2a7.1 7.1 0 0 1-14.2 0Z'),
+      S('M17.2 10.4l3-3.8h2', 1.6),
+      F(circle(6.6, 20, 1.9)), F(circle(13.8, 20, 1.9)),
+    ],
+  },
+  'l-gdp': {
+    // a bank front: output counted in won
+    bg: '#7a5a14',
+    paths: [
+      T(rrect(2.4, 18.8, 19.2, 2.8, 0.6)),
+      F(poly([[12, 2], [21.6, 7.6], [2.4, 7.6]])),
+      F('M4.6 9.4h2.8v8H4.6Z' + 'M10.6 9.4h2.8v8h-2.8Z' + 'M16.6 9.4h2.8v8h-2.8Z'),
+    ],
+  },
+  'l-professionals': {
+    bg: '#2b4f8a',
+    paths: [
+      S('M9 7.4V5.2a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2.2', 1.8),
+      F(rrect(2.4, 7.4, 19.2, 13, 1.6)),
+      D('M2.8 12.8h18.4', 1.1), D('M12 11.4v2.8', 1.6),
+    ],
+  },
+  'l-transit': {
+    // a bus, head on
+    bg: '#1b7a68',
+    paths: [
+      T(rrect(5.4, 18.6, 3.2, 3.2, 0.8) + rrect(15.4, 18.6, 3.2, 3.2, 0.8)),
+      F(rrect(4, 2.6, 16, 16.4, 2.4) + 'M6.4 5.6h11.2v6H6.4Z' + circle(7.8, 15.2, 1.1) + circle(16.2, 15.2, 1.1)),
+    ],
+  },
+  'l-vote': {
+    // the mark a Korean ballot is stamped with
+    bg: '#3a4a7a',
+    paths: [
+      F(circle(12, 12, 9.8) + circle(12, 12, 7.4)),
+      S('M10.2 6.8v10.4M10.2 12h5.4', 2.2),
+    ],
+  },
+  'l-turnout': {
+    // a ticked box: a vote cast
+    bg: '#3a4a7a',
+    paths: [
+      F(rrect(2.6, 2.6, 18.8, 18.8, 3) + poly([[6.2, 12.4], [8.4, 10.2], [10.8, 12.6], [15.8, 7.4], [18, 9.6], [10.8, 17]])),
+    ],
+  },
+  'l-academies': {
+    // an open book
+    bg: '#3d3a8a',
+    paths: [
+      F('M2.4 5.2c3.4-1.2 6.6-.8 9 .8v14.4c-2.4-1.6-5.6-2-9-.8Z'),
+      F('M21.6 5.2c-3.4-1.2-6.6-.8-9 .8v14.4c2.4-1.6 5.6-2 9-.8Z'),
+      D('M5 9c1.6-.3 3-.2 4.2.3M5 12.4c1.6-.3 3-.2 4.2.3M14.8 9.3c1.2-.5 2.6-.6 4.2-.3M14.8 12.7c1.2-.5 2.6-.6 4.2-.3', 1),
+    ],
+  },
+  'l-cafes': {
+    bg: '#80481f',
+    paths: [
+      TS('M8 6.8c-1-1.4 1-2.2 0-3.8M12.6 6.8c-1-1.4 1-2.2 0-3.8', 1.6),
+      T(rrect(2.6, 21, 15.8, 1.6, 0.8)),
+      F('M4 9.4h13v5.6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5Z'),
+      S('M17 11h1.4a2.3 2.3 0 0 1 0 4.6H17', 1.8),
+    ],
+  },
+  'l-chicken': {
+    // a drumstick
+    bg: '#983a14',
+    paths: [
+      S('M9.8 14.2L5.8 18.2', 2.8),
+      F(circle(4.5, 17.9, 1.8)), F(circle(6.1, 19.5, 1.8)),
+      F(ellipse(14.2, 9.2, 6.8, 5.2, -40)),
+      D('M12 6.4q3.2-1.8 5.8.4', 1),
+    ],
+  },
+  'l-convenience': {
+    // a shop front under a lit sign
+    bg: '#2f679a',
+    paths: [
+      T(rrect(3.6, 2.4, 16.8, 5.6, 1.2)),
+      F('M3 9.6h18v11.8H3Z' + 'M9.4 14h5.2v7.4H9.4Z'),
+      D('M6.8 5.2h10.4', 1.4),
+    ],
+  },
+  'l-clinics': {
+    // a building with a cross on it
+    bg: '#1d7480',
+    paths: [
+      T(rrect(2.8, 2.2, 18.4, 2.6, 0.8)),
+      F('M4 5.6h16v15.8H4Z' + 'M10.6 7.6h2.8v2.4h2.4v2.8h-2.4v2.4h-2.8v-2.4H8.2V10h2.4Z' + 'M10.2 17.6h3.6v3.8h-3.6Z'),
+    ],
+  },
+  'g-housing': {
+    // a block of flats and a house
+    bg: '#6b4a2f',
+    paths: [
+      T('M3 21.4V3h8.6v18.4Z' + 'M4.8 5.4h1.8v2H4.8Z' + 'M8 5.4h1.8v2H8Z' + 'M4.8 9.4h1.8v2H4.8Z' + 'M8 9.4h1.8v2H8Z' + 'M4.8 13.4h1.8v2H4.8Z' + 'M8 13.4h1.8v2H8Z'),
+      F('M17 8.8L22.8 14H21v7.4h-8V14h-1.8Z' + 'M15.8 16.8h2.4v4.6h-2.4Z'),
+    ],
+  },
+  'g-health': {
+    // a heart with a pulse across it
+    bg: '#7a2f2f',
+    paths: [
+      F('M12 21.4C5 16.6 1.6 12.6 1.6 8.4a5.3 5.3 0 0 1 10.4-1.6 5.3 5.3 0 0 1 10.4 1.6c0 4.2-3.4 8.2-10.4 13Z'),
+      D('M4.4 11.6h3.4l1.7-3.2 2.7 6.6 1.9-3.4h5.5', 1.5),
+    ],
+  },
+  'g-shops': {
+    // a shop under a scalloped awning
+    bg: '#8a3a4a',
+    paths: [
+      T('M4 11.6h16v9.8H4Z' + 'M13 14.6h4.4v6.8H13Z' + 'M6.4 14.6h4.4v3.6H6.4Z'),
+      F('M3.4 3h17.2l1.8 5.4a2.6 2.6 0 0 1-5.2.4 2.6 2.6 0 0 1-5.2 0 2.6 2.6 0 0 1-5.2 0 2.6 2.6 0 0 1-5.2-.4Z'),
+    ],
+  },
+  'g-politics': {
+    // a ballot going into its box
+    bg: '#3a4a7a',
+    paths: [
+      T('M9 2.2h6v8.2H9Z'),
+      F(rrect(3, 11, 18, 10.6, 1.4) + 'M8 13.2h8v1.6H8Z'),
+      D('M10.4 6l1.2 1.4 2.2-2.8', 1.1),
+    ],
+  },
   // lens groups (ui/lenses.js and ui/pedia.js look up `g-<group id>`)
   'g-faith': {
     bg: '#5a3a7a',
