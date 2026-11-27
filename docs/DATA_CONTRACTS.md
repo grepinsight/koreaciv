@@ -6,15 +6,11 @@ and a hex radius is 25 units (3 km), origin top-left, y **down** (see `pipeline/
 Per-cell arrays have length `grid.cols * grid.rows`, with index `row * cols + col` (pointy-top, odd-r layout, see
 `pipeline/core/hexgrid.py` ⇄ `web/js/hex.js`). `null` always means "no data". Never write `0` as a stand-in for "unknown".
 
-**Port status.** This is a fork of usaciv. Ported to Korean data so far: `world.json`, `cities.json`, `states.json`,
-`nation.json`, `sources.json` and the `_world` interim. Every other file below (from `lenses.json` on) still describes
-the US original; its builder is parked (`PARKED` in `pipeline/build/__init__.py` and `pipeline/sources/__init__.py`) and
-`pipeline check` skips it.
-
 **Names kept from usaciv.** `states` are the 17 시도 and `counties` the 229 시군구 units (a 시 with 일반구, such as 수원시,
 is one unit). `fips` holds the 2-digit 행정안전부 시도 code, `geoid` the 5-digit 행정안전부 시군구 code (for a merged 시, its
 시-level code, e.g. `41110`), `abbr` the short 시도 name (`서울`, `경기`). `cbsa`, where a file uses it, holds a city id
-(see cities.json). Money is in won; a yield in won has `unit: "krw"`.
+(see cities.json). `nlcd` in the cover table is the internal land-cover group code. Money is in won; a yield in won
+has `unit: "krw"`.
 
 ## Pipeline conventions
 
@@ -442,15 +438,14 @@ a `check(web_dir)` (see Pipeline conventions). Shared rules:
   (sources.json ids, so the Almanac can cite them).
 * `cell` = a world.json cell index (pointy-top odd-r, `row * cols + col`); a site's `cell` is a Korean land cell (`owner >= 0`)
   unless stated. `x`, `y` = map units (1 unit = 0.12 km). `county` = 5-digit GEOID from world.json `counties` (or null), `cbsa` = a cities.json
-  `id` (or null), `state` = postal abbr.
-* Money is **US dollars** (not thousands or millions) unless the key says otherwise (`_musd`); shares are 0..1 fractions;
+  `id` (or null), `state` = the short 시도 name (states.json `abbr`).
+* Money is **won** (not thousands or millions); shares are 0..1 fractions;
   `null` = unknown, never `0`. A value that is a **lower bound** (suppressed parts left out) says so (`lower_bound: true`
   or a `suppressed` count).
 * Rules that pick things (districts, wonders, routes) are published inside the file as text (`rule` / `rules`) so the UI
   and the Almanac can quote them.
-* **Loading** (browser): `infrastructure` and `wonders` load eagerly right after the first frame (`military` and
-  `trade` have no Korean builder and are not requested; their sections below describe usaciv's files) (keep
-  each **under ~300 kB**); `citizens`, `districts`, `disasters` load on demand with `app.loadData(name)`.
+* **Loading** (browser): `infrastructure` and `wonders` load eagerly right after the first frame (keep each
+  **under ~300 kB**); `citizens` and `districts` load on demand with `app.loadData(name)`.
 
 ### citizens.json (lazy)
 
@@ -571,7 +566,7 @@ national ratio). About 190 kB: load on demand.
 * A cell the census withholds is left out of a district's sum (`suppressed`, `lower_bound`); a place with no jobs row
   is null. A file may have no `counties` entry for a unit, or an empty list: the front end shows blanks, never zeros.
 * Not carried over from usaciv: pay and yearly change per industry, ownership codes, the state-capital table, the
-  IPEDS college rule, the Encampment district (military.json may still add one in the City View).
+  IPEDS college rule, the Encampment district.
 
 ### infrastructure.json (eager)
 
@@ -625,126 +620,6 @@ Tile improvements: roads and rail rasterised onto hex links (no polylines), plus
   true position. `county` is the 시군구 whose 행정동 holds the point (the hex's own 시군구 for a point on water); `cbsa`,
   `state` and `place` follow from it and are never null.
 
-### trade.json (eager)
-
-Freight "trade routes" between FAF5 zones (`faf5`), domestic flows only (`trade_type` 1), newest FAF year. Built by
-`pipeline/build/trade.py` (after infrastructure, whose road links the drawn paths follow). About 70 kB.
-
-```jsonc
-{
-  "version": 1, "vintage": "FAF5.7.1, 2024", "year": 2024, "sources": ["faf5"],
-  "rule": "The 40 largest domestic freight flows by value between FAF zones in different states …",   // quote in the UI
-  "path_note": "FAF gives a shipment's start and end zones, not its route: …",                          // quote in the UI
-  "units": {"value_musd": "million current US dollars", "tons_k": "thousand short tons", "tmiles_m": "million ton-miles"},
-  "modes": [{"id": "truck", "name": "Truck"}, {"id": "rail", …}, {"id": "water"}, {"id": "air"}, {"id": "multiple"},
-            {"id": "pipeline"}, {"id": "other"}],                  // FAF dms_mode 1..7, in this order
-  "commodities": {"43": "Mixed freight"},                          // SCTG2 code → FAF's short name (codes used below)
-  "national_musd": {"domestic": 19788731.6, "import": 3134841.1, "export": 2045950.5},   // all zones incl. AK and HI
-  "zones": [{"id": "092", "faf": ["092", "341", "363", "423"], "name": "New York-Newark, NY-NJ-CT-PA", "short": "New York",
-             "kind": "metro|rest_of_state", "states": ["CT", "NJ", "NY", "PA"], "cities": ["35620", "…"],   // population order
-             "counties": 30,                                          // member counties on the map
-             "anchor": {"cell": 3845, "x": …, "y": …, "city": "35620" | null} | null,
-             "partners": [["251", 61923.5, "truck"]],                // top 5 partner zones, any state: [zone, value_musd, top mode]
-             "totals_musd": {"within": …, "other_zones": …, "import": …, "export": …}}],   // sorted by id
-  "routes": [{"a": "092", "b": "251", "rank": 1, "value_musd": 61923.5, "tons_k": 15089.1, "tmiles_m": 3471.2,
-              "modes": {"truck": 0.7268, "rail": 0.01, "...": 0}, "top_mode": "truck", "top_commodity": "43",
-              "dist_km": 306, "path": [3845, 3846, "…"]}]           // rank order (value, desc)
-}
-```
-
-* **Zones**: Alaska and Hawaii are dropped (115 zones remain). The parts of one CFS area split by a state line
-  (same CSA/CBSA code) are **merged** into one zone: `id` = its lowest FAF code, `faf` lists the parts. Member counties
-  come from the 2023 OMB delineation (CSA or CBSA code within the part's state; Knoxville's 2017 CSA 314 is today's 315);
-  a rest-of-state zone holds the state's other counties. Each cities.json city joins the zone holding most of its
-  member counties. `anchor` = the biggest city's banner cell, or (no city) the land cell nearest the middle of the
-  zone's cells; `null` only if neither exists.
-* **Routes**: only flows between FAF parts in **different states** count, the two zones may share no state, and their
-  anchors must be ≥ 250 km apart; both directions are summed; the 40 largest by value are kept. `modes` are value
-  shares (sum to 1). `top_commodity` is the largest SCTG2 by value among each part pair's top 5. `path` is a chain of
-  neighbouring cells from `a`'s anchor to `b`'s along the cheapest road links (Interstate < major < rail < cross-country
-  < water steps): a drawing aid, not data (FAF assigns no route).
-* Values are FAF model estimates in **million current dollars** (`value_musd`) and **thousand short tons** (`tons_k`), as
-  FAF publishes them; say so in the UI. Pipeline-dominated routes (crude, gas) are real and should get their own style.
-
-### military.json (eager)
-
-Built by `pipeline/build/military.py` from `mirta` (`sources/mirta.py`), `dmdc_personnel` (`sources/dmdc.py`),
-`oldcc_spending` (`sources/oldcc.py`) and `acs_5yr`. About 280 kB (mostly installations).
-
-```jsonc
-{
-  "version": 1,
-  "vintage": {"installations": "DoD MIRTA FY2025 (layer edited …)", "personnel": "DMDC, as of September 30, 2026",
-              "spending": "OLDCC FY2024", "acs": "ACS 2024 5-year"},
-  "sources": ["mirta", "dmdc_personnel", "oldcc_spending", "acs_5yr"],
-  "rule": "A metro gets an Encampment when …",           // the Encampment rule, quotable as is
-  "rules": {"tier": "…", "ranges": "…", "encampment": "…", "installations": "…",   // every selection rule as text
-            "names": "…"},                       // the 2025 Army renames applied to MIRTA names, with the source URL
-  "flagships": ["Naval Station Norfolk", …],             // the curated flagship list (names as in MIRTA)
-  "caveats": "…",                                         // show where installation/personnel numbers appear
-  "components": [{"id": "army", "name": "Army", "codes": ["usa"]}, {"id": "navy"}, {"id": "air_force"}, {"id": "marines"},
-                 {"id": "army_reserve"}, {"id": "navy_reserve"}, {"id": "air_force_reserve"}, {"id": "marine_reserve"},
-                 {"id": "army_guard"}, {"id": "air_guard"}, {"id": "other"}],   // Space Force sites are filed as air_force
-  "installations": [{"id": "fort-bragg-usa", "name": "Fort Bragg", "component": "army", "joint": false,
-                     "name_mirta": "Fort Cavazos",          // optional: only when `name` differs (see rules.names);
-                                                           // ids keep the MIRTA spelling (fort-cavazos-usa = Fort Hood)
-                     "status": "act|semi|care",           // closed (clsd) and excess (excs) sites are left out
-                     "tier": "major|base|site",            // rules.tier: by boundary area / component, never headcount
-                     "curated": false,                     // true: a flagship base made 'major' by the published list
-                     "area_km2": 628.4 | null,             // null: MIRTA has no boundary for the site (incl. folded parts)
-                     "parts": ["NNSY St Helena", …],       // optional: small parcels folded into this installation
-                     "components": ["air_force", "marines"],   // optional: when the folded parts span components
-                     "cells": [..] | null,                 // hexes whose centre the boundary covers (boundaries >= 200 km²)
-                     "x": …, "y": …, "cell": …, "county": "37051" | null, "cbsa": "22180" | null,
-                     "state": "NC",                        // where the point lies (county, else hex owner)
-                     "state_filed": "NC"}],                // the state MIRTA files it under (UTTR: NV)
-                                                           // sorted major → base → site, then by area
-  "ranges": [{"id": "nevada-test-and-training-range-usaf", "name": "Nevada Test and Training Range",
-              "component": "air_force", "area_km2": 11702.8, "cells": [..],   // never empty (see rules.ranges)
-              "state": "NV",                  // its installation's point state when mapped (Fort Bliss: TX), else hex_state
-              "hex_state": "NV",              // the state holding most of its hexes (Fort Bliss: NM)
-              "installation": "…" | null, "name_mirta": "…",   // name_mirta optional, as for installations
-              "components": ["air_force", "marines"]}],   // optional; the 30 largest boundaries: restricted ground
-  "states": {"NC": {                                       // postal abbr; 50 states, DC and PR (no data → null)
-    "personnel": {"active": {"army": …, "navy": …, "marines": …, "air_force": …, "space_force": …, "coast_guard": …, "total": …},
-                  "guard_reserve": {"army_guard": …, "army_reserve": …, "navy_reserve": …, "marine_reserve": …,
-                                    "air_guard": …, "air_force_reserve": …, "coast_guard_reserve": …, "total": …},
-                  "civilian": {"army": …, "navy": …, "marines": …, "air_force": …, "defense_wide": …, "total": …},
-                  "total": …} | null,                     // DMDC, by duty state
-    "spending": {"total": 1.2e10, "contracts": …, "grants": …, "payroll": …,          // OLDCC, US dollars
-                 "payroll_parts": {"civilian": …, "active_duty": …, "guard_reserve": …},
-                 "pct_gdp": 0.021, "per_resident": 1150, "personnel": …,              // OLDCC's own personnel count
-                 "top_counties": [{"name": "Onslow", "county": "37133" | null, "contracts": …}],   // top 10, OLDCC names
-                 "top_vendors": [{"name": "Austal", "contracts": …}]} | null}},       // top 5 contractors
-  "national": {"personnel": {…same shape…}, "personnel_scope": "50 states, DC and US territories …",
-               "spending": {"total": …, "contracts": …, "grants": …, "payroll": …, "pct_gdp": …, "per_resident": …,
-                            "scope": "50 states and DC"},
-               "veterans": 16900000, "armed_forces_resident": 1100000, "acs_scope": "…"},   // ACS 5-year, 50 states + DC
-  "cities": {"22180": {"tier": "garrison|fortress", "armed_forces": 36721, "share": 0.1212, "naval": false,
-                       "installations": ["fort-bragg-usa"],   // up to 8 ids, largest first
-                       "installation_count": 1}}             // only cities that pass the Encampment rule
-}
-```
-
-* Tiers: `major` = active-duty (or other DoD) boundary ≥ 100 km², or one of the curated `flagships` (large bases on
-  small land: Naval Station Norfolk, Naval Base San Diego, Wright-Patterson …; `curated: true`). Guard and Reserve
-  sites are never `major` (`base` from 10 km², else `site`). Other active-duty sites are `base` from 1 km², else `site`.
-  Parcels under 1 km² sharing a hex and component with a larger installation are folded into the nearest one
-  (`parts`); the two Barry M. Goldwater Range halves (Air Force, Marine Corps) are one installation and one range.
-* Encampment (cities): (a) an active non-Guard installation of tier `major` or `base` in one of the metro's member
-  counties, or a range covering one of its hexes, **and** (b) ACS armed forces (`B23025_006`, by residence, summed over
-  member counties) ≥ 1% of the 16+ population, or ≥ 2,000 **and** ≥ 0.3%: `fortress` at ≥ 3%, else `garrison`.
-  `naval` when the qualifying Navy and Marine installations outweigh the Army and Air Force ones, a `major` counting 4
-  and a `base` 1 (so a cluster of small Navy parcels does not make Washington naval). New York and Detroit do not
-  qualify; the smallest qualifying shares are about 0.3% (Tampa, Kansas City, Providence).
-* Installation-level headcounts are not published; never invent them. Veterans and armed forces by county live in
-  counties.json (`veterans`, `armed_forces`), not here.
-* `top_counties[].county` is null where OLDCC's county name does not match one on the map (Connecticut: OLDCC uses the
-  old counties, the map the 2022 planning regions; Alaska and Hawaii are not on the map). Contract dollars are by place
-  of performance, not where bases are.
-* Not on the map: sites outside the lower 48 and a few island sites with no US land hex within two rings (Key West,
-  San Clemente and San Nicolas Islands).
-
 ### wonders.json (eager)
 
 Built by `pipeline/build/wonders.py` from `knps_visitors`, `academyinfo` and `wikidata_points`. About 21 kB, 44 wonders.
@@ -783,47 +658,6 @@ landmark family).
 * `cells` is always null (no park boundaries are fetched). `curated` is always false. `county`, `cbsa`, `state` and
   `place` are never null. Wonders are in rule order: national_park, world_heritage, university.
 
-### disasters.json (lazy)
-
-Built by `pipeline/build/disasters.py` from the sources `fema_declarations` (`pipeline/sources/openfema.py`) and
-`noaa_billions` (`pipeline/sources/noaa_billion.py`). About 160 kB.
-
-```jsonc
-{
-  "version": 1, "sources": ["fema_declarations", "noaa_billions"],
-  "vintage": {"fema": "OpenFEMA declarations as of 2026-11-25", "noaa": "NOAA NCEI billion-dollar disasters 1980–2024 (final release)"},
-  "fema": {
-    "window": ["2000-01-01", "2026-11-25"], "as_of": "2026-11-25",     // as_of = the day the declarations were fetched
-    "rule": "Distinct major-disaster (DR) declarations naming the county …",   // full text, quote it in the UI
-    "types": [{"id": "hurricane", "name": "Hurricanes & tropical storms", "incident_types": ["Hurricane", "Tropical Storm", "Tropical Depression", "Typhoon"]},
-              {"id": "flood", …}, {"id": "fire", …}, {"id": "severe_storm", …}, {"id": "winter", …},
-              {"id": "other", "incident_types": []}],          // other = every FEMA incidentType not listed above
-    "counties": {"columns": ["geoid", "total", "hurricane", "flood", "fire", "severe_storm", "winter", "other", "last_date"],
-                 "rows": [["01001", 14, 3, 2, 0, 8, 1, 0, "2025-04-02"]]},   // world.json counties order; 0 = none declared; last_date null if none
-    "states": {"TX": {"total": 120, "statewide": 3, "by_type": {"hurricane": 30, "...": 0}}},   // every DR disaster in the state (incl. AK, HI, territories)
-    "recent_days": 365,
-    "recent": [{"disaster": 4870, "type": "hurricane", "incident_type": "Hurricane", "title": "Severe Storms And Flooding",
-                "date": "2026-10-02", "state": "FL", "counties": ["12086"], "statewide": false, "areas": 1}]
-                // declared within recent_days of as_of, newest first; counties = map GEOIDs only (CT mapped to regions),
-                // areas = FEMA's designated-county count (also counts areas off the map, e.g. Alaska or Puerto Rico)
-  },
-  "noaa": {
-    "years": [1980, 2024], "final": true, "unit": "USD, CPI-adjusted", "rule": "…",
-    "types": [{"id": "drought", "name": "Drought"}, {"id": "flooding"}, {"id": "freeze"}, {"id": "severe_storm"},
-              {"id": "tropical_cyclone"}, {"id": "wildfire"}, {"id": "winter_storm"}],
-    "states": {"TX": {"count": {"drought": 20, "...": 0}, "cost_usd": {"drought": 4.4e10, "...": 0}}},   // incl. AK, HI, PR, VI, GU
-    "national": {"events": 403, "cost_usd": 2.92e12, "deaths": 16000,
-                 "by_year": [{"year": 1980, "events": 3, "cost_usd": …}],      // from the national event list
-                 "costliest": [{"name": "Hurricane Katrina (August 2005)", "type": "Tropical Cyclone", "begin": "2005-08-25",
-                                "cost_usd": 2.0e11, "deaths": 1833}]}          // top 10 by CPI-adjusted cost
-  }
-}
-```
-
-NOAA events span many states: never add state costs together into a national figure (use `national`). The shared
-helper `disasters.county_declarations(fema_interim, geoids)` gives the per-county counts used by the `disasters` lens,
-the counties.json column and this file, so the three always agree.
-
 ## sources.json
 
 A list of `{id, title, publisher, homepage, license, description, used_for, vintage, files: [{file, url, retrieved, sha256, bytes}]}`.
@@ -848,15 +682,15 @@ saved by `download_prefix()` has a `partial` note in the manifest, and its `sha2
 ## Browser extension API (window.__app; main.js "extension API", app/api.js)
 
 Extensions live in `web/js/ext/<name>/index.js` and export `install(app)`; `ext/index.js` loads `cityView`, `advisors` and
-`layers` (roads, rail, forts, ports, airports, wonders and trade routes). The API:
+`layers` (roads, rail, ports, airports and wonders). The API:
 
 **Data.**
 * `app.data.<name>`: the core files (`world`, `cities`, `states`, `nation`, `lenses`, `resources`, `sources`) are loaded
   before anything runs. Optional files: `undefined` until loaded, `null` when missing (404) or invalid.
 * `app.loadData(name) → Promise<data | null>`: loads `data/<name>.json` once (cached promise; later calls return the same
-  promise) and sets `app.data[name]`. Emits `"data"` `{name, data}` when it arrives. `infrastructure`, `military`,
-  `wonders`, `trade` are requested automatically right after the first frame; `citizens`, `districts`, `disasters` (and
-  `counties`) only when something calls `loadData`. `app.loadCounties()` = `app.loadData("counties")`.
+  promise) and sets `app.data[name]`. Emits `"data"` `{name, data}` when it arrives. `infrastructure` and `wonders`
+  are requested automatically right after the first frame; `citizens`, `districts` (and `counties`) only when
+  something calls `loadData`. `app.loadCounties()` = `app.loadData("counties")`.
 
 **Static map layers** (art that belongs in the cached map, drawn once per cache render):
 
@@ -884,8 +718,7 @@ off();   // or app.unregisterStaticLayer("roads" | layer)
 * Built-in z steps: `WATER 10`, `LAND 20` (land tiles), `GRID 30`, `GLYPHS 40` (terrain), `RIVERS_BORDERS 50`, `CITIES 60`
   (city tiles), `FOG 70` (edge mist), `RESOURCES 80` (screen-space icons), `LABELS 90` (state names). A layer with z
   between two steps draws after the lower one; equal to a step = right after it. Suggested slots: 45 terrain
-  improvements, **55 roads and rail**, 58 restricted ground / protected land hatching, **65 sites** (ports, airports,
-  forts, wonders, plaques), **85 trade routes** (above resources, under state names).
+  improvements, **55 roads and rail**, 58 protected land hatching, **65 sites** (ports, airports, wonders, plaques).
 * The cache key includes every layer's id, `visible()` and `sig()`, so toggling or restyling re-renders the cache and
   nothing else does. Errors in `draw`/`hit`/`sig`/... are logged once per layer and the layer is skipped.
 * **Performance**: nothing may animate continuously (an idle map draws no frames); keep each layer under ~3 ms per cache
@@ -903,13 +736,13 @@ first (true consumes it), then the `"mapclick"` handlers, then the default (sele
 **Map toggles.** `app.ui.addMapToggle({id, label, icon, get() → bool, set(on), title?, default?}) → remove()`: a switch
 in the "Map" menu next to the Resources toggle in the lens dock (one button + a small menu, so it fits phones). `set` is
 yours (flip the state your layer's `visible()` reads); main redraws. The hash key `layers` lists the switches that are on
-(`#layers=roads,rail,military`, `layers=none`) and is written only while some switch differs from its default; switches
+(`#layers=roads,rail,hubs`, `layers=none`) and is written only while some switch differs from its default; switches
 added after load are set from it, and ids whose extension has not loaded yet stay in the URL. `app.ui.mapToggles()` →
 `[{id, label, on}]`. `app.ui.setMapToggle(id, on) → bool` switches one from code exactly as the menu would (redraw,
-hash), e.g. an advisor's "show roads, rail and forts" button; false if no toggle has that id (yet).
+hash), e.g. an advisor's "show roads and rail" button; false if no toggle has that id (yet).
 
-**URL.** Core keys: `lens`, `city` (CBSA id), `state`, `at`, plus extension keys (`advisor`, `layers`, ...).
-* `#state=` accepts a FIPS code (`48`, `6`), a postal code (`TX`, `tx`) or a state name; a link keeps the form it
+**URL.** Core keys: `lens`, `city` (a cities.json id), `state`, `at`, plus extension keys (`advisor`, `layers`, ...).
+* `#state=` accepts a 시도 code (`11`), a short name (`서울`) or a full name (`서울특별시`); a link keeps the form it
   was opened with.
 * `at=x,y,z`: `x`, `y` = the map-km point at the centre of the screen (rounded), and `z` = **log2(camera scale ÷
   home-fit scale)**, the zoom relative to the "whole country fits" view: `0` = home framing, `1` = twice as close,
@@ -925,14 +758,12 @@ hash), e.g. an advisor's "show roads, rail and forts" button; false if no toggle
 * `state.cityBadges`: an optional `Map<city id, {label, color: "#rrggbb"}>` that `render/banners.js` reads to draw a
   city-type tab on banners that show their yield row. Filled by `ext/cityView` from districts.json; absent = no tabs.
 * `app.cityView.model`: read-only getter on the City View's current model (debugging).
-* `app.mapArt = {model, on, layers}`: added by `ext/layers` for debugging. `model` holds `installations`, `ports`,
-  `airports`, `wonders`, each item `{data (the json row), cell, x, y}`. The layers' hit items have the shape
-  `{kind: "fort"|"range"|"port"|"airport"|"wonder"|"route", data}` (route items: `data.route` with `a`/`b`); the
-  advisors rely on that shape for map-to-dashboard links, so keep it.
+* `app.mapArt = {model, on, layers}`: added by `ext/layers` for debugging. `model` holds `ports`, `airports`,
+  `wonders`, each item `{data (the json row), cell, x, y}`. The layers' hit items have the shape
+  `{kind: "port"|"airport"|"wonder", data}`; the advisors rely on that shape for map-to-dashboard links, so keep it.
 
-**Who reads which fields.** The advisors read every counties.json column after `cell`, military.json `states`, districts.json
-`cities` and `counties`, and citizens.json `cities`; the City View reads citizens.json, districts.json, military.json
-`cities`, trade.json zones and infrastructure.json `cbsa`. Update `web/js/ext/advisors` and `web/js/ext/cityView`
+**Who reads which fields.** The advisors read every counties.json column after `cell`, districts.json `cities` and
+`counties`, and citizens.json `cities`; the City View reads citizens.json, districts.json and infrastructure.json `cbsa`. Update `web/js/ext/advisors` and `web/js/ext/cityView`
 when renaming a field in those files.
 
 **Lenses.** Legend ticks print numbers only (plus short units: %, $, min, /km²); a longer `unit` is printed once under
