@@ -1,5 +1,5 @@
-// Top-bar reports: click a national stat (population, a yield, unemployment) for a Civ-style dropdown with its
-// definition, what makes it up, and state / metro leaderboards.
+// Top-bar reports: click a national stat (population, a yield, unemployment when the data has it) for a Civ-style
+// dropdown with its definition, what makes it up, and 시도 / city leaderboards.
 //
 // The first half is pure data (statDefs, buildReport): plain objects from nation.json, states.json, cities.json and
 // lenses.json, no DOM, so it is easy to check from the console (`window.__app.reports`). The second half renders.
@@ -9,8 +9,8 @@ import { hasIcon } from "../icons.js";
 import { icon, glyph } from "./icon.js";
 import { DISTRICT_ICON } from "./infoPanel.js";
 
-export const METRO_MIN = 250000; // metros in growth / specialisation / per-person rankings
-export const BIG_METRO_MIN = 500000; // metros in the unemployment rankings
+export const METRO_MIN = 250000; // cities in growth / specialisation / per-person rankings
+export const BIG_METRO_MIN = 500000; // cities in the unemployment rankings
 const TOP = 8;
 const GDP_ROWS = 8; // industries shown before "Show all"
 // A related map lens for some reports (shown only when lenses.json has it). These are related measures, not the
@@ -53,7 +53,13 @@ export function fmtStat(def, v) {
   return compact(v);
 }
 
-// Every top-bar stat in display order: population, the yields from nation.json, unemployment.
+// Which of nation.json's vintages a yield's numbers come from: GDP, the farm census (a yield counted per resident)
+// or the establishment survey.
+const yieldSource = (nation, y) =>
+  (isMoney(y.unit) ? nation.gdp_vintage : y.per === "population" ? nation.farm_vintage : nation.jobs_vintage) || nation.vintage || "";
+
+// Every top-bar stat in display order: population, the yields from nation.json, and unemployment when the data
+// build has a labour-force table (none yet: the stat is then left out, not shown as a dash).
 export function statDefs(nation) {
   const n = nation?.nation || {};
   const yields = (nation?.yields || []).map((y) => ({
@@ -64,19 +70,21 @@ export function statDefs(nation) {
     yield: y,
     unit: y.unit,
     description: y.description || "",
-    source: y.key === "gold" ? nation.gdp_vintage || nation.vintage || "" : nation.vintage || "",
+    source: yieldSource(nation, y),
     value: y.key === "gold" ? n.gdp ?? n.yields?.gold ?? null : n.yields?.[y.key] ?? null,
   }));
+  const unemployment = {
+    key: "unemployment", label: "Unemployment", name: "Unemployment rate", color: "#e8dcc0", iconId: "unemployment", emoji: "😐",
+    unit: "rate", description: "Unemployed ÷ labour force.", source: nation?.vintage || "", value: n.unemployment ?? null,
+  };
   return [
     {
       key: "population", label: "Population", name: "Population", color: "#e8dcc0", iconId: "pop", emoji: "👥", unit: "people",
-      description: "Residents.", source: nation?.vintage || "", value: n.population ?? null,
+      description: "Registered residents (주민등록 인구): Korean nationals at their registered address. Foreign residents are not counted.",
+      source: nation?.vintage || "", value: n.population ?? null,
     },
     ...yields,
-    {
-      key: "unemployment", label: "Unemployment", name: "Unemployment rate", color: "#e8dcc0", iconId: "unemployment", emoji: "😐",
-      unit: "rate", description: "Unemployed ÷ labour force.", source: nation?.vintage || "", value: n.unemployment ?? null,
-    },
+    ...(Number.isFinite(n.unemployment) ? [unemployment] : []),
   ];
 }
 
@@ -84,9 +92,9 @@ const industryLabel = (nation, k, gdp = false) => {
   const full = (gdp ? nation.gdp_industries?.[k] : null) || nation.industries?.[k] || (k === "government" ? "Government" : k);
   return { label: full.replace(/\s*\(.*\)\s*$/, ""), full };
 };
-const industryIcon = (k) => (hasIcon(`i-${k}`) ? `i-${k}` : k === "government" && hasIcon("i-public_admin") ? "i-public_admin" : null);
+const industryIcon = (k) => (hasIcon(`i-${k}`) ? `i-${k}` : null);
 
-// Areas the leaderboards rank: states (index into states.json = world.json states) and metro areas.
+// Areas the leaderboards rank: 시도 (index into states.json = world.json states) and cities (a 군 is not ranked).
 function areas(states, cities) {
   const st = (Array.isArray(states) ? states : [])
     .map((o, i) => (o ? { kind: "state", ref: i, name: o.name || o.abbr || "?", sub: o.abbr || "", o } : null))
@@ -98,7 +106,7 @@ function areas(states, cities) {
 }
 
 // Top TOP rows by valueOf(o); null values are skipped. opts: {asc, min (population), fmt, exact (full-precision
-// text for the row's tooltip), subOf}
+// text for the row's tooltip), subOf (text added after the row's 시도, which tells two 고성 or two 광주 apart)}
 function rank(list, valueOf, { asc = false, min = 0, fmt = count3, exact = int, subOf = null } = {}) {
   return list
     .filter((r) => !min || (r.o.population ?? 0) >= min)
@@ -106,7 +114,7 @@ function rank(list, valueOf, { asc = false, min = 0, fmt = count3, exact = int, 
     .filter((x) => fin(x.v))
     .sort((a, b) => (asc ? a.v - b.v : b.v - a.v))
     .slice(0, TOP)
-    .map(({ r, v }, i) => ({ rank: i + 1, kind: r.kind, ref: r.ref, name: r.name, sub: subOf ? subOf(r.o) : r.sub, value: v, text: fmt(v), exact: exact ? exact(v) : "" }));
+    .map(({ r, v }, i) => ({ rank: i + 1, kind: r.kind, ref: r.ref, name: r.name, sub: subOf ? [r.sub, subOf(r.o)].filter(Boolean).join(", ") : r.sub, value: v, text: fmt(v), exact: exact ? exact(v) : "" }));
 }
 
 // Which 시도 the rankings cover: when the national total counts people outside the mapped ones, say so.
@@ -168,7 +176,7 @@ function reportPopulation(rep, n, st, metros) {
   const since = yrs ? ` since ${yrs[0]}` : "";
   if (fin(n.growth)) rep.context.push(`${signedPct(n.growth)}${since}`);
   const emp = ratio(n.employed, n.population);
-  if (emp != null) rep.context.push(`${compact(n.employed)} employed, ${pct(emp)} of residents`);
+  if (emp != null) rep.context.push(`${compact(n.employed)} jobs at establishments, one for every ${(1 / emp).toFixed(1)} residents`);
 
   const g = (o) => o.growth;
   const row = (x, prefix = "") => ({
@@ -223,7 +231,7 @@ function reportUnemployment(rep, n, st, metros) {
 function reportGold(rep, nation, n, st, metros) {
   const gdp = (o) => o.gdp ?? o.yields?.gold ?? null;
   const pp = ratio(rep.total, n.population);
-  // GDP and population can come from different years (BEA GDP lags the ACS by a year): say which.
+  // GDP and population come from different years (GRDP is published about two years behind the resident count): say which.
   const popYear = fin(nation.year) ? nation.year : null;
   const years = n.gdp_year && popYear && n.gdp_year !== popYear ? `${n.gdp_year} GDP ÷ ${popYear} residents` : "GDP ÷ residents";
   if (pp != null) rep.context.push(`${money(pp)} per person (${years})`);
@@ -249,24 +257,38 @@ function reportGold(rep, nation, n, st, metros) {
   ];
 }
 
+// The parts of a yield that is not a sum of job sections: the farm census splits Food by main field of work.
+const FARM_PARTS = [["farming", "Farming", "🌾"], ["forestry", "Forestry", "🌲"], ["fishing", "Fishing", "🎣"]];
+
 function reportJobs(rep, def, nation, n, st, metros) {
   const key = def.key;
-  const nShare = ratio(rep.total, n.employed);
-  if (nShare != null) rep.context.push(`${pct(nShare)} of the ${compact(n.employed)} employed`);
+  // A yield counted per resident (Food: farm-household members) is not a share of the jobs at establishments.
+  const perResident = def.yield?.per === "population";
+  const baseOf = (o) => (perResident ? o.population : o.employed);
+  const nShare = ratio(rep.total, baseOf(n));
+  if (nShare != null && !perResident) rep.context.push(`${pct(nShare)} of the ${compact(n.employed)} jobs at establishments`);
   const per1k = ratio(rep.total, n.population);
   if (per1k != null) rep.context.push(`${Math.round(per1k * 1000)} per 1,000 residents`);
 
   const inds = Array.isArray(def.yield?.industries) ? def.yield.industries : [];
-  const gdpOf = inds.map((k) => n.gdp_by_industry?.[k]);
-  if (inds.length && gdpOf.every(fin) && fin(n.gdp)) {
+  const gdpInds = Array.isArray(def.yield?.gdp_industries) ? def.yield.gdp_industries : inds;
+  const gdpOf = gdpInds.map((k) => n.gdp_by_industry?.[k]);
+  if (gdpInds.length && gdpOf.every(fin) && fin(n.gdp)) {
     const sum = gdpOf.reduce((a, b) => a + b, 0);
-    rep.context.push(`${inds.length > 1 ? "These industries produce" : "The industry produces"} ${money(sum)} of GDP (${pct(sum / n.gdp)}${n.gdp_year ? `, ${n.gdp_year}` : ""})`);
+    const what = gdpInds.map((k) => industryLabel(nation, k, true).label.toLowerCase()).join(", ");
+    rep.context.push(`${gdpInds.length > 1 ? "These industries produce" : `The industry (${what}) produces`} ${money(sum)} of GDP (${pct(sum / n.gdp)}${n.gdp_year ? `, ${n.gdp_year}` : ""})`);
   }
-  // Worker counts are ACS (where people live); the GDP figures are BEA (where the work is done): credit both.
-  if (inds.some((k) => fin(n.gdp_by_industry?.[k])) && nation.gdp_vintage && nation.gdp_vintage !== rep.source) {
+  // The counts and the GDP figures come from different tables: credit both.
+  if (gdpInds.some((k) => fin(n.gdp_by_industry?.[k])) && nation.gdp_vintage && nation.gdp_vintage !== rep.source) {
     rep.source = `${rep.source ? `${rep.source} (workers); ` : ""}${nation.gdp_vintage} (GDP)`;
   }
-  const rows = inds
+  const farmRows = perResident && n.farm
+    ? FARM_PARTS.filter(([k]) => fin(n.farm[k])).map(([k, label, emoji]) => ({
+        label, full: label, iconId: null, emoji, value: n.farm[k], text: compact(n.farm[k]),
+        sub: rep.total ? `${pct(n.farm[k] / rep.total)} of the total` : "",
+      }))
+    : [];
+  const rows = farmRows.length ? farmRows : inds
     .map((k) => {
       const v = n.jobs?.[k];
       if (!fin(v)) return null;
@@ -278,13 +300,17 @@ function reportJobs(rep, def, nation, n, st, metros) {
     })
     .filter(Boolean)
     .sort((a, b) => b.value - a.value);
-  if (rows.length) rep.breakdown = { title: "Workers by industry", note: "Employed residents, where they live.", groups: [{ rows }] };
+  if (rows.length) {
+    rep.breakdown = farmRows.length
+      ? { title: "By main field of work", note: "Members of farm households aged 15 and over, where they live.", groups: [{ rows }] }
+      : { title: "Workers by industry", note: "Workers at establishments, where the work is done.", groups: [{ rows }] };
+  }
 
   const y = (o) => o.yields?.[key];
-  const lq = (o) => (nShare ? ratio(ratio(y(o), o.employed), nShare) : null);
+  const lq = (o) => (nShare ? ratio(ratio(y(o), baseOf(o)), nShare) : null);
   const shareSub = (o) => {
-    const s = ratio(y(o), o.employed);
-    return s != null ? `${pct(s)} of jobs` : "";
+    const s = ratio(y(o), baseOf(o));
+    return s == null ? "" : perResident ? `${Math.round(s * 1000)} per 1,000 residents` : `${pct(s)} of jobs`;
   };
   const fmtLq = (v) => `×${v.toFixed(2)}`;
   const exactLq = (v) => `×${v.toFixed(3)}`;
@@ -292,7 +318,9 @@ function reportJobs(rep, def, nation, n, st, metros) {
     { id: "abs", label: "Most workers", states: rank(st, y), metros: rank(metros, y) },
     {
       id: "rel", label: "Specialisation",
-      hint: `Share of the area's employed in ${def.label.toLowerCase()} jobs ÷ the national share (${pct(nShare)}); cities of ${compact(METRO_MIN)}+ people.`,
+      hint: perResident
+        ? `${def.label} workers per resident ÷ the national figure (${Math.round((nShare || 0) * 1000)} per 1,000); cities of ${compact(METRO_MIN)}+ people.`
+        : `Share of the area's jobs that are ${def.label.toLowerCase()} jobs ÷ the national share (${pct(nShare)}); cities of ${compact(METRO_MIN)}+ people.`,
       states: rank(st, lq, { fmt: fmtLq, exact: exactLq, subOf: shareSub }), metros: rank(metros, lq, { fmt: fmtLq, exact: exactLq, subOf: shareSub, min: METRO_MIN }),
     },
   ];

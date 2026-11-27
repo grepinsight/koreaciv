@@ -2,7 +2,7 @@ import { css } from "../color.js";
 import { esc, popShort } from "../format.js";
 import { isCapital } from "../world.js";
 import { TERMS } from "../locale.js";
-import { yieldGrid, amenities, industries, gdpRow, popLine, growthSpan, showPanel } from "./infoPanel.js";
+import { yieldGrid, amenities, economyRows, industries, gdpRow, popLine, growthSpan, sourceLine, showPanel } from "./infoPanel.js";
 
 /**
  * Opens the panel for state `idx` (index into world.json states / states.json).
@@ -41,12 +41,12 @@ export function openStatePanel(idx, ctx) {
     headExtra: hasEcon ? popLine(st, growthSpan(st, n)) : "",
     sections: [
       st.yields && { title: `Yields · rank among ${TERMS.states}`, html: `<div class="yield-grid">${yieldGrid(nation, st.yields, st.ranks, count)}</div>` },
-      hasEcon && { title: "Amenities &amp; Housing", html: amenities(st, n) + gdpRow(st) },
-      st.jobs && { title: "Top industries · where people work", html: industries(st, nation, 8) },
+      hasEcon && { title: "Economy", html: gdpRow(st) + economyRows(st, n) + amenities(st, n) },
+      st.jobs && { title: "Top industries, where the work is", html: industries(st, nation, 8) },
       { title: "Biggest cities", html: cityRows },
       !hasEcon && { title: "Data", html: `<p class="muted">${TERMS.state} statistics are not in this data build (states.json is missing).</p>` },
     ],
-    foot: `${nation.vintage ? `Source: ${esc(nation.vintage)}${nation.gdp_vintage ? `; GDP: ${esc(nation.gdp_vintage)}` : ""}. ` : ""}Ranks are among the ${count} mapped ${TERMS.states} (1 = largest).`,
+    foot: `${sourceLine(nation)} Ranks are among the ${count} mapped ${TERMS.states} (1 = largest).`,
     onClose: ctx.onClose,
     onPedia: ctx.onPedia,
     wire(panel) {

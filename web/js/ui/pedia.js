@@ -22,6 +22,8 @@ export function initPedia(data) {
   let restoreFocus = null;
 
   const h2 = (ic, fb, text) => `<h2>${icon(ic, fb, { size: 24 })}<span>${esc(text)}</span></h2>`;
+  const industryTable = (title, labels) => (labels && Object.keys(labels).length
+    ? `<table><tr><th>${esc(title)}</th></tr>${Object.values(labels).map((l) => `<tr><td>${esc(l)}</td></tr>`).join("")}</table>` : "");
 
   const pages = {
     "About this map": () => `
@@ -30,26 +32,32 @@ export function initPedia(data) {
       number comes from public data${data.sources.length ? ", listed under <i>Sources</i>" : ""}.</p>
       <h4>How it's built</h4>
       <p>The country is projected (Albers equal-area) and cut into ${data.world.grid.cols}×${data.world.grid.rows}
-      hexes, each ${hexKm(data.w)} km corner to corner. Each hex belongs to the ${TERMS.state} and ${TERMS.county} under its centre.
-      Terrain comes from elevation samples inside each hex.</p>
-      <p><b>Cities</b>: each 특별시, 광역시 and 특별자치시 is one city made of its 구 and 군; every other 시 and 군 is a
-      city of its own. Korea publishes no metro-area definition, so a city's numbers stop at its administrative border.</p>
+      hexes, each ${hexKm(data.w)} km corner to corner. Each hex belongs to the ${TERMS.state} and ${TERMS.county} that most
+      of seven points inside it fall in (its centre and six around it). Terrain comes from elevation samples inside each hex.</p>
+      <p><b>Cities</b>: ${esc(data.nation.rules?.cities || "each 특별시, 광역시 and 특별자치시 is one city made of its 구 and 군; every other 시 and 군 is a city of its own.")}</p>
+      ${data.nation.rules?.position ? `<p><b>Where a city stands</b>: ${esc(data.nation.rules.position)}</p>` : ""}
       <h4>Credits</h4>
       <p>${PRODUCT} is ${CREDIT.replace(/^A /, "a ")}: the renderer, the interface and the idea are his, the Korean data
       pipeline is new. Both are MIT licensed.</p>
       <h4>Controls</h4>
-      <p>Drag or arrow keys / WASD to pan · scroll, +/– or double-click to zoom · click a city or a state to open it ·
+      <p>Drag or arrow keys / WASD to pan · scroll, +/– or double-click to zoom · click a city or a ${TERMS.state} to open it ·
       / or ⌘K to search · L to cycle lenses · R to show or hide resources · ? for all shortcuts · Esc to close.</p>
       <p>The address bar always holds a link to what you're looking at (lens, selection and view); use <i>Share</i> to copy it
       or to download a picture.</p>`,
     Yields: () => `
       ${h2("y-production", "⚙️", "Yields")}
-      <p>Civilization's yields mapped onto real measures. Job-based yields count <i>residents</i> employed in an industry
-      (where workers live, not where they work). <b>Gold is GDP</b> (GRDP, 지역내총생산): output per year, counted where the work is done.</p>
+      <p>Civilization's yields mapped onto real measures. Production, Science and Culture count <i>workers at
+      establishments</i> by industry, where the work is done (not where the workers live). Food counts farm-household
+      members where they live, because a family farm is not an establishment. <b>Gold is GDP</b> (GRDP, 지역내총생산):
+      output per year, counted where the work is done.</p>
       <table>${data.nation.yields.map((y) => `<tr><td class="ic" style="color:${esc(y.color)}">${glyph(y, 26)}</td><td><b style="color:${esc(y.color)}">${esc(y.label)}${y.key === "gold" ? " (GDP)" : ""}</b><br>${esc(y.description)}</td></tr>`).join("")}</table>
-      <h4>Amenities &amp; housing</h4>
-      <p>Unemployment = unemployed ÷ labour force. Rent ÷ income = median rent × 12 ÷ median household
-      income: a rough affordability signal, not a household-level burden rate.</p>`,
+      <h4>Industries</h4>
+      <p>Jobs are grouped by section of the Korean Standard Industrial Classification (KSIC); the letter is the section.
+      GDP comes in the 16 industries of the regional accounts, some of which join two or three sections.</p>
+      ${industryTable("Jobs", data.nation.industries)}${industryTable("GDP", data.nation.gdp_industries)}
+      <h4>Vintages</h4>
+      <p class="muted">${[["Residents", data.nation.vintage], ["GDP", data.nation.gdp_vintage], ["Jobs", data.nation.jobs_vintage], ["Farm workers", data.nation.farm_vintage]]
+        .filter(([, v]) => v).map(([k, v]) => `${k}: ${esc(v)}`).join("<br>")}</p>`,
     [TERMS.states]: () => `
       ${h2("terrain", "🗺️", TERMS.states)}
       <p>Click any land hex without a city to open its ${TERMS.state}: one of the ${data.world.states.length} first-level

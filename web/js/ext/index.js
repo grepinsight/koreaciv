@@ -5,8 +5,10 @@
 // layers/: static map layers (roads, rail, ports, forts, wonders, trade routes) and their toggles.
 // `needs` lists the data files an extension cannot work without: when one is missing (app.hasData) the extension is
 // not installed, so its buttons and modes never appear.
+// The City View draws a city's districts and citizens: without those two files it is a frame around empty rows, and
+// it would take over every click on a city. It stays off until the pipeline builds them.
 const MODULES = [
-  { spec: "./cityView/index.js", needs: ["cities", "nation"] },
+  { spec: "./cityView/index.js", needs: ["cities", "nation", "districts", "citizens"] },
   { spec: "./advisors/index.js", needs: [] },
   { spec: "./layers/index.js", needs: [] },
 ];

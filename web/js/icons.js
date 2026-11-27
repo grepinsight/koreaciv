@@ -931,6 +931,12 @@ export const ALIASES = {
   'i-arts': 'y-culture',
   'i-real-estate': 'l-home',
   'i-public-admin': 'i-public_admin',
+  // KSIC sections and GRDP industries without a glyph of their own
+  'i-trade': 'i-retail',
+  'i-water_waste': 'i-utilities',
+  'i-business': 'i-professional',
+  'i-government': 'i-public_admin',
+  'i-culture_other': 'y-culture',
   // map-art ids that reuse a glyph
   't-port': 'd-harbor',
   't-airport': 'd-aerodrome',
