@@ -28,12 +28,13 @@ import re
 from collections import Counter, defaultdict
 from pathlib import Path
 
+from .build.growth import MAX_GROWTH as GROWTH_MAX  # the pipeline nulls |growth| above this
 from .core.paths import INTERIM, WEB_DATA
 
-# Density lens total vs ACS county total. Tight because lenses.py uses the same
+# Density lens total vs the registered population of the map's 시군구. Tight because lenses.py uses the same
 # land-share formula, so this mainly catches dropped or double-counted people.
 CONSERVATION_TOLERANCE = 0.005
-LENS_NULL_WARN = 0.05  # share of US cells with a null lens value
+LENS_NULL_WARN = 0.05  # share of South Korean cells with a null lens value
 
 REQUIRED = ["world.json", "cities.json", "states.json", "nation.json", "lenses.json", "sources.json"]
 OPTIONAL = ["resources.json", "counties.json"]
@@ -52,11 +53,16 @@ LENS_SCALES = {"log", "linear"}
 HIGHER_IS = {"good", "bad", "neutral"}
 RESOURCE_CATEGORIES = {"energy", "mineral", "agri"}
 COLOR = re.compile(r"^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?([0-9a-fA-F]{2})?$")
-ECON_NUMBERS = ["population", "employed", "median_income", "median_rent", "home_value", "unemployment", "rent_burden", "gdp"]
-# The economic shape shared by a city, a state and nation.json "nation" (gdp_by_industry is optional).
-ECON_KEYS = ["population", "employed", "yields", "jobs", "median_income", "median_rent", "home_value",
-             "unemployment", "rent_burden", "gdp", "gdp_year", "growth", "growth_years"]
-GROWTH_MAX = 0.25  # the pipeline nulls |growth| above this (see pipeline/build/growth.py)
+# Numbers checked when present. The medians and rates are not built yet (income and labour-force tables come with
+# the lens phase); a file that carries them still has them validated.
+ECON_NUMBERS = ["population", "employed", "median_income", "median_rent", "home_value", "unemployment", "rent_burden",
+                "gdp", "gdp_taxes", "gdp_undisclosed"]
+# The economic shape shared by a city, a 시도 and nation.json "nation".
+ECON_KEYS = ["population", "employed", "yields", "jobs", "farm", "gdp", "gdp_year", "gdp_by_industry", "growth",
+             "growth_years"]
+FARM_KEYS = ["farming", "forestry", "fishing"]
+YIELD_UNITS = ("workers", "krw", "usd")
+POPULATION_SOURCE = "mois_population"  # the interim whose 시군구 populations the quality report weighs by
 CITY_RANK_BASE = ["population", "gdp", "gdp_per_capita", "growth"]
 PEERS = 5
 COUNTY_FORMATS = (LENS_FORMATS - {"category"}) | {"text", "km2"}  # categorical county columns are "text"
@@ -263,8 +269,14 @@ def _check_econ(r: Report, what: str, obj: dict, yield_keys) -> None:
     y = obj.get("yields")
     if not isinstance(y, dict) or set(y) != set(yield_keys) or not all(v is None or is_num(v) for v in y.values()):
         r.fail(f"{what}: yields must have exactly {list(yield_keys)} with number|null values, got {y!r}"[:240])
-    if not isinstance(obj.get("jobs"), dict) or not all(v is None or is_num(v) for v in obj["jobs"].values()):
-        r.fail(f"{what}: jobs must be {{industry: number|null}}")
+    for k in ("jobs", "gdp_by_industry"):
+        v = obj.get(k)
+        if v is not None and not (isinstance(v, dict) and all(x is None or is_num(x) for x in v.values())):
+            r.fail(f"{what}: {k} must be null or {{industry: number|null}}")
+    farm = obj.get("farm")
+    if farm is not None and not (isinstance(farm, dict) and set(farm) == set(FARM_KEYS)
+                                 and all(x is None or is_num(x) for x in farm.values())):
+        r.fail(f"{what}: farm must be null or {{{', '.join(FARM_KEYS)}}} with number|null values")
     for k in ("unemployment", "rent_burden"):
         v = obj.get(k)
         if is_num(v) and not 0 <= v <= 1:
@@ -322,7 +334,7 @@ def check_cities(r: Report, cities, ctx: dict | None, yield_keys=YIELD_KEYS) -> 
         r.fail(f"cities.json: duplicate ids {_sample(dup)}")
     bad_id = [c.get("id") for c in cities if not (isinstance(c.get("id"), str) and re.fullmatch(r"\d{5}", c["id"]))]
     if bad_id:
-        r.fail(f"cities.json: ids must be 5-digit CBSA strings: {_sample(bad_id)}")
+        r.fail(f"cities.json: ids must be 5-digit strings (시도 code + 000, or a 시군구 code): {_sample(bad_id)}")
     pops = [c.get("population") for c in cities]
     if any(not is_num(p) or p <= 0 for p in pops):
         r.fail("cities.json: every city needs a positive population")
@@ -330,7 +342,7 @@ def check_cities(r: Report, cities, ctx: dict | None, yield_keys=YIELD_KEYS) -> 
         r.fail("cities.json: not sorted by population, descending")
     capitals = [c.get("name") for c in cities if c.get("capital") is True]
     if len(capitals) != 1:
-        r.warn(f"cities.json: expected exactly one capital (Washington), found {capitals}")
+        r.warn(f"cities.json: expected exactly one capital, found {capitals}")
     n = ctx["n"] if ctx else None
     abbrs = {s.get("abbr") for s in ctx["states"] if isinstance(s, dict)} if ctx and ctx["states"] else None
     for c in cities:
@@ -366,7 +378,7 @@ def _check_city_view(r: Report, what: str, c: dict, ctx: dict | None, ids: set) 
             r.fail(f"{what}: footprint does not include the city's own cell {c.get('cell')}")
         owner = ctx["owner"] if ctx else None
         if owner and any(not 0 <= v < ctx["n"] or owner[v] < 0 for v in fp):
-            r.fail(f"{what}: footprint has cells that are not US land")
+            r.fail(f"{what}: footprint has cells that are not South Korean land")
     cs = c.get("counties")
     if not (isinstance(cs, list) and all(isinstance(g, str) and re.fullmatch(r"\d{5}", g) for g in cs)):
         r.fail(f"{what}: counties must be a list of 5-digit GEOID strings")
@@ -483,8 +495,8 @@ def check_nation(r: Report, nat) -> list[str]:
                          ["key", "icon", "emoji", "label", "color", "unit", "description"]):
             continue
         keys.append(y["key"])
-        if y["unit"] not in ("workers", "usd") or not COLOR.match(str(y["color"])):
-            r.fail(f"nation.json yield {y['key']}: unit must be workers|usd and color #hex")
+        if y["unit"] not in YIELD_UNITS or not COLOR.match(str(y["color"])):
+            r.fail(f"nation.json yield {y['key']}: unit must be one of {'|'.join(YIELD_UNITS)} and color #hex")
     if not isinstance(nat["industries"], dict) or not all(isinstance(v, str) for v in nat["industries"].values()):
         r.fail("nation.json: industries must be {key: label}")
     if need_keys(r, "nation.json nation", nat["nation"], ECON_KEYS):
@@ -538,7 +550,7 @@ def check_lenses(r: Report, doc, ctx: dict | None, source_ids: set | None) -> No
         if ctx["owner"]:
             off = [i for i, v in enumerate(vals) if v is not None and ctx["owner"][i] < 0]
             if off:
-                r.fail(f"{what}: {len(off)} values on non-US cells (must be null)")
+                r.fail(f"{what}: {len(off)} values on cells outside South Korea (must be null)")
         if lens["format"] == "pct" and any(is_num(v) and not -1e-9 <= v <= 1 + 1e-9 for v in vals):
             r.fail(f"{what}: format pct but some values are outside 0..1 (pct lenses are fractions)")
         if lens["format"] == "category":
@@ -730,25 +742,25 @@ def _interim(interim_dir: Path, name: str):
     return json.loads(p.read_text()) if p.exists() else None
 
 
-def county_population(acs5: dict, geoids) -> dict[str, float]:
-    """ACS county population (B01003_001) for the given geoids, where known."""
-    geos = acs5.get("data", {}).get("geos", {})
+def county_population(population: dict, geoids) -> dict[str, float]:
+    """Registered residents of the given 시군구 geoids, where known (the POPULATION_SOURCE interim)."""
+    counties = population.get("data", {}).get("counties", {})
     out = {}
     for g in geoids:
-        pop = geos.get("0500000US" + g, {}).get("B01003_001")
+        pop = (counties.get(g) or {}).get("total")
         if is_num(pop):
             out[g] = pop
     return out
 
 
 def quality_density(r: Report, ctx: dict, lenses: dict, samples, county_pop: dict[str, float]) -> float | None:
-    """Σ density × land area over US cells vs the ACS total of the map's counties. Returns the ratio."""
+    """Σ density × land area over South Korean cells vs the registered population of the map's 시군구. Returns the ratio."""
     dens = next((l for l in lenses.get("lenses", []) if isinstance(l, dict) and l.get("id") == "density"), None)
     if not dens or not isinstance(dens.get("values"), list) or len(dens["values"]) != ctx["n"] or not ctx["owner"]:
         r.note("density conservation: no usable density lens")
         return None
     if not county_pop:
-        r.note("density conservation: no ACS county populations (acs_5yr interim missing)")
+        r.note(f"density conservation: no 시군구 populations ({POPULATION_SOURCE} interim missing)")
         return None
     hex_area = 1.5 * math.sqrt(3) * ctx["grid"]["radius"] ** 2
     total = 0.0
@@ -758,9 +770,9 @@ def quality_density(r: Report, ctx: dict, lenses: dict, samples, county_pop: dic
         s = samples[i] if samples and i < len(samples) else None
         land = sum(1 for k in s if k >= 0) / len(s) if s else 1.0
         total += v * hex_area * land
-    acs_total = sum(county_pop.values())
-    ratio = total / acs_total
-    msg = (f"density conservation: Σ density × land area = {total / 1e6:.1f}M vs ACS county total {acs_total / 1e6:.1f}M "
+    registered = sum(county_pop.values())
+    ratio = total / registered
+    msg = (f"density conservation: Σ density × land area = {total / 1e6:.1f}M vs registered residents {registered / 1e6:.1f}M "
            f"({ratio:.2%}; tolerance ±{CONSERVATION_TOLERANCE:.1%}; land share {'from _world samples' if samples else 'assumed 1'})")
     (r.ok if abs(ratio - 1) <= CONSERVATION_TOLERANCE else r.warn)(msg)
     return ratio
@@ -779,31 +791,43 @@ def quality_cities(r: Report, ctx: dict, cities: list) -> None:
         f"cells holding more than one city: {len(shared)}" + (f" ({_sample(['+'.join(v) for v in shared.values()], 6)})" if shared else ""))
 
 
-def quality_null_yields(r: Report, name: str, rows: list, published: dict | None = None) -> None:
-    """Null and zero yields. A zero is a WARN (a stand-in for unknown?) unless `published`
-    ({row id: {yield key: value}}, recomputed from the ACS interim) shows the source said 0 too."""
-    nulls, zeros, confirmed = Counter(), Counter(), Counter()
+def quality_null_yields(r: Report, name: str, rows: list) -> None:
+    """Null and zero yields. The builders never write 0 for unknown (a sum with a missing part is null), so a
+    zero is the source table reporting none: listed for the reader, not flagged."""
+    nulls, zeros = Counter(), Counter()
     for row in rows:
-        src = (published or {}).get(row.get("id")) or {}
         for k, v in (row.get("yields") or {}).items():
             if v is None:
                 nulls[k] += 1
             elif v == 0:
-                (confirmed if src.get(k) == 0 else zeros)[k] += 1
+                zeros[k] += 1
     r.note(f"{name} null yields: {dict(nulls) or 'none'}")
-    if confirmed:
-        r.note(f"{name} yields of 0 published as 0 by the ACS (small samples): {dict(confirmed)}")
     if zeros:
-        r.warn(f"{name} yields exactly 0 (a stand-in for unknown?): {dict(zeros)}")
+        r.note(f"{name} yields the source reports as 0: {dict(zeros)}")
 
 
-def published_city_yields(acs1: dict | None) -> dict:
-    """{CBSA code: worker yields} recomputed from the acs_1yr interim, to tell real zeros from bugs."""
-    if not acs1:
-        return {}
-    from .build.yields import economy
-
-    return {code: economy(rec)["yields"] for code, rec in (acs1.get("data", {}).get("cbsa") or {}).items()}
+def quality_partition(r: Report, cities: list, nation: dict | None) -> None:
+    """Cities are a partition of the country (every 시군구 is in exactly one), so their residents, GRDP and farm
+    workers must add up to the national figures. A gap means a join dropped or double-counted a unit."""
+    if not nation:
+        return
+    for label, of_city, total, tolerance in (
+        ("residents", lambda c: c.get("population"), nation.get("population"), 0.0),
+        ("GRDP", lambda c: c.get("gdp"), nation.get("gdp"), 1e-6),
+        ("Food", lambda c: (c.get("yields") or {}).get("food"), (nation.get("yields") or {}).get("food"), 0.0),
+        ("workers at establishments", lambda c: c.get("employed"), nation.get("employed"), 0.0),
+    ):
+        vals = [of_city(c) for c in cities]
+        if not is_num(total) or not total:
+            continue
+        missing = sum(v is None for v in vals)
+        parts = sum(v for v in vals if is_num(v))
+        gap = parts / total - 1
+        msg = f"cities add up to the nation, {label}: Σ cities {parts:,.0f} vs nation {total:,.0f} ({gap:+.4%})"
+        if missing:
+            r.warn(f"{msg}; {missing} cities have none")
+        else:
+            (r.ok if abs(gap) <= tolerance else r.warn)(msg)
 
 
 def quality_growth(r: Report, name: str, rows: list) -> None:
@@ -858,7 +882,8 @@ def quality_rivers(r: Report, ctx: dict) -> None:
 
 def quality_counties(r: Report, ctx: dict, world_interim: dict | None, county_pop: dict[str, float], gaz: dict | None,
                      ratio: float | None = None) -> None:
-    """Counties with ACS population that no hex sample hits, and whether their centre lands on a US cell.
+    """시군구 with residents that no hex sample hits, and whether their centre lands on a South Korean cell.
+    (The centre test needs a point per 시군구, `gaz`; none is built yet, so it is skipped until the lens phase.)
 
     A group of such counties is a WARN unless the density lens conserves population to
     within the smaller of the tolerance and half that group's share. Dropping the group
@@ -878,7 +903,7 @@ def quality_counties(r: Report, ctx: dict, world_interim: dict | None, county_po
         return
     unsampled = [(geoids[k], county_pop[geoids[k]]) for k in range(len(geoids)) if k not in hit and geoids[k] in county_pop]
     if not unsampled:
-        r.ok("county coverage: every county with ACS population is hit by a hex sample")
+        r.ok(f"county coverage: every one of the {len(county_pop)} 시군구 with residents is hit by a hex sample")
         return
     total_pop = sum(county_pop.values())
 
@@ -887,8 +912,10 @@ def quality_counties(r: Report, ctx: dict, world_interim: dict | None, county_po
 
     un_pop = sum(p for _, p in unsampled)
     (r.note if consistent(un_pop) else r.warn)(
-        f"county coverage: {len(unsampled)} counties ({un_pop / 1e6:.2f}M people, {un_pop / total_pop:.2%}) are hit by no sample; "
+        f"county coverage: {len(unsampled)} counties ({_sample([g for g, _ in unsampled], 8)}; {un_pop / 1e6:.2f}M people, "
+        f"{un_pop / total_pop:.2%}) are hit by no sample; "
         + ("the density ratio is consistent with them being placed by their centre" if consistent(un_pop)
+           else "no density lens confirms they are placed (builders must place them by their centre)" if ratio is None
            else "the density ratio cannot confirm they are placed (builders must place them by their centre)"))
     if not (gaz and ctx["owner"] and "projection" in world_interim):
         return
@@ -914,10 +941,10 @@ def quality_counties(r: Report, ctx: dict, world_interim: dict | None, county_po
         placed = consistent(off_pop)
         names = _sample([f"{n} {g}" for g, _, n in sorted(off, key=lambda t: -t[1])])
         (r.note if placed else r.warn)(
-            f"county coverage: {len(off)} unsampled counties ({off_pop:,.0f} people) have their centre off US land: {names}; "
+            f"county coverage: {len(off)} unsampled counties ({off_pop:,.0f} people) have their centre off South Korean land: {names}; "
             + ("the density ratio is consistent with them being snapped onto land" if placed else "unless a builder snaps them they are dropped"))
     else:
-        r.ok("county coverage: every unsampled county's centre is on a US land cell")
+        r.ok("county coverage: every unsampled county's centre is on a South Korean land cell")
 
 
 def quality_lens_nulls(r: Report, ctx: dict, lenses: dict) -> None:
@@ -929,7 +956,7 @@ def quality_lens_nulls(r: Report, ctx: dict, lenses: dict) -> None:
         if not isinstance(vals, list) or len(vals) != ctx["n"] or not us:
             continue
         share = sum(1 for i in us if vals[i] is None) / len(us)
-        (r.warn if share > LENS_NULL_WARN else r.ok)(f"lens {lens.get('id')}: {share:.1%} of {len(us)} US cells are null (warn above {LENS_NULL_WARN:.0%})")
+        (r.warn if share > LENS_NULL_WARN else r.ok)(f"lens {lens.get('id')}: {share:.1%} of {len(us)} South Korean cells are null (warn above {LENS_NULL_WARN:.0%})")
 
 
 # ---------------------------------------------------------------- entry point
@@ -1047,27 +1074,28 @@ def run(web_dir: Path = WEB_DATA, interim_dir: Path = INTERIM, quiet: bool = Fal
         return r
     wi = _interim(interim_dir, "_world")
     world_interim = wi.get("data") if wi else None
-    acs5 = _interim(interim_dir, "acs_5yr")
-    gaz = _interim(interim_dir, "census_gazetteer")
+    population = _interim(interim_dir, POPULATION_SOURCE)
+    gaz = None
     geoids = [c.get("geoid") for c in ctx["counties"] if isinstance(c, dict)]
     geoids = [g for g in geoids if isinstance(g, str)]
-    county_pop = county_population(acs5, geoids) if acs5 else {}
+    county_pop = county_population(population, geoids) if population else {}
     samples = world_interim.get("county_samples") if world_interim else None
     ratio = None
     if isinstance(docs["lenses.json"], dict):
         ratio = quality_density(r, ctx, docs["lenses.json"], samples, county_pop)
         quality_lens_nulls(r, ctx, docs["lenses.json"])
-    quality_counties(r, ctx, world_interim, county_pop, gaz.get("data") if gaz else None, ratio)
+    quality_counties(r, ctx, world_interim, county_pop, gaz, ratio)
     if isinstance(docs["cities.json"], list):
         cities = [c for c in docs["cities.json"] if isinstance(c, dict)]
         quality_cities(r, ctx, cities)
-        quality_null_yields(r, "cities", cities, published_city_yields(_interim(interim_dir, "acs_1yr")))
+        quality_null_yields(r, "cities", cities)
         quality_growth(r, "cities", cities)
+        nat = docs["nation.json"]
+        quality_partition(r, cities, nat.get("nation") if isinstance(nat, dict) else None)
     if isinstance(docs["states.json"], list):
         states = [s for s in docs["states.json"] if isinstance(s, dict)]
         quality_null_yields(r, "states", states)
-        quality_growth(r, f"states ({len(states) - 1} + DC)" if any(s.get("abbr") == "DC" for s in states)
-                       else "states", states)
+        quality_growth(r, "states", states)
     quality_world(r, ctx)
     quality_rivers(r, ctx)
     run_builder_checks(r, web_dir, builder_checks_)

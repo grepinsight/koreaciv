@@ -1,69 +1,31 @@
 """The game-concept → real-data mapping, in one place.
 
-Each yield is defined once here and exported to the browser, so the UI and the
-Almanac always describe exactly what was computed. Gold is GDP (BEA); the
-other yields count workers by industry where they live (ACS C24030).
+Each yield is defined once here and exported to the browser, so the UI and the Almanac always describe
+exactly what was computed. Three measures feed them:
+
+* Gold is GRDP (kosis_grdp), counted where the work is done.
+* Production, Science and Culture count workers at establishments by KSIC section (kosis_jobs), where the
+  establishment is.
+* Food counts farm-household members whose main work is farming, forestry or fishing (kosis_farm), where
+  they live, because the establishment survey does not see family farms.
+
+Helper module (no build()): used by cities.py and states.py.
 """
 
 from __future__ import annotations
 
-import re
+from ..sources import kosis_farm, kosis_grdp, kosis_jobs
 
-# C24030 (Sex by Industry): line numbers in the "Male" block; the "Female"
-# block repeats them 27 lines later.
-INDUSTRY_LINES = {
-    "agriculture": (4, "Agriculture, forestry, fishing & hunting"),
-    "mining": (5, "Mining, quarrying, oil & gas"),
-    "construction": (6, "Construction"),
-    "manufacturing": (7, "Manufacturing"),
-    "wholesale": (8, "Wholesale trade"),
-    "retail": (9, "Retail trade"),
-    "transportation": (11, "Transportation & warehousing"),
-    "utilities": (12, "Utilities"),
-    "information": (13, "Information"),
-    "finance": (15, "Finance & insurance"),
-    "real_estate": (16, "Real estate"),
-    "professional": (18, "Professional, scientific & technical"),
-    "management": (19, "Management of companies"),
-    "admin": (20, "Administrative & waste services"),
-    "education": (22, "Educational services"),
-    "health": (23, "Health care & social assistance"),
-    "arts": (25, "Arts, entertainment & recreation"),
-    "accommodation": (26, "Accommodation & food services"),
-    "other": (27, "Other services"),
-    "public_admin": (28, "Public administration"),
-}
-FEMALE_OFFSET = 27
+JOB_SECTIONS = {key: label for key, label in kosis_jobs.SECTIONS.values()}
+GDP_INDUSTRIES = kosis_grdp.INDUSTRIES
+FARM_WORK = ["farming", "forestry", "fishing"]
 
-# BEA CAGDP2 line codes for the same industries (NAICS sectors). ACS "public
-# administration" has no GDP twin: BEA's "government" line also covers public
-# schools, hospitals and utilities run by governments, so it gets its own key.
-GDP_LINES = {
-    "agriculture": "3",
-    "mining": "6",
-    "construction": "11",
-    "manufacturing": "12",
-    "wholesale": "34",
-    "retail": "35",
-    "transportation": "36",
-    "utilities": "10",
-    "information": "45",
-    "finance": "51",
-    "real_estate": "56",
-    "professional": "60",
-    "management": "64",
-    "admin": "65",
-    "education": "69",
-    "health": "70",
-    "arts": "76",
-    "accommodation": "79",
-    "other": "82",
-    "government": "83",
-}
-GDP_INDUSTRIES = {k: INDUSTRY_LINES[k][1] for k in GDP_LINES if k in INDUSTRY_LINES} | {
-    "government": "Government & government enterprises (federal, state & local, incl. public schools & hospitals)"
-}
+_JOBS = f"사업체노동실태현황 {kosis_jobs.YEAR}, KOSIS {kosis_jobs.ORG}/{kosis_jobs.PROVINCES_TABLE} and {kosis_jobs.ORG}/{kosis_jobs.METROS_TABLE}"
+_JOBS_CAVEAT = "Counted where the establishment is; public administration is outside the survey."
 
+# `industries`: job sections summed into the yield. `gdp_industries`: the GRDP industries that are the same
+# activity (reports quote their output beside the workers). `per`: what a share of this yield is taken of:
+# "employed" (workers at establishments) or "population" (Food is not a subset of establishment workers).
 YIELDS = [
     {
         "key": "food",
@@ -72,8 +34,13 @@ YIELDS = [
         "label": "Food",
         "color": "#7fbf3f",
         "unit": "workers",
-        "industries": ["agriculture"],
-        "description": "Workers in agriculture, forestry, fishing & hunting, counted where they live (ACS C24030).",
+        "industries": [],
+        "gdp_industries": ["agriculture"],
+        "per": "population",
+        "description": "People aged 15 and over in farm households whose main work is farming, forestry or fishing, "
+        f"counted where they live (농림어업총조사 {kosis_farm.YEAR}, KOSIS {kosis_farm.ORG}/{kosis_farm.TABLE}). The "
+        "establishment survey behind the other yields counts only farm companies and cooperatives, so it is not "
+        "used here. Fishing households are a separate census and are not included.",
     },
     {
         "key": "production",
@@ -83,7 +50,9 @@ YIELDS = [
         "color": "#d9823b",
         "unit": "workers",
         "industries": ["manufacturing", "construction", "mining"],
-        "description": "Workers in manufacturing, construction and mining, counted where they live (ACS C24030).",
+        "gdp_industries": ["manufacturing", "construction", "mining"],
+        "per": "employed",
+        "description": f"Workers in manufacturing, construction and mining (KSIC sections C, F, B; {_JOBS}). {_JOBS_CAVEAT}",
     },
     {
         "key": "gold",
@@ -91,12 +60,15 @@ YIELDS = [
         "emoji": "💰",
         "label": "Gold",
         "color": "#f2c94c",
-        "unit": "usd",
+        "unit": "krw",
         "industries": [],
-        "description": "Gross domestic product per year in current dollars, counted where the work is done (BEA "
-        "CAGDP2, all industries). Metro GDP is the sum of the metro's counties (OMB 2023 delineations); for "
-        "Virginia's combined county + independent city areas BEA reports one figure, split here by population "
-        "only where the parts fall in different metros.",
+        "gdp_industries": [],
+        "per": "population",
+        "description": f"Gross regional domestic product (지역내총생산) in {kosis_grdp.YEAR}, in won at current prices, "
+        f"counted where the work is done (KOSIS {'/'.join(kosis_grdp.NATIONAL)} for the 시도 and the nation; the 16 "
+        "provincial 시군구 tables for cities). A 특별시 or 광역시 is the sum of its 구 and 군; 세종 has no 시군구 table "
+        "and takes its 시도 figure. 군위군 is counted in 대구, where it has been since July 2023, although the 2023 "
+        "accounts list it under 경북.",
     },
     {
         "key": "science",
@@ -106,8 +78,10 @@ YIELDS = [
         "color": "#4fa3e0",
         "unit": "workers",
         "industries": ["professional", "information"],
-        "description": "Workers in professional, scientific & technical services and the information sector, counted "
-        "where they live (ACS C24030).",
+        "gdp_industries": [],
+        "per": "employed",
+        "description": "Workers in professional, scientific and technical services and in information and "
+        f"communications (KSIC sections M, J; {_JOBS}). {_JOBS_CAVEAT}",
     },
     {
         "key": "culture",
@@ -117,211 +91,65 @@ YIELDS = [
         "color": "#b07ce0",
         "unit": "workers",
         "industries": ["arts"],
-        "description": "Workers in arts, entertainment & recreation, counted where they live (ACS C24030).",
+        "gdp_industries": [],
+        "per": "employed",
+        "description": f"Workers in arts, sports and recreation (KSIC section R; {_JOBS}). {_JOBS_CAVEAT}",
     },
 ]
+YIELD_KEYS = [y["key"] for y in YIELDS]
 
 
-def industries(rec: dict) -> dict[str, int | None]:
-    """Workers per industry; None when the table is missing for this geography."""
-    out = {}
-    for key, (line, _) in INDUSTRY_LINES.items():
-        m = rec.get(f"C24030_{line:03d}")
-        f = rec.get(f"C24030_{line + FEMALE_OFFSET:03d}")
-        out[key] = None if m is None and f is None else int((m or 0) + (f or 0))
-    return out
+def add_lines(values: list) -> float | None:
+    """The sum, or None when any term is missing: a total with an unknown part is unknown."""
+    return None if any(v is None for v in values) else sum(values)
 
 
-def economy(rec: dict, gdp: dict | None = None) -> dict:
-    """Yields + economic profile for one ACS geography record, plus optional GDP.
-
-    `gdp` is {"total": usd|None, "year": int, "by_industry": {key: usd|None}}.
-    """
-    jobs = industries(rec)
-    gdp = gdp or {}
-    yields = {}
-    for y in YIELDS:
-        if y["key"] == "gold":
-            yields["gold"] = gdp.get("total")
-        else:
-            vals = [jobs[k] for k in y["industries"]]
-            yields[y["key"]] = None if any(v is None for v in vals) else sum(vals)
-    labor = rec.get("B23025_003")
-    unemployed = rec.get("B23025_005")
-    income = rec.get("B19013_001")
-    rent = rec.get("B25064_001")
+def sum_gdp(profiles: list[dict]) -> dict:
+    """GRDP profiles ({total, taxes, by_industry}) of member units added up line by line."""
     return {
-        "population": rec.get("B01003_001"),
-        "yields": yields,
-        "jobs": jobs,
-        "employed": rec.get("C24030_001"),
-        "median_income": income,
-        "median_rent": rent,
-        "home_value": rec.get("B25077_001"),
-        "unemployment": round(unemployed / labor, 4) if labor and unemployed is not None else None,
-        "rent_burden": round(rent * 12 / income, 4) if rent and income else None,
-        "gdp": gdp.get("total"),
-        "gdp_year": gdp.get("year"),
-        "gdp_by_industry": gdp.get("by_industry"),
-        "gdp_undisclosed": gdp.get("undisclosed"),
-        "gdp_estimated": gdp.get("estimated"),
+        "total": add_lines([p["total"] for p in profiles]),
+        "taxes": add_lines([p["taxes"] for p in profiles]),
+        "by_industry": {k: add_lines([p["by_industry"][k] for p in profiles]) for k in GDP_INDUSTRIES},
     }
 
 
-# CAGDP2 lines that are the sum of other lines. BEA withholds (D) a county's line to protect one business, but the
-# parent and the siblings are often published, so the withheld value follows by subtraction.
-GDP_IDENTITIES = [
-    ("1", ["2", "83"]),
-    ("2", ["91", "92"]),
-    ("91", ["87", "11", "12"]),
-    ("92", ["10", "88", "36", "45", "50", "59", "68", "75", "82"]),
-    ("87", ["3", "6"]),
-    ("88", ["34", "35"]),
-    ("89", ["36", "10"]),
-    ("90", ["12", "45"]),
-    ("12", ["13", "25"]),
-    ("50", ["51", "56"]),
-    ("59", ["60", "64", "65"]),
-    ("68", ["69", "70"]),
-    ("75", ["76", "79"]),
-]
+def sum_farm(records: list[dict]) -> dict:
+    return {k: add_lines([r[k] for r in records]) for k in FARM_WORK}
 
 
-# Apportioning order: the finest groups first, so a sector's remainder is split among as few lines as possible.
-APPORTION_ORDER = ["87", "88", "89", "90", "12", "50", "59", "68", "75", "91", "92", "2", "1"]
-
-
-def _exact(out: dict) -> bool:
-    changed = False
-    for parent, kids in GDP_IDENTITIES:
-        terms = [parent, *kids]
-        if any(t not in out for t in terms):
-            continue
-        unknown = [t for t in terms if out[t] is None]
-        if len(unknown) != 1:
-            continue
-        u = unknown[0]
-        known = sum(out[k] for k in kids if k != u)
-        out[u] = round(out[parent] - known) if u != parent else round(known)
-        changed = True
-    return changed
-
-
-def fill_suppressed(lines: dict, ref: dict | None = None, estimated: set | None = None) -> dict:
-    """{line: usd|None} with withheld lines recovered.
-
-    First exactly: an identity (parent = sum of its lines) with one unknown term gives it by subtraction. BEA
-    suppresses complementary cells, so a county often has two or more unknown lines under a known parent; with
-    `ref` (a fully disclosed row set, e.g. the nation) that remainder is then split among them in proportion to
-    `ref`, and those lines are added to `estimated`.
-    """
-    out = dict(lines)
-    while _exact(out):
-        pass
-    if ref is None:
-        return out
-    idents = dict(GDP_IDENTITIES)
-    progress = True
-    while progress:
-        progress = False
-        for parent in APPORTION_ORDER:
-            kids = idents[parent]
-            if out.get(parent) is None or any(k not in out for k in kids):
-                continue
-            unknown = [k for k in kids if out[k] is None]
-            if len(unknown) < 2:
-                continue
-            rest = max(0.0, out[parent] - sum(out[k] for k in kids if out[k] is not None))
-            weights = [max(0.0, ref.get(k) or 0.0) for k in unknown]
-            tw = sum(weights)
-            for k, wgt in zip(unknown, weights):
-                out[k] = round(rest * (wgt / tw if tw > 0 else 1 / len(unknown)))
-                if estimated is not None:
-                    estimated.add(k)
-            while _exact(out):
-                pass
-            progress = True
-    return out
-
-
-def gdp_profile(lines: dict | None, year: int, estimated: set | None = None) -> dict:
-    """A BEA row set {line: usd|None} → the `gdp` argument of economy(). Withheld lines are recovered from their
-    parent and sibling lines where possible; what stays withheld is reported as `undisclosed` (the total minus the
-    disclosed industries), so shares can be taken of the real total."""
-    if not lines:
-        return {"total": None, "year": year, "by_industry": None, "undisclosed": None, "estimated": None}
-    lines = fill_suppressed(lines)
-    by = {k: lines.get(line) for k, line in GDP_LINES.items()}
-    est = sorted(k for k, line in GDP_LINES.items() if estimated and line in estimated and by.get(k) is not None)
-    total = lines.get("1")
-    undisclosed = None
-    if total is not None and any(v is None for v in by.values()):
-        undisclosed = max(0, round(total - sum(v for v in by.values() if v is not None)))
-    return {"total": total, "year": year, "by_industry": by, "undisclosed": undisclosed, "estimated": est or None}
-
-
-def bea_combos(bea: dict, gaz_counties: dict) -> dict[str, list[str]]:
-    """BEA combination areas → component county FIPS, by matching names to the Gazetteer.
-
-    Virginia: 'Fairfax, Fairfax City + Falls Church, VA*' = Fairfax County + Fairfax city + Falls Church city.
-    Hawaii: 'Maui + Kalawao, HI*' = Maui County + Kalawao County.
-    """
-    by_name = {(g["usps"], g["name"].lower()): geoid for geoid, g in gaz_counties.items()}
+def yields_of(jobs: dict | None, farm: dict | None, gdp: dict | None) -> dict:
+    """The five yields. `jobs` is {total, by_section}, `farm` {farming, forestry, fishing}, `gdp` {total, ...}."""
     out = {}
-    for fips, name in bea["county_names"].items():
-        if " + " not in name:
-            continue
-        body, _, st = name.rpartition(", ")
-        st = st.rstrip("*")
-        parts = re.split(r", | \+ ", body)
-        names = [f"{parts[0]} County"] + [
-            re.sub(r" City$", "", p) + (" city" if st == "VA" else " County") for p in parts[1:]
-        ]
-        comps = [by_name.get((st, n.lower())) for n in names]
-        if None in comps:
-            raise RuntimeError(f"cannot resolve BEA area {fips} {name!r} → {names}")
-        out[fips] = comps
+    for y in YIELDS:
+        if y["key"] == "gold":
+            out["gold"] = gdp["total"] if gdp else None
+        elif y["key"] == "food":
+            out["food"] = add_lines([farm[k] for k in FARM_WORK]) if farm else None
+        else:
+            out[y["key"]] = add_lines([jobs["by_section"][k] for k in y["industries"]]) if jobs else None
     return out
 
 
-def sum_counties(fips_list: list[str], bea: dict, combos: dict, pop: dict, estimated: set | None = None) -> tuple[dict, bool]:
-    """Add up BEA lines over counties. Returns ({line: usd|None}, split_used). Lines that needed an apportioned
-    county value are added to `estimated`.
+def economy(population: int | None, jobs: dict | None, farm: dict | None, gdp: dict | None) -> dict:
+    """Yields and economic profile of one area: a city, a 시도 or the nation.
 
-    Withheld county lines are first recovered from their parent and sibling lines (fill_suppressed: exactly where
-    possible, else the parent's remainder split in the nation's proportions); a line is None if any county's value
-    is still unknown. A combination area counts in full
-    when all its parts are in the list, otherwise by the parts' share of population.
+    `employed` is workers at establishments (the survey's total), not employed residents. `gdp_undisclosed` is
+    the part of GRDP that is neither net taxes nor an industry with a figure: non-zero only when a table left
+    an industry blank.
     """
-    wanted = set(fips_list)
-    part_of = {c: (combo, comps) for combo, comps in combos.items() for c in comps}
-    shares: dict[str, float] = {}
-    split = False
-    for f in wanted:
-        if f in bea["counties"]:
-            shares[f] = 1.0
-        elif f in part_of:
-            combo, comps = part_of[f]
-            if combo in shares:
-                continue
-            inside = [c for c in comps if c in wanted]
-            if len(inside) == len(comps):
-                shares[combo] = 1.0
-            else:
-                total = sum(pop.get(c) or 0 for c in comps)
-                shares[combo] = sum(pop.get(c) or 0 for c in inside) / total if total else None
-                split = True
-        else:
-            shares[f] = None  # not in BEA at all
-    filled = {f: fill_suppressed(bea["counties"].get(f, {}), bea.get("nation"), estimated) for f in shares}
-    out: dict[str, float | None] = {}
-    for line in bea["lines"]:
-        acc = 0.0
-        for f, share in shares.items():
-            v = filled[f].get(line)
-            if v is None or share is None:
-                acc = None
-                break
-            acc += v * share
-        out[line] = round(acc) if acc is not None else None
-    return out, split
+    by = gdp["by_industry"] if gdp else None
+    undisclosed = None
+    if gdp and gdp["total"] is not None and gdp["taxes"] is not None and any(v is None for v in by.values()):
+        undisclosed = max(0, round(gdp["total"] - gdp["taxes"] - sum(v for v in by.values() if v is not None)))
+    return {
+        "population": population,
+        "yields": yields_of(jobs, farm, gdp),
+        "jobs": dict(jobs["by_section"]) if jobs else None,
+        "employed": jobs["total"] if jobs else None,
+        "farm": {k: farm[k] for k in FARM_WORK} if farm else None,
+        "gdp": gdp["total"] if gdp else None,
+        "gdp_year": kosis_grdp.YEAR,
+        "gdp_by_industry": by,
+        "gdp_taxes": gdp["taxes"] if gdp else None,
+        "gdp_undisclosed": undisclosed,
+    }

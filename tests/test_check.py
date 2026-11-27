@@ -11,8 +11,12 @@ from pipeline import check
 
 YIELDS = {"food": 10, "production": 20, "gold": 3.5e9, "science": 5, "culture": None}
 ECON = {"population": 1000, "employed": 500, "yields": YIELDS, "jobs": {"agriculture": 10, "mining": None},
-        "median_income": 60000, "median_rent": 1200, "home_value": 300000, "unemployment": 0.05, "rent_burden": 0.3,
-        "gdp": 3.5e9, "gdp_year": 2024, "growth": 0.031, "growth_years": [2021, 2025]}
+        "farm": {"farming": 10, "forestry": 0, "fishing": 0},
+        "median_income": 60000, "unemployment": 0.05,  # optional numbers: validated when a file carries them
+        "gdp": 3.5e9, "gdp_year": 2024, "gdp_by_industry": {"manufacturing": 1e9, "mining": None},
+        "growth": 0.031, "growth_years": [2021, 2025]}
+# The two cities partition the country, so the nation is their sum (check: "cities add up to the nation").
+NATION = {**ECON, "population": 1010, "employed": 1000, "gdp": 7e9, "yields": {**YIELDS, "food": 20, "gold": 7e9}}
 HEX_AREA = 1.5 * math.sqrt(3) * 25.0**2
 
 
@@ -58,7 +62,7 @@ def dataset():
               {"fips": "02", "abbr": "AK", "name": "Alaska", **ECON, "yields": small,
                "ranks": {k: (None if v is None else 2) for k, v in ranks.items()}, "land": None,
                "energy": {**energy, "total": 0, "by_type": {"nuclear": 0}, "sites": {"nuclear": 0}}}]
-    nation = {"vintage": "ACS 2025 1-year", "year": 2025, "gdp_vintage": None, "nation": ECON, "industries": {"agriculture": "Agriculture"},
+    nation = {"vintage": "Residents 2025", "year": 2025, "gdp_vintage": None, "nation": NATION, "industries": {"agriculture": "Agriculture"},
               "yields": [{"key": k, "icon": f"y-{k}", "emoji": "*", "label": k, "color": "#7fbf3f", "unit": "workers", "description": "d"}
                          for k in check.YIELD_KEYS]}
     # Population 2000 + 1000 spread as density over full-land cells → conserves exactly.
@@ -85,7 +89,7 @@ def dataset():
                          ["01003", "B County", "AL", 2000, 50.0, 40.0, None, None]]}
     interim = {
         "_world": {"data": {"counties": ["01001", "01003"], "county_samples": [[0] * 7, [0] * 7, [], [1] * 7, [1] * 7, []]}},
-        "acs_5yr": {"data": {"geos": {"0500000US01001": {"B01003_001": 1000.0}, "0500000US01003": {"B01003_001": 2000.0}}}},
+        check.POPULATION_SOURCE: {"data": {"counties": {"01001": {"total": 1000.0}, "01003": {"total": 2000.0}}}},
     }
     return {"world.json": world, "cities.json": cities, "states.json": states, "nation.json": nation,
             "lenses.json": lenses, "sources.json": sources, "resources.json": resources, "counties.json": counties}, interim
@@ -164,13 +168,13 @@ class CheckTest(unittest.TestCase):
             "rank too big": lambda w: w["states.json"][0]["ranks"].__setitem__("food", 9),
             "string population": lambda w: w["nation.json"]["nation"].__setitem__("population", "1000"),
             "water above sea level": lambda w: w["world.json"]["elev"].__setitem__(2, 500),
-            "state missing econ fields": lambda w: [w["states.json"][0].pop(k) for k in ("gdp", "median_income", "unemployment")],
+            "state missing econ fields": lambda w: [w["states.json"][0].pop(k) for k in ("gdp", "farm")],
             "ranks missing yield keys": lambda w: w["states.json"][0].__setitem__("ranks", {"food": 1}),
             "ranks not a permutation": lambda w: w["states.json"][1]["ranks"].__setitem__("food", 1),
             "ranks against yield order": lambda w: (w["states.json"][0]["ranks"].__setitem__("gold", 2),
                                                    w["states.json"][1]["ranks"].__setitem__("gold", 1)),
             "rank on null yield": lambda w: w["states.json"][0]["ranks"].__setitem__("culture", 1),
-            "nation missing econ fields": lambda w: [w["nation.json"]["nation"].pop(k) for k in ("population", "gdp", "median_income")],
+            "nation missing econ fields": lambda w: [w["nation.json"]["nation"].pop(k) for k in ("population", "gdp")],
             "pct lens as percent": lambda w: w["lenses.json"]["lenses"].append(
                 {**w["lenses.json"]["lenses"][0], "id": "share", "format": "pct", "scale": "linear",
                  "values": [50.0, 20.0, None, 10.0, 5.0, None]}),
@@ -179,7 +183,10 @@ class CheckTest(unittest.TestCase):
             "capital not a bool": lambda w: w["cities.json"][1].__setitem__("capital", 0),
             "river rank not int": lambda w: w["world.json"]["rivers"][0].__setitem__("rank", "x"),
             "pct on non-US cell": lambda w: w["world.json"]["pct"]["forest"].__setitem__(5, 30),
-            "growth over 25%": lambda w: w["cities.json"][0].__setitem__("growth", 0.4),
+            "growth over the cap": lambda w: w["cities.json"][0].__setitem__("growth", check.GROWTH_MAX + 0.1),
+            "farm with an unknown key": lambda w: w["cities.json"][0].__setitem__("farm", {"farming": 1}),
+            "gdp_by_industry not numbers": lambda w: w["states.json"][0].__setitem__("gdp_by_industry", {"mining": "x"}),
+            "yield unit unknown": lambda w: w["nation.json"]["yields"][0].__setitem__("unit", "eur"),
             "growth as percent": lambda w: w["states.json"][0].__setitem__("growth", 3.1),
             "growth_years reversed": lambda w: w["cities.json"][0].__setitem__("growth_years", [2025, 2021]),
             "growth without years": lambda w: w["nation.json"]["nation"].__setitem__("growth_years", None),
@@ -233,13 +240,22 @@ class CheckTest(unittest.TestCase):
             with self.subTest(label):
                 self.assertTrue(self.run_check(web, interim).failed, label)
 
-    def test_published_zero_is_a_note(self):
+    def test_zero_yield_is_a_note(self):
+        """The builders write null for unknown, so a 0 is the source's own figure: listed, not flagged."""
         web, interim = dataset()
-        web["cities.json"][0]["yields"] = {**YIELDS, "food": 0}
-        interim["acs_1yr"] = {"data": {"cbsa": {"10000": {"C24030_004": 0.0, "C24030_031": 0.0}}}}
+        web["cities.json"][0]["yields"] = {**YIELDS, "culture": 0}
+        web["cities.json"][0]["ranks"] = {**web["cities.json"][0]["ranks"], "culture": 1}
         rep = self.run_check(web, interim)
         self.assertEqual(self.levels(rep, "WARN"), [])
-        self.assertTrue(any("published as 0" in m for m in self.levels(rep, "NOTE")))
+        self.assertTrue(any("source reports as 0" in m and "culture" in m for m in self.levels(rep, "NOTE")))
+
+    def test_cities_must_add_up_to_the_nation(self):
+        web, interim = dataset()
+        self.assertTrue(any("cities add up to the nation, residents" in m for m in self.levels(self.run_check(web, interim), "PASS")))
+        web["nation.json"]["nation"] = {**NATION, "population": 1500}  # a unit of 490 people fell out of every city
+        rep = self.run_check(web, interim)
+        self.assertFalse(rep.failed)
+        self.assertTrue(any("cities add up to the nation, residents" in m and "1,010" in m for m in self.levels(rep, "WARN")))
 
     def test_null_growth_is_fine(self):
         web, interim = dataset()
@@ -257,13 +273,10 @@ class CheckTest(unittest.TestCase):
         web["cities.json"][1]["footprint"] = [0, 3, 4]
         web["lenses.json"]["lenses"][0]["values"][0] *= 3  # breaks conservation
         web["world.json"]["rivers"].append({"name": "Lost", "rank": 5, "pts": [-500.0, -500.0, -400.0, -450.0]})
-        web["cities.json"][0]["yields"] = {**YIELDS, "food": 0}
-        web["cities.json"][0]["ranks"] = {**web["cities.json"][0]["ranks"], "food": 2}
-        web["cities.json"][1]["ranks"] = {**web["cities.json"][1]["ranks"], "food": 1}
         rep = self.run_check(web, interim)
         warns = " | ".join(self.levels(rep, "WARN"))
         self.assertFalse(rep.failed)
-        for text in ("density conservation", "more than one city", "outside the map", "exactly 0"):
+        for text in ("density conservation", "more than one city", "outside the map"):
             self.assertIn(text, warns)
 
     def test_city_on_water_and_null_lens_share(self):
@@ -286,7 +299,7 @@ class CheckTest(unittest.TestCase):
     def _add_unsampled_county(self, web, interim, pop):
         interim["_world"]["data"]["counties"].append("01005")
         web["world.json"]["counties"].append({"geoid": "01005", "name": "C County"})
-        interim["acs_5yr"]["data"]["geos"]["0500000US01005"] = {"B01003_001": pop}
+        interim[check.POPULATION_SOURCE]["data"]["counties"]["01005"] = {"total": pop}
 
     def test_unsampled_county_placed_is_noted(self):
         """The lens carries the unsampled county's people (ratio exactly 1), so the line is only a NOTE."""

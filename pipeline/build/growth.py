@@ -1,27 +1,22 @@
-"""Population growth from the Census population estimates (PEP), one consistent series.
+"""Population change from the registered-resident series, one consistent series.
 
 Helper module (no build()): used by cities.py and states.py.
 
-growth = population(end) / population(BASELINE_YEAR) - 1, over growth_years = [BASELINE_YEAR, end],
-where `end` is the ACS year the panels show (nation.json "year"). Both numbers come from the same
-PEP vintage, which estimates every year on the current (July 2023) metro delineations. So, unlike a
-comparison of two ACS releases, there is no border change between the two years (Chicago losing
-Kenosha County, Connecticut's planning regions, renamed areas such as Kiryas Joel-Poughkeepsie-
-Newburgh) and no mix of estimate vintages: every area is compared like for like.
+growth = residents(December END) / residents(December BASELINE_YEAR) - 1, over growth_years =
+[BASELINE_YEAR, END], where END is the year of the population the panels show (nation.json "year").
+Both numbers come from 행정안전부's monthly counts, added up over the same 시군구 units on the 2025-12-31
+map: a 시군구 that was renumbered or moved between 시도 inside the window (강원, 전북, 군위군) is followed
+through the change by the source (mois_population), so every area is compared like for like.
 
-A CBSA's growth is still null (never a guess) when:
-
-* it is not in the PEP metro file;
-* the PEP file's member counties differ from the OMB delineation the rest of the map uses (a guard
-  for a future delineation update arriving in one file before the other);
-* |growth| > MAX_GROWTH (a cap kept as a last sanity check; no US metro gained or lost a quarter of
-  its people in four years).
+Growth is null (never a guess) when a member unit has no count in either year, or when |growth| exceeds
+MAX_GROWTH: new towns do add a quarter to a city in four years (화성, 과천), so the cap sits well above
+that and only catches a broken series.
 """
 
 from __future__ import annotations
 
-MAX_GROWTH = 0.25
-BASELINE_YEAR = 2021  # a ~4-year span ending at the ACS year shown in panels
+MAX_GROWTH = 0.6
+BASELINE_YEAR = 2021  # a 4-year span ending at the population year shown in panels
 
 
 def rate(latest: float | None, earlier: float | None) -> float | None:
@@ -33,38 +28,28 @@ def rate(latest: float | None, earlier: float | None) -> float | None:
 
 
 class Growth:
-    """Growth rates from the processed pep_population interim, for the window ending at `end_year`."""
+    """Population series and growth of any group of 시군구 units, from the mois_population interim."""
 
-    def __init__(self, pep: dict | None, end_year: int):
-        self.pep = pep
-        years = pep["years"] if pep else []
-        end = end_year if end_year in years else (max(years) if years else None)
-        if pep and end != end_year:
-            print(f"    PEP vintage {pep['year']} has no {end_year} estimate: growth ends in {end} "
-                  f"(check will flag this; fetch a newer pep_population)")
-        ok = pep is not None and end is not None and BASELINE_YEAR in years and end > BASELINE_YEAR
-        self.years = [BASELINE_YEAR, end] if ok else None
-        self._i = (years.index(BASELINE_YEAR), years.index(end)) if ok else None
+    def __init__(self, population: dict, end_year: int):
+        series = population["series"]
+        self._years: list[int] = series["years"]
+        self._counties: dict[str, list] = series["counties"]
+        ok = BASELINE_YEAR in self._years and end_year in self._years and end_year > BASELINE_YEAR
+        self.years = [BASELINE_YEAR, end_year] if ok else None
 
-    def _window(self, pops: list | None) -> float | None:
-        if not pops or not self._i:
+    def series(self, geoids) -> dict[str, int | None]:
+        """{year: residents} summed over the units; a year is null when any unit has no count for it."""
+        out = {}
+        for k, year in enumerate(self._years):
+            vals = [self._counties.get(g, [None] * len(self._years))[k] for g in geoids]
+            out[str(year)] = None if any(v is None for v in vals) else sum(vals)
+        return out
+
+    def of(self, geoids) -> float | None:
+        if not self.years:
             return None
-        return rate(pops[self._i[1]], pops[self._i[0]])
+        s = self.series(geoids)
+        return rate(s[str(self.years[1])], s[str(self.years[0])])
 
     def nation(self) -> float | None:
-        return self._window(self.pep["nation"]) if self.pep else None
-
-    def state(self, fips: str) -> float | None:
-        return self._window(self.pep["states"].get(fips)) if self.pep else None
-
-    def cbsa(self, code: str, members: list[str] | None) -> tuple[float | None, str | None]:
-        """(growth or None, reason when None). `members` are the delineation's county FIPS."""
-        if not self.years:
-            return None, "no population estimates"
-        rec = self.pep["cbsa"].get(code)
-        if not rec or not rec.get("pop"):
-            return None, "not in population estimates"
-        if members is not None and set(members) != set(rec["counties"]):
-            return None, "estimates use a different county list"
-        g = self._window(rec["pop"])
-        return (g, None) if g is not None else (None, f"|growth| > {MAX_GROWTH:.0%}")
+        return self.of(list(self._counties))

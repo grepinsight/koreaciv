@@ -1,14 +1,17 @@
-"""States: the same economic profile as a city (ACS 1-year + BEA GDP), ranks, and a label anchor.
+"""시도 (the map's `states`): the same economic profile as a city, ranks, and a label anchor.
 
-Also land-cover shares over the state's hexes and the MW of the power plants mapped in resources.json
-(only the sites above each type's threshold, so not the state's total capacity).
+Population is the sum of the 시도's 시군구 (registered residents); GRDP is Statistics Korea's 시도 figure put on
+the 2025-12-31 map (kosis_grdp); workers by industry are the 시도 row of the establishment survey; farm
+workers are the 시도 row of the farm census.
 
-Ranks are among the lower 48 + DC (1 = largest). The label anchor is the state's
-"pole of inaccessibility" on the hex map (the hex farthest from the border, by hex
-steps, or one nearly as deep that fits a bigger name), turned along the state's long axis
-when that helps, and sized to fit the run of the state's own hexes through the anchor.
-`size` assumes ~0.6 em per character; for very small states (RI, DE) the 14 km minimum
-can exceed the state, so the frontend should still clamp or hide those labels.
+Also land-cover shares over the 시도's hexes and, once resources.json is built, the MW of the power plants
+mapped there (only the sites above each type's threshold, so not the 시도's total capacity).
+
+Ranks are among the 17 시도 (1 = largest). The label anchor is the 시도's "pole of inaccessibility" on the hex
+map (the hex farthest from the border, by hex steps, or one nearly as deep that fits a bigger name), turned
+along the 시도's long axis when that helps, and sized to fit the run of its own hexes through the anchor.
+`size` assumes EM_PER_CHAR em per character; for a small 시도 the minimum can exceed its width, so the
+frontend should still clamp or hide those labels.
 """
 
 from __future__ import annotations
@@ -21,16 +24,17 @@ from ..core.hexgrid import HexGrid
 from ..core.paths import WEB_DATA
 from ..core.store import load_interim, write_web
 from .growth import Growth
-from .yields import YIELDS, economy, gdp_profile
+from .yields import YIELDS, economy
 
-REQUIRES = ["_world", "census_boundaries", "acs_1yr", "bea_gdp", "pep_population", "resources.json"]
+REQUIRES = ["_world", "kr_boundaries", "mois_population", "kosis_grdp", "kosis_jobs", "kosis_farm"]
 PRODUCES = ["states.json"]
 
-MIN_LABEL_KM, MAX_LABEL_KM = 14.0, 110.0  # suggested font height range, map km
+MIN_LABEL_KM, MAX_LABEL_KM = 14.0, 110.0  # suggested font height range, in map units (a hex radius is 25)
+EM_PER_CHAR = 1.0  # a Hangul syllable is a full em wide (Latin letters in the original took 0.6)
 
 
 def label_anchor(grid: HexGrid, owner: list[int], s: int, name: str) -> dict | None:
-    """{x, y, angle, size} for state index `s`, or None if it owns no hex (e.g. DC).
+    """{x, y, angle, size} for state index `s`, or None if it owns no hex.
 
     angle: degrees, clockwise on screen (y down), in (-90, 90]. size: suggested font height in map km.
     """
@@ -74,7 +78,7 @@ def label_anchor(grid: HexGrid, owner: list[int], s: int, name: str) -> dict | N
             t += step
 
     def fit(c: int, t: float) -> float:
-        """Font height (km) for a label centred on hex c at angle t: ~0.6 em per character
+        """Font height (km) for a label centred on hex c at angle t: EM_PER_CHAR em per character
         over 90% of the local run through c, and no taller than 80% of the local breadth.
         The run is then re-measured along the label's top and bottom edges (twice), so the
         whole box, not just its centre line, stays inside the state."""
@@ -86,7 +90,7 @@ def label_anchor(grid: HexGrid, owner: list[int], s: int, name: str) -> dict | N
                 2 * min(reach(x - o * uy, y + o * ux, ux, uy), reach(x - o * uy, y + o * ux, -ux, -uy))
                 for o in offsets
             )
-            h = min(h, 0.9 * along / (0.6 * max(len(name), 4)))
+            h = min(h, 0.9 * along / (EM_PER_CHAR * max(len(name), 2)))
             offsets = [0.0, h / 2, -h / 2]
         return h
 
@@ -113,9 +117,8 @@ def label_anchor(grid: HexGrid, owner: list[int], s: int, name: str) -> dict | N
 
 
 PCT_KEYS = ["forest", "crop", "pasture", "grass", "shrub", "wetland", "developed"]
-ENERGY_NOTE = ("Only the power plants and wind/solar/battery clusters mapped as resources, each above its type's "
-               "size threshold (e.g. gas plants of 1,500 MW or more), are counted: this is not the state's total "
-               "generating capacity.")
+ENERGY_NOTE = ("Only the power plants mapped as resources, each above its type's size threshold, are counted: this "
+               "is not the 시도's total generating capacity.")
 
 
 def land_shares(world: dict, s: int) -> dict | None:
@@ -153,29 +156,35 @@ def energy_by_state() -> dict[str, dict] | None:
 
 def build() -> None:
     world = load_interim("_world")
-    acs_all = load_interim("acs_1yr")
-    acs = acs_all["geos"]
-    growth = Growth(load_interim("pep_population"), acs_all["year"])  # Census estimates, see growth.py
-    bea = load_interim("bea_gdp")
+    bounds = load_interim("kr_boundaries")
+    population = load_interim("mois_population")
+    grdp = load_interim("kosis_grdp")
+    jobs = load_interim("kosis_jobs")
+    farm = load_interim("kosis_farm")
+    growth = Growth(population, population["year"])
     grid = HexGrid(**world["grid"])
     owner = world["owner"]
-    names = {s["fips"]: s for s in load_interim("census_boundaries")["states"]}
+    names = {s["fips"]: s for s in bounds["states"]}
+    members: dict[str, list[str]] = {}
+    for c in bounds["counties"]:
+        members.setdefault(c["state_fips"], []).append(c["geoid"])
 
     energy = energy_by_state()
     if energy is None:
         print("    resources.json not built yet: energy left null")
     states = []
     for i, fips in enumerate(world["states"]):
-        meta = names.get(fips, {"abbr": None, "name": fips})
-        rec = acs.get("0400000US" + fips, {})
-        econ = economy(rec, gdp_profile(bea["states"].get(fips), bea["year"]))
+        meta = names[fips]
+        units = members.get(fips, [])
+        residents = sum(population["counties"][g]["total"] for g in units)
+        econ = economy(residents, jobs["states"].get(fips), farm["states"].get(fips), grdp["states"].get(fips))
         states.append(
             {
                 "fips": fips,
                 "abbr": meta["abbr"],
                 "name": meta["name"],
                 **econ,
-                "growth": growth.state(fips),
+                "growth": growth.of(units),
                 "growth_years": growth.years,
                 "ranks": {},
                 "label": label_anchor(grid, owner, i, meta["name"]),
@@ -192,5 +201,4 @@ def build() -> None:
             s["ranks"].setdefault(key, None)
     write_web("states.json", states)
     no_label = [s["abbr"] for s in states if not s["label"]]
-    print(f"    {len(states)} states" + (f"; no hexes (no label anchor): {', '.join(no_label)}" if no_label else ""))
-
+    print(f"    {len(states)} 시도" + (f"; no hexes (no label anchor): {', '.join(no_label)}" if no_label else ""))

@@ -22,8 +22,8 @@ from types import ModuleType
 
 
 PARKED = {
-    "cities", "citizens", "counties", "disasters", "districts", "infrastructure", "lenses", "military", "resources",
-    "states", "trade", "wonders",
+    "citizens", "counties", "disasters", "districts", "infrastructure", "lenses", "military", "resources", "trade",
+    "wonders",
 }
 
 

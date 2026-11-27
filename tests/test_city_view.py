@@ -43,18 +43,6 @@ class RanksTest(unittest.TestCase):
         self.assertTrue(all(c["id"] not in c["peers"] and len(c["peers"]) == 3 for c in cs))
 
 
-class PopSeriesTest(unittest.TestCase):
-    pep = {"years": [2020, 2021, 2022], "cbsa": {"A": {"pop": [10.0, None, 12.4], "counties": ["01001", "01003"]}}}
-
-    def test_series(self):
-        self.assertEqual(cities.pop_series(self.pep, "A", ["01003", "01001"]), {"2020": 10, "2021": None, "2022": 12})
-
-    def test_missing_or_different_counties(self):
-        self.assertIsNone(cities.pop_series(self.pep, "B", None))
-        self.assertIsNone(cities.pop_series(self.pep, "A", ["01001"]))
-        self.assertIsNone(cities.pop_series(None, "A", None))
-
-
 class ResourceSummaryTest(unittest.TestCase):
     def test_summary(self):
         types = [{"id": "wind", "unit": "MW"}, {"id": "oil", "unit": "km² play area"}, {"id": "gold", "unit": "employees"}]
