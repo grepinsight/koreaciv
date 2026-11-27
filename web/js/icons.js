@@ -312,6 +312,23 @@ const RAW = {
       F(circle(12, 19.8, 1.9)),
     ],
   },
+  // A metro car seen from the front, on its track: the subway layer, its panel section and the subway-distance lens.
+  'l-subway_distance': {
+    bg: '#2f5d50',
+    paths: [
+      F(rrect(5, 2.4, 14, 15.2, 3.4) + rrect(7.4, 5.6, 9.2, 5.4, 1.2) + circle(8.8, 14.1, 1.25) + circle(15.2, 14.1, 1.25)),
+      T('M8.2 18.6h2.6l-2 3.2H6.2Z' + 'M13.2 18.6h2.6l2 3.2h-2.6Z'),
+      D('M10 4.1h4', 1.1),
+    ],
+  },
+  // More people moving one way than the other: the migration layer, its panel section and the net-migration lens.
+  'l-net_migration': {
+    bg: '#3d5a80',
+    paths: [
+      F(poly([[2.6, 5.6], [13.6, 5.6], [13.6, 2.6], [21.6, 7.8], [13.6, 13], [13.6, 10], [2.6, 10]])),
+      T(poly([[21.4, 15.9], [10.6, 15.9], [10.6, 13.8], [4.6, 17.3], [10.6, 20.8], [10.6, 18.7], [21.4, 18.7]])),
+    ],
+  },
   'l-commute': {
     bg: '#5a3a6b',
     paths: [

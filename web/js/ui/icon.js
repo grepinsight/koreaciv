@@ -13,7 +13,9 @@ export function icon(id, fallback = "•", { size = 16, title = "" } = {}) {
 // v1 files put the emoji in `icon`.
 export function glyph(o, size = 16, title = "") {
   if (!o) return icon(null, "•", { size, title });
-  const id = o.icon && hasIcon(o.icon) ? o.icon : null;
+  // A lens with a glyph of its own (icons.js "l-<lens id>") shows it, whichever shared glyph its file names.
+  const own = o.id && /^l-/.test(o.icon || "") && hasIcon(`l-${o.id}`) ? `l-${o.id}` : null;
+  const id = own || (o.icon && hasIcon(o.icon) ? o.icon : null);
   const emoji = o.emoji ?? (o.icon && !/^[a-z]+(-|$)/.test(o.icon) ? o.icon : "•");
   return icon(id, emoji, { size, title });
 }
