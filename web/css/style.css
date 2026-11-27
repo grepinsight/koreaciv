@@ -51,12 +51,19 @@ svg.icon { display: inline-block; flex: none; }
 .brand { font-family: var(--serif); font-weight: bold; letter-spacing: .14em; text-transform: uppercase; color: var(--gold-bright); white-space: nowrap; display: flex; align-items: center; flex: none; }
 .brand-emblem { display: inline-block; width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--gold); margin-right: 6px; box-shadow: 0 0 0 2px rgba(0,0,0,.4);
   background: #0047a0 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath fill='%23cd2e3a' d='M0 24a24 24 0 0 1 48 0a12 12 0 0 1-24 0a12 12 0 0 0-24 0z'/%3E%3C/svg%3E") center / 100% 100% no-repeat; }
-.yields { display: flex; gap: 14px; flex: none; }
+.yields { display: flex; align-items: center; gap: 14px; flex: none; }
 .yield {
   position: relative; display: flex; align-items: center; gap: 5px; font-weight: 600; font-size: 14px; white-space: nowrap; cursor: pointer; border-radius: 4px;
-  background: none; border: 1px solid transparent; padding: 2px 4px; margin: 0 -5px; line-height: 20px; font-variant-numeric: tabular-nums;
+  background: none; border: 1px solid transparent; padding: 1px 4px 3px; margin: 0 -5px; font-variant-numeric: tabular-nums; color: var(--yc);
 }
 .yield .ico { display: inline-flex; filter: drop-shadow(0 1px 1px rgba(0,0,0,.6)); }
+/* The number under its name: the name costs the bar no width. */
+.yv { display: flex; flex-direction: column; align-items: flex-start; }
+.yl { font-size: 10px; line-height: 11px; font-weight: 500; letter-spacing: .04em; color: var(--ink-dim); }
+.yn { line-height: 17px; }
+/* The four yields that are parts of Gold: one bracket, named once. */
+.yield-parts { display: flex; align-items: center; gap: 14px; padding: 0 9px 0 0; border: 1px solid rgba(201,164,92,.38); border-left: 2px solid var(--gold); border-radius: 0 5px 5px 0; background: rgba(0,0,0,.18); }
+.yp-cap { align-self: stretch; display: flex; align-items: center; padding: 0 7px; margin-right: -4px; font-size: 10px; line-height: 11px; color: var(--gold); white-space: nowrap; background: rgba(201,164,92,.12); }
 /* The caret sits over the button's bottom padding (out of the flex flow), so the bar is exactly as wide as before. */
 .yield .caret { position: absolute; left: 50%; bottom: 0; margin-left: -3.5px; width: 0; height: 0; border-left: 3.5px solid transparent; border-right: 3.5px solid transparent; border-top: 3px solid var(--gold); opacity: .45; transition: transform .15s, opacity .15s; pointer-events: none; }
 .yield:hover { background: rgba(201,164,92,.12); border-color: rgba(201,164,92,.35); }
@@ -449,7 +456,7 @@ body.panel-open #lens-area { right: calc(394px + var(--dock-right, 0px)); }
 @media (max-width: 1380px) { .turn { display: none; } }
 @media (max-width: 1200px) {
   #topbar { gap: 12px; }
-  .yields { gap: 10px; }
+  .yields, .yield-parts { gap: 10px; }
   .yield { font-size: 13px; }
   .btn .lbl { display: none; }
   .btn { padding: 4px 7px; }
@@ -459,7 +466,7 @@ body.panel-open #lens-area { right: calc(394px + var(--dock-right, 0px)); }
   .brand-text { display: none; }
   .lp-body { grid-template-columns: 1fr; }
   #topbar { gap: 10px; padding: 0 10px; }
-  .yields { gap: 8px; }
+  .yields, .yield-parts { gap: 8px; }
   .yield { font-size: 12.5px; gap: 4px; }
   .search { flex: 0 1 150px; min-width: 112px; }
   /* With a panel open there is no room for the dock beside the minimap: hide the minimap, give the dock the width. */
@@ -476,25 +483,32 @@ body.panel-open #lens-area { right: calc(394px + var(--dock-right, 0px)); }
 
 /* ---------- phones ---------- */
 @media (max-width: 700px) {
-  #topbar { gap: 10px; padding: 0 8px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-  #topbar::-webkit-scrollbar { display: none; }
-  .brand-text { display: none; }
-  .spacer { display: none; }
-  .search { flex: 0 0 118px; min-width: 118px; order: -1; margin-left: 2px; }
-  .brand { order: -2; }
-  /* The buttons stay on screen; the yields scroll behind the fade at the right edge. */
-  .tb-buttons { order: -1; }
-  .search-kbd { display: none; }
-  .yields { gap: 10px; }
-  /* Fades at the ends of the scrolling bar (ui/topbar.js sets .more-l / .more-r). Sticky pseudo-elements stay at
-     the visible edges; the negative margins cancel their width and the 10px flex gap so they add no scroll width. */
-  #topbar::before, #topbar::after {
-    content: ""; position: sticky; flex: none; align-self: stretch; width: 30px; z-index: 1; pointer-events: none;
-    opacity: 0; transition: opacity .15s;
+  /* Two rows. The first holds the controls and never scrolls: emblem, search, language, buttons. The second holds
+     the six national numbers, always on screen. One scrolling row hid the numbers behind the buttons and clipped
+     the last button; a strip that opens on a tap would hide them again by default. */
+  :root { --topbar-h: 77px; }
+  #topbar { flex-wrap: wrap; align-content: flex-start; gap: 0 6px; padding: 0 8px; overflow: hidden; }
+  #topbar > * { height: 40px; }
+  .brand-text, .spacer, .turn, .search-kbd { display: none; }
+  .search { flex: 1 1 60px; min-width: 60px; }
+  /* iOS Safari zooms the page when a focused input's text is under 16px. */
+  #search-input { font-size: 16px; height: 30px; padding: 0 6px 0 26px; }
+  .tb-buttons { gap: 4px; align-items: center; }
+  .tb-buttons .btn { padding: 4px 6px; }
+  .yields {
+    order: 10; flex: 0 0 100%; min-width: 0; height: 36px !important; padding: 0 2px; border-top: 1px solid rgba(201,164,92,.25);
+    overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; justify-content: space-between;
   }
-  #topbar::before { order: -3; left: 0; margin-right: -40px; background: linear-gradient(90deg, #1b2a3a 20%, rgba(27,42,58,0)); }
-  #topbar::after { order: 99; right: 0; margin-left: -40px; background: linear-gradient(270deg, #1b2a3a 20%, rgba(27,42,58,0)); }
-  #topbar.more-l::before, #topbar.more-r::after { opacity: 1; }
+  .yields::-webkit-scrollbar { display: none; }
+  .yields.clipped { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); }
+  /* No icons here: the name above each number says what it is, and six icons cost a sixth of the row. */
+  .yield { font-size: 11.5px; margin: 0; padding: 1px 0 3px; flex: none; }
+  .yield .ico { display: none; }
+  .yields { gap: 6px; }
+  .yield-parts { gap: 6px; padding-right: 3px; flex: none; }
+  .yp-cap { padding: 0 3px; margin-right: -2px; font-size: 9px; }
+  .yl { font-size: 9px; letter-spacing: 0; }
+  .yn { line-height: 15px; }
 
   #lens-area { left: 0; right: 0; bottom: 0; gap: 6px; align-items: stretch; z-index: 13; }
   body.panel-open #lens-area { right: 0; }
@@ -514,7 +528,7 @@ body.panel-open #lens-area { right: calc(394px + var(--dock-right, 0px)); }
     display: grid; place-items: center; position: fixed; left: 8px; bottom: 60px; z-index: 11; width: 38px; height: 38px; padding: 0;
     cursor: pointer; color: var(--gold-bright); border-radius: 50%;
   }
-  body.minimap-on .minimap-toggle { bottom: auto; top: 50px; }
+  body.minimap-on .minimap-toggle { bottom: auto; top: calc(var(--topbar-h) + 10px); }
   body.panel-open .minimap-toggle, body.panel-open #minimap-wrap { display: none; }
 
   #city-panel {
@@ -543,7 +557,7 @@ body.panel-open #lens-area { right: calc(394px + var(--dock-right, 0px)); }
   #pedia-nav button { width: auto; white-space: nowrap; padding: 6px 12px; }
   #pedia-body { padding: 14px 16px; }
   .help-card { padding: 16px; }
-  .toast { top: 50px; }
+  .toast { top: calc(var(--topbar-h) + 10px); }
 
   .yield-report {
     left: 0 !important; right: 0; width: auto; max-width: none; z-index: 28;
@@ -579,9 +593,6 @@ body.panel-open #lens-area { right: calc(394px + var(--dock-right, 0px)); }
 /* Hangul has no italic: a slanted syllable block is a synthesised oblique. Emphasis reads as weight instead. */
 :lang(ko) { font-style: normal !important; }
 :lang(ko) :is(p, li, td, span) > :is(i, em):not([class]) { font-weight: 600; }
-/* Phones: the language switch joins the buttons that stay on screen, so the search box gives up a little width. */
 @media (max-width: 700px) {
-  .search { flex: 0 0 96px; min-width: 96px; }
-  #topbar { gap: 8px; }
-  .lang-switch button { padding: 5px 6px; }
+  .lang-switch button { padding: 6px 6px; }
 }
