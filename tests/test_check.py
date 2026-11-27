@@ -10,7 +10,7 @@ from pathlib import Path
 from pipeline.core import geo
 from pipeline import check
 
-from bilingual import as_text
+from bilingual import write_web
 
 # Which GRDP industries each yield adds up; trade is under none. Culture's one industry is blank, so it is null.
 YIELD_INDUSTRIES = {"food": ["agriculture"], "production": ["manufacturing", "mining"], "gold": [],
@@ -90,7 +90,7 @@ def dataset():
     lenses = {"vintage": "Census 2024", "groups": [{"id": "people", "name": "People"}],
               "lenses": [{"id": "density", "group": "people", "name": "Population", "icon": "l-people", "emoji": "*",
                           "unit": "people / km²", "format": "float", "scale": "log", "domain": [1, 2000],
-                          "ramp": ["#000000", "#ffffff"], "higher_is": "neutral", "source": "census_2024", "description": "d",
+                          "ramp": ["#000000", "#ffffff"], "higher_is": "neutral", "source": "census_2024", "basis": "hex", "description": "d",
                           "values": [d0, d0, None, d1, d1, None]}]}
     sources = [{"id": "census_2024", "title": "Census", "publisher": "Statistics Office", "homepage": "h", "license": "pd", "description": "d",
                 "used_for": ["lenses"], "vintage": "2024", "files": [{"file": "a", "url": "u", "retrieved": "t", "sha256": "s", "bytes": 1}]}]
@@ -112,18 +112,19 @@ def dataset():
         check.POPULATION_SOURCE: {"data": {"counties": {"01001": {"total": 1000.0}, "01003": {"total": 2000.0}}}},
     }
     return {"world.json": world, "cities.json": cities, "states.json": states, "nation.json": nation,
-            "lenses.json": lenses, "sources.json": sources, "resources.json": resources, "counties.json": counties}, interim
+            "lenses2.json": lenses, "sources.json": sources, "resources.json": resources, "counties.json": counties}, interim
 
 
 class CheckTest(unittest.TestCase):
-    def run_check(self, web, interim):
+    def run_check(self, web, interim, after=None):
+        """`after(web_dir)` changes the written files before the check reads them."""
         with tempfile.TemporaryDirectory() as tmp:
             wd, idir = Path(tmp) / "web", Path(tmp) / "interim"
             wd.mkdir()
             idir.mkdir()
-            for name, doc in web.items():
-                if doc is not None:
-                    (wd / name).write_text(json.dumps(as_text(name, doc)))
+            write_web(wd, web)
+            if after:
+                after(wd)
             for name, doc in interim.items():
                 (idir / f"{name}.json").write_text(json.dumps(doc))
             return check.run(wd, idir, quiet=True)
@@ -162,8 +163,9 @@ class CheckTest(unittest.TestCase):
 
     def test_contract_violations(self):
         cases = {
-            "lens value on water": lambda w: w["lenses.json"]["lenses"][0]["values"].__setitem__(2, 5.0),
-            "lens wrong length": lambda w: w["lenses.json"]["lenses"][0]["values"].pop(),
+            "lens without a basis": lambda w: w["lenses2.json"]["lenses"][0].pop("basis"),
+            "lens basis unknown": lambda w: w["lenses2.json"]["lenses"][0].__setitem__("basis", "dong"),
+            "시군구 lens without coverage": lambda w: w["lenses2.json"]["lenses"][0].__setitem__("basis", "county"),
             "owner out of range": lambda w: w["world.json"]["owner"].__setitem__(0, 7),
             "relief on water": lambda w: w["world.json"]["relief"].__setitem__(2, 2),
             "pct over 100": lambda w: w["world.json"]["pct"]["crop"].__setitem__(0, 90),
@@ -184,8 +186,8 @@ class CheckTest(unittest.TestCase):
                                                    w["states.json"][1]["ranks"].__setitem__("gold", 1)),
             "rank on null yield": lambda w: w["states.json"][0]["ranks"].__setitem__("culture", 1),
             "nation missing econ fields": lambda w: [w["nation.json"]["nation"].pop(k) for k in ("population", "gdp")],
-            "pct lens as percent": lambda w: w["lenses.json"]["lenses"].append(
-                {**w["lenses.json"]["lenses"][0], "id": "share", "format": "pct", "scale": "linear",
+            "pct lens as percent": lambda w: w["lenses2.json"]["lenses"].append(
+                {**w["lenses2.json"]["lenses"][0], "id": "share", "format": "pct", "scale": "linear",
                  "values": [50.0, 20.0, None, 10.0, 5.0, None]}),
             "city in unknown state": lambda w: w["cities.json"][0].__setitem__("states", ["ZZ"]),
             "metro not a bool": lambda w: w["cities.json"][0].__setitem__("metro", "yes"),
@@ -262,6 +264,39 @@ class CheckTest(unittest.TestCase):
             with self.subTest(label):
                 self.assertTrue(self.run_check(web, interim).failed, label)
 
+    def test_a_lens_is_its_row_in_the_index_and_its_part(self):
+        def edit(name, change):
+            def after(wd):
+                doc = json.loads((wd / name).read_text())
+                change(doc)
+                (wd / name).write_text(json.dumps(doc))
+            return after
+
+        part = "lenses/density.json"
+        cases = {
+            "density.json is missing": lambda wd: (wd / part).unlink(),
+            "is not the lens that names it": edit(part, lambda d: d.__setitem__("id", "other")),
+            "one entry per `cells` entry": edit(part, lambda d: d["values"].pop()),
+            "whole number or null": edit(part, lambda d: d["values"].__setitem__(0, 1.5)),
+            "factor must be a power of ten": edit(part, lambda d: d.__setitem__("factor", 3)),
+            "a part no lens of lenses2.json names": lambda wd: (wd / "lenses" / "gone.json").write_text("{}"),
+            "`file` must match": edit("lenses2.json", lambda d: d["lenses"][0].__setitem__("file", "../world.json")),
+            "they belong in its part": edit("lenses2.json", lambda d: d["lenses"][0].__setitem__("values", [1])),
+            "must list the land cells": edit("lenses2.json", lambda d: d["cells"].reverse()),
+        }
+        for message, after in cases.items():
+            with self.subTest(message):
+                fails = self.levels(self.run_check(*dataset(), after=after), "FAIL")
+                self.assertTrue(any(message in m for m in fails), fails)
+
+    def test_the_part_factor_wins_over_the_index(self):
+        def after(wd):
+            index = json.loads((wd / "lenses2.json").read_text())
+            index["lenses"][0]["factor"] = 1
+            (wd / "lenses2.json").write_text(json.dumps(index))
+
+        self.assertEqual(self.levels(self.run_check(*dataset(), after=after), "FAIL"), [])
+
     def test_zero_yield_is_a_note(self):
         """The builders write null for unknown, so a 0 is the source's own figure: listed, not flagged."""
         web, interim = dataset()
@@ -294,7 +329,7 @@ class CheckTest(unittest.TestCase):
         web["cities.json"][1]["cell"] = 0  # shares Big's cell
         web["cities.json"][1]["footprint"] = [0, 3, 4]
         web["cities.json"][1]["footprint_residents"] = [80, 4, 6]
-        web["lenses.json"]["lenses"][0]["values"][0] *= 3  # breaks conservation
+        web["lenses2.json"]["lenses"][0]["values"][0] *= 3  # breaks conservation
         web["world.json"]["rivers"].append({"name": "Lost", "rank": 5, "pts": [-500.0, -500.0, -400.0, -450.0]})
         rep = self.run_check(web, interim)
         warns = " | ".join(self.levels(rep, "WARN"))
@@ -307,7 +342,7 @@ class CheckTest(unittest.TestCase):
         web["cities.json"][1]["cell"] = 2
         web["cities.json"][1]["footprint"] = [2, 3, 4]
         web["cities.json"][1]["footprint_residents"] = [0, 4, 6]
-        web["lenses.json"]["lenses"][0]["values"][3] = None
+        web["lenses2.json"]["lenses"][0]["values"][3] = None
         rep = self.run_check(web, interim)
         warns = " | ".join(self.levels(rep, "WARN"))
         self.assertIn("non-land cells: 1", warns)
@@ -329,8 +364,8 @@ class CheckTest(unittest.TestCase):
         """The lens carries the unsampled county's people (ratio exactly 1), so the line is only a NOTE."""
         web, interim = dataset()
         self._add_unsampled_county(web, interim, 1000.0)
-        web["lenses.json"]["lenses"][0]["values"][0] *= 2  # cells 0/1 now carry 2000 = counties 01001 + 01005
-        web["lenses.json"]["lenses"][0]["values"][1] *= 2
+        web["lenses2.json"]["lenses"][0]["values"][0] *= 2  # cells 0/1 now carry 2000 = counties 01001 + 01005
+        web["lenses2.json"]["lenses"][0]["values"][1] *= 2
         rep = self.run_check(web, interim)
         self.assertTrue(any("hit by no sample" in m and "consistent" in m for m in self.levels(rep, "NOTE")))
 

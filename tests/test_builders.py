@@ -130,6 +130,21 @@ class PlanningTest(unittest.TestCase):
         cli.output_path("c.json").unlink()  # missing output
         self.assertEqual(self._build(["c"]), ["c"])
 
+    def test_a_directory_of_parts_is_as_old_as_its_oldest_part(self):
+        self.assertEqual(cli.output_path("parts/"), self.root / "web" / "parts")
+        for f in self.code.iterdir():
+            os.utime(f, (time.time() - 200, time.time() - 200))
+        mod = fake("d", ["src1"], ["d.json", "parts/"], file=self.code / "b.py", log=self.log)
+        self._touch(cli.output_path("d.json"))
+        self.assertTrue(cli.is_stale(mod), "no parts directory yet")
+        cli.output_path("parts/").mkdir()
+        self.assertTrue(cli.is_stale(mod), "an empty directory holds no output")
+        self._touch(cli.output_path("parts/") / "one.json")
+        self._touch(cli.output_path("parts/") / "two.json")
+        self.assertFalse(cli.is_stale(mod))
+        self._touch(cli.output_path("parts/") / "two.json", -150)  # older than the input
+        self.assertTrue(cli.is_stale(mod))
+
     def test_missing_input_is_stale(self):
         cli.output_path("src1").unlink()
         self.assertTrue(cli.is_stale(self.builders["a"]))

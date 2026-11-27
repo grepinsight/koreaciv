@@ -34,7 +34,7 @@ TEXT: dict[str, list[str]] = {
     "infrastructure.json": [
         "road_classes[].name", "rail_classes[].name", "port_tiers[].name", "airport_tiers[].name", "rules.*", "vintage.*",
     ],
-    "lenses.json": [
+    "lenses2.json": [
         "groups[].name", "lenses[].name", "lenses[].unit", "lenses[].description", "lenses[].note",
         "lenses[].categories[].name", "lenses[].categories[].description", "vintage",
     ],
@@ -79,10 +79,10 @@ NEUTRAL: dict[str, list[str]] = {
         "airports[].county", "airports[].cbsa", "airports[].state", "airports[].place", "unplaced.ports[].name",
         "unplaced.airports[].name",
     ],
-    "lenses.json": [
+    "lenses2.json": [
         "groups[].id", "lenses[].id", "lenses[].group", "lenses[].icon", "lenses[].emoji", "lenses[].format",
-        "lenses[].scale", "lenses[].higher_is", "lenses[].source", "lenses[].ramp[]", "lenses[].categories[].id",
-        "lenses[].categories[].color",
+        "lenses[].scale", "lenses[].higher_is", "lenses[].source", "lenses[].basis", "lenses[].file", "lenses[].ramp[]",
+        "lenses[].categories[].id", "lenses[].categories[].color",
     ],
     "nation.json": [
         "yields[].key", "yields[].icon", "yields[].emoji", "yields[].color", "yields[].unit",
@@ -115,10 +115,6 @@ NEUTRAL: dict[str, list[str]] = {
         "tables.cover[].color",
     ],
 }
-
-# lenses2.json is lenses.json in a compact encoding: the same fields.
-TEXT["lenses2.json"] = TEXT["lenses.json"]
-NEUTRAL["lenses2.json"] = NEUTRAL["lenses.json"]
 
 
 def _compile(patterns: list[str]) -> list[re.Pattern]:

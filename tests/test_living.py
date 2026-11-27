@@ -286,9 +286,12 @@ class BuiltLivingTest(unittest.TestCase):
     def setUpClass(cls):
         try:
             doc = json.loads((WEB_DATA / "counties.json").read_text())
-            cls.lenses = {l["id"]: l for l in json.loads((WEB_DATA / "lenses.json").read_text())["lenses"]}
         except FileNotFoundError as exc:
             raise unittest.SkipTest(f"web/data is not built: {exc}")
+        lens_doc, _ = lenses.load(WEB_DATA)
+        if lens_doc is None:
+            raise unittest.SkipTest("web/data is not built: no lens index")
+        cls.lenses = {l["id"]: l for l in lens_doc["lenses"]}
         if "apartments" not in doc["columns"]:
             raise unittest.SkipTest("counties.json was built before the housing and health columns")
         cls.fields = {f["key"]: f for f in doc["fields"]}
@@ -367,8 +370,7 @@ class BuiltLivingTest(unittest.TestCase):
 
     def test_wage_income_is_named_as_the_tax_office_names_it_everywhere(self):
         sources = {s["id"]: s for s in json.loads((WEB_DATA / "sources.json").read_text())}
-        income = json.loads((WEB_DATA / "lenses.json").read_text())
-        note = next(l for l in income["lenses"] if l["id"] == "income")["note"]
+        note = self.lenses["income"]["note"]
         for text in (note, self.fields["income"]["description"], sources["nts_income"]["description"]):
             for lang, words in (("en", ("1인당 평균 총급여", "Non-taxable pay", "household income")),
                                 ("ko", ("1인당 평균 총급여", "비과세소득", "가구소득"))):

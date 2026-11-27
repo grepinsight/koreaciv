@@ -9,19 +9,24 @@ shops of build/shops.py in the hex. Land lenses come from land cover.
 The 시군구 values, their units and their descriptions are the columns of counties.py: a lens and its
 Explorer column are one definition.
 
-lenses.json holds every lens as one value per map cell. lenses2.json holds the same lenses compactly: land
-cells only, whole numbers scaled by a factor (see docs/DATA_CONTRACTS.md).
+On disk a lens is two things (docs/DATA_CONTRACTS.md): its row in the index lenses2.json, which carries
+everything but the values, and its part lenses/<id>.json, which carries the values of the land cells as whole
+numbers scaled by a factor. write_split() writes them and load() reads them back as one value per map cell.
 """
 
 from __future__ import annotations
 
+import json
 import math
+import re
 from collections import Counter
+from pathlib import Path
 
 from ..core import geo
 from ..core.hexgrid import HexGrid
-from ..core.store import load_interim, load_interim_payload, write_web
-from ..core.text import bi, join
+from ..core.paths import WEB_DATA
+from ..core.store import atomic_write_text, load_interim, load_interim_payload
+from ..core.text import bi, join, same
 from ..sources import sbiz_shops, worldpop
 from . import counties as county_table
 from . import county_living
@@ -29,7 +34,10 @@ from . import county_living
 REQUIRES = ["_world", "_residents", "_shops", "mois_population", "kosis_grdp", "nts_income", "kosis_census",
             "kosis_occupation", "kosis_births", "kosis_foreign", "nec_election", "_transit", "kosis_migration"]
 REQUIRES += county_living.REQUIRES
-PRODUCES = ["lenses.json", "lenses2.json"]
+INDEX, PARTS = "lenses2.json", "lenses"
+PRODUCES = [INDEX, f"{PARTS}/"]  # a name ending in "/" is a directory of parts (pipeline.__main__.is_stale)
+PART_FILE = re.compile(r"^[a-z0-9_-]+(/[a-z0-9_-]+)*\.json$")  # what web/js/lensData.js agrees to fetch
+BASES = ("hex", "county")
 
 GROUPS = [
     {"id": "people", "name": bi("People", "인구")},
@@ -38,7 +46,7 @@ GROUPS = [
     {"id": "life", "name": bi("Daily life", "일상")},
     *county_living.GROUPS,
     {"id": "shops", "name": bi("Shops", "가게")},
-    {"id": "faith", "name": bi("Faith", "신앙")},
+    {"id": "faith", "name": bi("Faith", "종교")},
     {"id": "politics", "name": bi("Politics", "정치")},
     {"id": "land", "name": bi("Land", "국토")},
 ]
@@ -121,7 +129,7 @@ COUNTY_LENSES = [
                  "붉은 육각형은 0.5 아래, 초록 육각형은 0.5 위입니다.")),
     _lens("growth", "people", bi("Population change", "인구 증감"), "l-growth", "📈", "linear", SHRINK_GROW,
           domain="symmetric"),
-    _lens("net_migration", "people", bi("Net migration", "순이동"), "l-growth", "🧳", "linear", SHRINK_GROW,
+    _lens("net_migration", "people", bi("Net migration", "순이동"), "l-net_migration", "🧳", "linear", SHRINK_GROW,
           domain="symmetric",
           note=bi("Registered moves (전입신고) in one year: a flow, not a count of residents. Green gained movers, red lost them.",
                   "한 해 동안 신고된 전입(전입신고)입니다. 흐름이지 거주 인구가 아닙니다. 초록은 순전입, 빨강은 순전출입니다.")),
@@ -141,7 +149,7 @@ COUNTY_LENSES = [
           ["#0b2a2e", "#165a5c", "#2f8f83", "#7cc29a", "#d4ecb0", "#ffffe0"],
           note=bi("Output is counted where people work, residents where they live: office and factory districts read high.",
                   "생산은 일터 기준, 인구는 거주지 기준이어서 사무실과 공장이 몰린 곳이 높게 나옵니다.")),
-    _lens("bachelors", "knowledge", bi("Degrees", "대졸 이상"), "l-degrees", "🎓", "linear",
+    _lens("bachelors", "knowledge", bi("Degrees", "대졸 이상"), "l-bachelors", "🎓", "linear",
           ["#08203e", "#0f4c81", "#2a7fc1", "#5fa8e0", "#a6d1f2", "#eaf5ff"], note=SAMPLE_NOTE),
     _lens("professionals", "knowledge", bi("Professionals", "관리자, 전문가"), "l-professionals", "💼", "linear",
           ["#1a0a2e", "#3f1d6b", "#6a3fa0", "#9a72c9", "#c9a9e6", "#f3e8ff"], note=THOUSANDS_NOTE),
@@ -204,10 +212,10 @@ LAND_LENSES = {
 # Distance, not a station count: a 3 km hex holds zero to five stations, so a count would show the same few
 # dozen hexes as the station dots do. Distance also shows the edge of each network and the gaps inside it.
 SUBWAY_LENS = {
-    "id": "subway_distance", "group": "life", "name": bi("Subway distance", "지하철역까지 거리"), "icon": "l-commute",
-    "emoji": "🚉", "unit": bi("km to the nearest station", "가장 가까운 역까지 km"), "format": "float", "scale": "log",
+    "id": "subway_distance", "group": "life", "name": bi("Subway distance", "지하철역까지 거리"), "icon": "l-subway_distance",
+    "emoji": "🚉", "unit": same("km"), "format": "float", "scale": "log",
     "ramp": ["#fff3b0", "#f6c85f", "#e07b39", "#a23b5a", "#4a2a6a", "#17142b"], "higher_is": "neutral",
-    "source": "osm_subway", "domain": [0.5, 50],
+    "source": "osm_subway", "basis": "hex", "domain": [0.5, 50],
     "note": bi("Only six metro regions have a subway. Beyond 50 km a hex is drawn in the darkest colour, which is "
                "about two fifths of the country: dark means far from a station, not a bad score.",
                "도시철도는 여섯 권역에만 있습니다. 50 km를 넘으면 가장 어두운 색으로 칠하며 국토의 약 5분의 2가 그렇습니다. "
@@ -283,9 +291,9 @@ def shop_lens(kind: sbiz_shops.Kind, emoji: str, ramp: list, values: list, shops
     at the 98th percentile, all of 서울 would be one colour and the 학원가 would not stand out of it."""
     rec, quarter = shops["kinds"][kind.key], shops["quarter"]
     return {
-        "id": kind.key, "group": "shops", "name": kind.name, "icon": "l-amenities", "emoji": emoji,
-        "unit": bi("in the hex", "곳 (육각형 안)"), "format": "int", "scale": "log", "ramp": ramp,
-        "higher_is": "neutral", "source": "sbiz_shops", "domain": [1, max(nice(max(v or 0 for v in values), True), 2)],
+        "id": kind.key, "group": "shops", "name": kind.name, "icon": f"l-{kind.key}", "emoji": emoji,
+        "unit": bi("shops", "곳"), "format": "int", "scale": "log", "ramp": ramp,
+        "higher_is": "neutral", "source": "sbiz_shops", "basis": "hex", "domain": [1, max(nice(max(v or 0 for v in values), True), 2)],
         "note": bi(f"Business locations on the register at the end of {quarter}, not a census of open shops.",
                    f"{quarter} 말 등록부에 있는 업소 위치이며, 영업 중인 가게의 전수조사가 아닙니다."),
         "description": join([
@@ -318,8 +326,9 @@ def decimal_digits(values: list) -> int:
 
 
 def compact(doc: dict, owner: list) -> dict:
-    """lenses.json → lenses2.json: `cells` lists the land cells in ascending order, and each lens holds one whole
-    number per listed cell, its value times the lens's `factor` (a power of ten), or null. Nothing is lost."""
+    """Every lens of `doc` (one value per map cell) on the land cells only: `cells` lists them in ascending order,
+    and each lens holds one whole number per listed cell, its value times the lens's `factor` (a power of ten), or
+    null. Nothing is lost."""
     cells = [i for i, o in enumerate(owner) if o >= 0]
     lenses = []
     for lens in doc["lenses"]:
@@ -329,15 +338,91 @@ def compact(doc: dict, owner: list) -> dict:
     return {"vintage": doc["vintage"], "groups": doc["groups"], "cells": cells, "lenses": lenses}
 
 
-def expand(doc: dict, size: int) -> list[dict]:
-    """The lenses of a lenses2.json document in the lenses.json shape (what the front end does on load)."""
-    out = []
-    for lens in doc["lenses"]:
-        values = [None] * size
-        for cell, v in zip(doc["cells"], lens["values"]):
-            values[cell] = None if v is None else v / lens["factor"]
-        out.append({**{k: v for k, v in lens.items() if k != "factor"}, "values": values})
-    return out
+def split(small: dict) -> tuple[dict, dict[str, dict]]:
+    """A compact() document as the index (each lens without `values`, with the `file` that holds them) and the
+    parts by file name, each {id, factor, values}."""
+    index, parts = {**small, "lenses": []}, {}
+    for lens in small["lenses"]:
+        name = f"{PARTS}/{lens['id']}.json"
+        if not PART_FILE.match(name):
+            raise ValueError(f"lens id {lens['id']!r} does not make a file name the front end will fetch")
+        index["lenses"].append({**{k: v for k, v in lens.items() if k != "values"}, "file": name})
+        parts[name] = {"id": lens["id"], "factor": lens["factor"], "values": lens["values"]}
+    return index, parts
+
+
+def write_split(doc: dict, owner: list, web_dir: Path = WEB_DATA) -> tuple[dict, dict[str, dict]]:
+    """Write the index and one part per lens under `web_dir`, and remove the part of a lens that is gone. Parts
+    go first: a page that fetches the new index mid-build must find every file it names."""
+    web_dir = Path(web_dir)
+    index, parts = split(compact(doc, owner))
+    for name, part in parts.items():
+        atomic_write_text(web_dir / name, json.dumps(part, separators=(",", ":"), allow_nan=False))
+    atomic_write_text(web_dir / INDEX, json.dumps(index, separators=(",", ":"), allow_nan=False))
+    for stale in sorted((web_dir / PARTS).glob("*.json")):
+        if f"{PARTS}/{stale.name}" not in parts:
+            stale.unlink()
+    return index, parts
+
+
+def load(web_dir: Path = WEB_DATA, size: int | None = None) -> tuple[dict | None, list[str]]:
+    """(document, problems): the index and its parts read back with one value per map cell in each lens's `values`,
+    and what is wrong with the files. `size` is the number of map cells (default: world.json's grid beside the
+    index). A lens whose part cannot be used keeps its row without `values`. The document is None without an index."""
+    web_dir = Path(web_dir)
+    try:
+        index = json.loads((web_dir / INDEX).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None, []
+    except ValueError as exc:
+        return None, [f"{INDEX}: not valid JSON ({exc})"]
+    cells, rows = index.get("cells") if isinstance(index, dict) else None, index.get("lenses") if isinstance(index, dict) else None
+    if not (isinstance(cells, list) and isinstance(rows, list) and all(isinstance(l, dict) for l in rows)):
+        return None, [f"{INDEX}: needs `cells` and `lenses` lists"]
+    if size is None:
+        try:
+            grid = json.loads((web_dir / "world.json").read_text(encoding="utf-8"))["grid"]
+            size = grid["cols"] * grid["rows"]
+        except (FileNotFoundError, ValueError, KeyError, TypeError):
+            size = max(cells, default=-1) + 1
+    problems, lenses = [], []
+    for row in rows:
+        lens = {k: v for k, v in row.items() if k not in ("factor", "file", "values")}
+        lenses.append(lens)
+        what, name = f"{INDEX} {row.get('id')!r}", row.get("file")
+        if "values" in row:
+            problems.append(f"{what}: carries `values`; they belong in its part")
+        if not (isinstance(name, str) and PART_FILE.match(name)):
+            problems.append(f"{what}: `file` must match {PART_FILE.pattern}, got {name!r}")
+            continue
+        try:
+            part = json.loads((web_dir / name).read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            problems.append(f"{what}: its part {name} is missing")
+            continue
+        except ValueError as exc:
+            problems.append(f"{name}: not valid JSON ({exc})")
+            continue
+        values, factor = part.get("values"), part.get("factor", row.get("factor"))
+        if part.get("id") != row.get("id"):
+            problems.append(f"{name}: id {part.get('id')!r} is not the lens that names it ({row.get('id')!r})")
+        elif not (isinstance(values, list) and len(values) == len(cells)):
+            problems.append(f"{name}: values must have one entry per `cells` entry ({len(cells)}), got "
+                            f"{len(values) if isinstance(values, list) else type(values).__name__}")
+        elif not all(v is None or (isinstance(v, int) and not isinstance(v, bool)) for v in values):
+            problems.append(f"{name}: every value must be a whole number or null")
+        elif not (isinstance(factor, int) and factor in {10 ** k for k in range(MAX_FACTOR_DIGITS + 1)}):
+            problems.append(f"{name}: factor must be a power of ten up to {10 ** MAX_FACTOR_DIGITS}, got {factor!r}")
+        else:
+            full = [None] * size
+            for cell, v in zip(cells, values):
+                full[cell] = v if v is None or factor == 1 else v / factor  # a count stays a whole number
+            lens["values"] = full
+    named = {row.get("file") for row in rows}
+    for extra in sorted((web_dir / PARTS).glob("*.json")):
+        if f"{PARTS}/{extra.name}" not in named:
+            problems.append(f"{PARTS}/{extra.name}: a part no lens of {INDEX} names")
+    return {**{k: v for k, v in index.items() if k != "lenses"}, "lenses": lenses}, problems
 
 
 def weighted_mean(weights, cvals: list, digits: int) -> list:
@@ -381,6 +466,8 @@ def religion_lens(weights, raws: list, pops: list) -> dict:
         "unit": bi("largest of Buddhist, Protestant and Catholic", "불교, 개신교, 천주교 가운데 최대"), "format": "category", "scale": "linear",
         "higher_is": "neutral", "source": f.source, "categories": cats, "ramp": [c["color"] for c in cats],
         "domain": [0, len(cats) - 1],
+        # The hex compares followers it adds up from its 시군구, so it shows their figures, like every weighted mean.
+        "basis": "county", "coverage": county_living.coverage([r["religion"] or None for r in raws]),
         "note": bi("Largest of the three, not a majority: people without a religion outnumber all three in most places.",
                    "셋 가운데 가장 많다는 뜻이며 과반이 아닙니다. 대부분 지역에서 종교가 없는 사람이 셋을 합친 것보다 많습니다."),
         "description": join([f.description, bi(
@@ -410,10 +497,10 @@ def build() -> None:
     pop_field = county_table.BY_KEY["population"]
     lenses = [
         {
-            "id": "density", "group": "people", "name": bi("Population", "인구"), "icon": "l-people", "emoji": "👥",
+            "id": "density", "group": "people", "name": bi("Population", "인구"), "icon": "l-density", "emoji": "👥",
             "unit": bi("people / km²", "명/km²"), "format": "int", "scale": "log",
             "ramp": ["#1b1035", "#4b2377", "#9a3b8a", "#e0645e", "#f9b24a", "#fff3a8"], "higher_is": "neutral",
-            "source": pop_field.source,
+            "source": pop_field.source, "basis": "hex",
             "note": SHAPE_NOTE,
             "description": join([bi(
                 "Registered residents per km² of the hex's land, computed by koreaciv. The count is 행정안전부's for each "
@@ -439,7 +526,7 @@ def build() -> None:
             "unit": f.unit, "format": f.format, "scale": spec["scale"], "ramp": spec["ramp"], "higher_is": f.higher_is,
             "source": f.source,
             "description": join([f.description, HEX_OWN if own else HEX_MEAN, spec["how"]]),
-            "coverage": county_living.coverage(cvals),
+            "basis": "hex" if own else "county", "coverage": county_living.coverage(cvals),
             "values": values,
         }
         if spec["note"]:
@@ -464,7 +551,8 @@ def build() -> None:
             lenses.append(
                 {
                     "id": lid, "group": "land", **meta, "unit": bi("share of land", "육지 대비 비율"), "format": "pct",
-                    "scale": "linear", "higher_is": "neutral", "source": "modis_landcover", "values": values,
+                    "scale": "linear", "higher_is": "neutral", "source": "modis_landcover", "basis": "hex",
+                    "values": values,
                 }
             )
     else:
@@ -484,29 +572,27 @@ def build() -> None:
 
     groups = [g for g in GROUPS if any(l["group"] == g["id"] for l in lenses)]
     doc = {"vintage": pop_payload["vintage"], "groups": groups, "lenses": lenses}
-    write_web("lenses.json", doc)
-    write_web("lenses2.json", compact(doc, owner))
+    _, parts = write_split(doc, owner)
+    sizes = sorted((WEB_DATA / name).stat().st_size for name in parts)
+    print(f"    → web/data/{INDEX} ({(WEB_DATA / INDEX).stat().st_size / 1e3:.0f} kB) and {len(parts)} parts in "
+          f"web/data/{PARTS}/ ({sizes[0] / 1e3:.0f} to {sizes[-1] / 1e3:.0f} kB each)")
     print(f"    {len(lenses)} lenses in {len(groups)} groups")
 
 
 def check(web_dir) -> list[tuple[str, str]]:
     """The 시군구 lenses: every one present, with the caveats their sources need, and how many hexes each covers
     (pipeline.check validates the general shape)."""
-    import json
-    from pathlib import Path
-
-    path = Path(web_dir) / "lenses.json"
-    if not path.exists():
-        return [("NOTE", "lenses.json missing (pipeline.check reports it)")]
-    doc = json.loads(path.read_text())
+    doc, _ = load(web_dir)  # what is wrong with the files themselves is pipeline.check's to report
+    if doc is None:
+        return [("NOTE", f"{INDEX} missing (pipeline.check reports it)")]
     by_id = {l.get("id"): l for l in doc.get("lenses", []) if isinstance(l, dict)}
     out = []
     if not any(spec["id"] in by_id for spec in COUNTY_LENSES):
-        return [("NOTE", "lenses.json has none of the 시군구 lenses (only density or land lenses were built)")]
+        return [("NOTE", f"{INDEX} has none of the 시군구 lenses (only density or land lenses were built)")]
     for spec in COUNTY_LENSES:
         lens = by_id.get(spec["id"])
         if lens is None:
-            out.append(("FAIL", f"lens {spec['id']}: missing from lenses.json"))
+            out.append(("FAIL", f"lens {spec['id']}: missing from lenses2.json"))
             continue
         if spec["note"] and not lens.get("note"):
             out.append(("FAIL", f"lens {spec['id']}: the legend caveat (note) is required"))
@@ -521,24 +607,15 @@ def check(web_dir) -> list[tuple[str, str]]:
         counts = Counter(v for v in rel.get("values") or [] if v is not None)
         out.append(("PASS", "lens religion: " + ", ".join(f"{cats[i]['id']} {c} hexes" for i, c in counts.most_common() if i < len(cats))))
     else:
-        out.append(("FAIL", "lens religion: missing from lenses.json"))
+        out.append(("FAIL", "lens religion: missing from lenses2.json"))
     for key, _, _ in SHOP_LENSES:
         if key not in by_id:
-            out.append(("FAIL", f"lens {key}: missing from lenses.json"))
-    world_path, compact_path = Path(web_dir) / "world.json", Path(web_dir) / "lenses2.json"
+            out.append(("FAIL", f"lens {key}: missing from lenses2.json"))
+    world_path = Path(web_dir) / "world.json"
     if not world_path.exists():
         return out
     world = json.loads(world_path.read_text())
     owner = world["owner"]
-    if compact_path.exists():
-        small = json.loads(compact_path.read_text())
-        back = {l["id"]: l["values"] for l in expand(small, len(owner))}
-        off = [l["id"] for l in doc["lenses"] if back.get(l["id"]) != l["values"]]
-        whole = all(v is None or isinstance(v, int) for l in small["lenses"] for v in l["values"])
-        out.append(("FAIL", f"lenses2.json does not expand to lenses.json for {', '.join(off)}") if off or not whole
-                   else ("PASS", f"lenses2.json expands to the {len(back)} lenses of lenses.json, value for value"))
-    else:
-        out.append(("FAIL", "lenses2.json missing (lenses.py writes it beside lenses.json)"))
     density = (by_id.get("density") or {}).get("values") or []
     if len(density) == len(owner):
         abbr = [st["abbr"] for st in world["states"]]

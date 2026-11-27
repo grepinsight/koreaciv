@@ -28,6 +28,7 @@ import re
 from collections import Counter, defaultdict
 from pathlib import Path
 
+from .build import lenses as lens_files
 from .build.growth import MAX_GROWTH as GROWTH_MAX  # the pipeline nulls |growth| above this
 from . import text_fields
 from .core.paths import INTERIM, WEB_DATA
@@ -38,7 +39,7 @@ from .core.text import is_bi
 CONSERVATION_TOLERANCE = 0.005
 LENS_NULL_WARN = 0.05  # share of South Korean cells with a null lens value
 
-REQUIRED = ["world.json", "cities.json", "states.json", "nation.json", "lenses.json", "sources.json"]
+REQUIRED = ["world.json", "cities.json", "states.json", "nation.json", "lenses2.json", "sources.json"]
 OPTIONAL = ["resources.json", "counties.json"]
 
 WATER_IDS = range(0, 4)
@@ -611,18 +612,21 @@ def check_nation(r: Report, nat) -> list[str]:
 
 
 def check_lenses(r: Report, doc, ctx: dict | None, source_ids: set | None) -> None:
-    if not need_keys(r, "lenses.json", doc, ["vintage", "groups", "lenses"]):
+    if not need_keys(r, "lenses2.json", doc, ["vintage", "groups", "cells", "lenses"]):
         return
     fails_before = r.count("FAIL")
     groups = {g.get("id") for g in doc["groups"] if isinstance(g, dict) and "name" in g}
     if len(groups) != len(doc["groups"]):
-        r.fail("lenses.json groups: every group needs id and name")
+        r.fail("lenses2.json groups: every group needs id and name")
     ids = Counter(l.get("id") for l in doc["lenses"] if isinstance(l, dict))
     if any(k > 1 for k in ids.values()):
-        r.fail(f"lenses.json: duplicate lens ids {[i for i, k in ids.items() if k > 1]}")
-    keys = ["id", "group", "name", "icon", "emoji", "unit", "format", "scale", "domain", "ramp", "higher_is", "source", "description", "values"]
+        r.fail(f"lenses2.json: duplicate lens ids {[i for i, k in ids.items() if k > 1]}")
+    if ctx is not None and ctx["owner"] and doc["cells"] != [i for i, o in enumerate(ctx["owner"]) if o >= 0]:
+        r.fail("lenses2.json cells: must list the land cells of world.json (owner >= 0) in ascending order")
+    keys = ["id", "group", "name", "icon", "emoji", "unit", "format", "scale", "domain", "ramp", "higher_is", "source",
+            "basis", "description"]
     for lens in doc["lenses"]:
-        what = f"lenses.json {lens.get('id') if isinstance(lens, dict) else lens!r}"
+        what = f"lenses2.json {lens.get('id') if isinstance(lens, dict) else lens!r}"
         if not need_keys(r, what, lens, keys):
             continue
         if lens["group"] not in groups:
@@ -638,12 +642,16 @@ def check_lenses(r: Report, doc, ctx: dict | None, source_ids: set | None) -> No
             r.warn(f"{what}: source {lens['source']!r} is not in sources.json")
         if "note" in lens and not (lens["note"] is None or is_bi(lens["note"])):
             r.fail(f"{what}: note must be an {{en, ko}} text or null")
+        if lens["basis"] not in lens_files.BASES:
+            r.fail(f"{what}: basis must be one of {'|'.join(lens_files.BASES)}, got {lens['basis']!r}")
+        elif lens["basis"] == "county" and not _is_coverage(lens.get("coverage")):
+            r.fail(f"{what}: a lens of 시군구 figures (basis county) needs coverage: {{units, of}}")
         if lens["format"] == "category":
             _check_categories(r, what, lens)
         elif "categories" in lens:
             r.fail(f"{what}: categories is only for format 'category'")
-        vals = lens["values"]
-        if ctx is None:
+        vals = lens.get("values")
+        if ctx is None or vals is None:  # a lens without values: its part was reported when the files were read
             continue
         if not isinstance(vals, list) or len(vals) != ctx["n"]:
             r.fail(f"{what}: values must have {ctx['n']} entries, got {len(vals) if isinstance(vals, list) else type(vals).__name__}")
@@ -665,7 +673,11 @@ def check_lenses(r: Report, doc, ctx: dict | None, source_ids: set | None) -> No
             if any(is_num(v) and not (is_int(v) and 0 <= v < n) for v in vals):
                 r.fail(f"{what}: category values must be integer indices into categories (0..{n - 1}) or null")
     if r.count("FAIL") == fails_before:
-        r.ok(f"lenses.json: {len(doc['lenses'])} lenses in {len(groups)} groups ({doc['vintage']})")
+        r.ok(f"lenses2.json and its parts: {len(doc['lenses'])} lenses in {len(groups)} groups ({doc['vintage']})")
+
+
+def _is_coverage(c) -> bool:
+    return isinstance(c, dict) and is_int(c.get("units")) and is_int(c.get("of")) and 0 <= c["units"] <= c["of"]
 
 
 def _check_categories(r: Report, what: str, lens: dict) -> None:
@@ -1087,6 +1099,16 @@ def _load(r: Report, web_dir: Path, name: str, required: bool):
         return None
 
 
+def _load_lenses(r: Report, web_dir: Path, size: int | None):
+    """The lens index with each lens's part read into `values` (one per map cell); every file problem is a FAIL."""
+    doc, problems = lens_files.load(web_dir, size)
+    if doc is None and not problems:
+        r.fail(f"{lens_files.INDEX}: missing")
+    for problem in problems:
+        r.fail(problem)
+    return doc
+
+
 LEVELS = ("PASS", "NOTE", "WARN", "FAIL")
 
 
@@ -1164,8 +1186,9 @@ def run(web_dir: Path = WEB_DATA, interim_dir: Path = INTERIM, quiet: bool = Fal
     r.section("contracts (docs/DATA_CONTRACTS.md v2)")
     docs = {}
     for name, required in [(n, True) for n in REQUIRED] + [(n, False) for n in OPTIONAL]:
-        docs[name] = _load(r, web_dir, name, required)
+        docs[name] = _load(r, web_dir, name, required) if name != lens_files.INDEX else None
     ctx = check_world(r, docs["world.json"]) if docs["world.json"] is not None else None
+    docs[lens_files.INDEX] = _load_lenses(r, web_dir, ctx["n"] if ctx else None)
     source_ids = check_sources(r, docs["sources.json"]) if docs["sources.json"] is not None else None
     yield_keys = check_nation(r, docs["nation.json"]) if docs["nation.json"] is not None else YIELD_KEYS
     city_ids = None
@@ -1175,8 +1198,8 @@ def run(web_dir: Path = WEB_DATA, interim_dir: Path = INTERIM, quiet: bool = Fal
             city_ids = {c.get("id") for c in docs["cities.json"] if isinstance(c, dict)}
     if docs["states.json"] is not None:
         check_states(r, docs["states.json"], ctx, yield_keys)
-    if docs["lenses.json"] is not None:
-        check_lenses(r, docs["lenses.json"], ctx, source_ids)
+    if docs[lens_files.INDEX] is not None:
+        check_lenses(r, docs[lens_files.INDEX], ctx, source_ids)
     if docs["resources.json"] is not None:
         check_resources(r, docs["resources.json"], ctx, source_ids, city_ids)
     if docs["counties.json"] is not None:
@@ -1202,9 +1225,9 @@ def run(web_dir: Path = WEB_DATA, interim_dir: Path = INTERIM, quiet: bool = Fal
     county_pop = county_population(population, geoids) if population else {}
     samples = world_interim.get("county_samples") if world_interim else None
     ratio = None
-    if isinstance(docs["lenses.json"], dict):
-        ratio = quality_density(r, ctx, docs["lenses.json"], samples, county_pop)
-        quality_lens_nulls(r, ctx, docs["lenses.json"])
+    if isinstance(docs[lens_files.INDEX], dict):
+        ratio = quality_density(r, ctx, docs[lens_files.INDEX], samples, county_pop)
+        quality_lens_nulls(r, ctx, docs[lens_files.INDEX])
     quality_counties(r, ctx, world_interim, county_pop, gaz, ratio)
     if isinstance(docs["cities.json"], list):
         cities = [c for c in docs["cities.json"] if isinstance(c, dict)]

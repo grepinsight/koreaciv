@@ -248,16 +248,16 @@ _SURVEY_NOTE = {
 def lenses(lens) -> list[dict]:
     """The lenses, built with lenses.py's own `_lens` so they take whatever form it gives a 시군구 lens."""
     return [
-        lens("apartments", "housing", bi("Apartments", "아파트 비율"), "l-home", "🏢", "linear",
+        lens("apartments", "housing", bi("Apartments", "아파트 비율"), "l-apartments", "🏢", "linear",
              ["#14121f", "#2f2a52", "#4d4a8a", "#7a7fc0", "#b3bfe6", "#eef3ff"],
              note=bi("Share of homes. 오피스텔 are not counted as homes.", "주택 수 기준입니다. 오피스텔은 주택으로 세지 않습니다.")),
-        lens("one_person", "housing", bi("One-person households", "1인 가구"), "l-people", "🧍", "linear",
+        lens("one_person", "housing", bi("One-person households", "1인 가구"), "l-one_person", "🧍", "linear",
              ["#1c1024", "#47204f", "#7a2f6f", "#b2507f", "#e08c94", "#fbd8c5"]),
-        lens("vacant_homes", "housing", bi("Vacant homes", "빈집"), "l-home", "🏚️", "linear",
+        lens("vacant_homes", "housing", bi("Vacant homes", "빈집"), "l-vacant_homes", "🏚️", "linear",
              ["#101820", "#243746", "#3f5f6b", "#6f8f86", "#b3c2a0", "#f1ecc9"],
              note=bi("Empty on the census day: new, unsold and between-occupants homes count too.",
                      "조사 기준일에 비어 있던 주택입니다. 신축, 미분양, 이사로 잠시 빈 집도 들어갑니다.")),
-        lens("old_homes", "housing", bi("Old homes", "노후주택"), "l-home", "🧱", "linear",
+        lens("old_homes", "housing", bi("Old homes", "노후주택"), "l-old_homes", "🧱", "linear",
              ["#1f1410", "#4a2c1c", "#7c4a26", "#b07a3c", "#d9b673", "#f7ecc6"],
              note=bi(f"Built {kosis_housing.OLD_FROM_YEARS} or more years ago. Age, not condition.",
                      f"지은 지 {kosis_housing.OLD_FROM_YEARS}년 이상 된 주택입니다. 상태가 아니라 햇수입니다.")),
@@ -265,21 +265,21 @@ def lenses(lens) -> list[dict]:
              ["#0d1f1a", "#17473a", "#27745a", "#55a37a", "#a1cfa0", "#e9f6d8"],
              note=bi("Households living in a home they own. A 20% census sample.",
                      "자기 집에 사는 가구의 비율입니다. 총조사 20% 표본 결과입니다.")),
-        lens("smoking", "health", bi("Smoking", "현재흡연율"), "l-uninsured", "🚬", "linear",
+        lens("smoking", "health", bi("Smoking", "현재흡연율"), "l-smoking", "🚬", "linear",
              ["#2a1a17", "#5c4034", "#8c6d54", "#b79f7e", "#d9cdb4", "#f4f1e8"], note=_SURVEY_NOTE["smoking"]),
-        lens("obesity", "health", bi("Obesity", "비만율"), "l-uninsured", "⚖️", "linear",
+        lens("obesity", "health", bi("Obesity", "비만율"), "l-obesity", "⚖️", "linear",
              ["#2a1b4a", "#553a86", "#8062b4", "#ab93d3", "#d2c6ea", "#f3f0fa"],
              note=bi("A body mass index of 25 or more, from the height and weight people reported. ",
                      "본인이 답한 키와 몸무게로 계산한 체질량지수가 25 이상인 경우입니다. ") + _SURVEY_NOTE["obesity"]),
-        lens("depression", "health", bi("Depressive mood", "우울감 경험률"), "l-uninsured", "🌧️", "linear",
+        lens("depression", "health", bi("Depressive mood", "우울감 경험률"), "l-depression", "🌧️", "linear",
              ["#1a3550", "#3b607f", "#638aa8", "#93b2c8", "#c3d6e2", "#eef4f7"], note=_SURVEY_NOTE["depression"]),
-        lens("doctors_per_1000", "health", bi("Doctors", "의사 수"), "l-uninsured", "🩺", "log",
+        lens("doctors_per_1000", "health", bi("Doctors", "의사 수"), "l-doctors_per_1000", "🩺", "log",
              ["#1a0f14", "#4a1d2b", "#832c3f", "#c04a52", "#e88f7c", "#fde0c8"],
              note=bi("Counted where doctors work, not where patients live: hospital districts read high because "
                      "patients travel there. Not a measure of residents' access to care.",
                      "의사가 일하는 곳 기준이며 환자가 사는 곳 기준이 아닙니다. 환자가 찾아오는 병원 밀집 지역이 높게 "
                      "나옵니다. 주민의 의료 접근성을 뜻하지 않습니다.")),
-        lens("fiscal_independence", "prosperity", bi("Fiscal independence", "재정자립도"), "l-income", "🏛️", "linear",
+        lens("fiscal_independence", "prosperity", bi("Fiscal independence", "재정자립도"), "l-fiscal_independence", "🏛️", "linear",
              ["#10141f", "#1f3350", "#2f5d80", "#4f93a8", "#8fc9c0", "#e3f5e1"],
              note=bi("제주시 and 서귀포시 have no budget of their own and show no value.",
                      "제주시와 서귀포시는 자체 예산이 없어 값을 표시하지 않습니다.")),
@@ -322,7 +322,7 @@ def _place(r: dict) -> str:
 
 
 def check(web_dir) -> list[tuple[str, str]]:
-    """counties.json and lenses.json: every column and lens of this module present, its coverage, its range, and
+    """counties.json and lenses2.json: every column and lens of this module present, its coverage, its range, and
     the lens carrying the same coverage as its column."""
     web_dir = Path(web_dir)
     path = web_dir / "counties.json"
@@ -363,22 +363,23 @@ def check(web_dir) -> list[tuple[str, str]]:
             and r["home_owners"] + r["jeonse"] + r["monthly_rent"] > 1 + 1e-6]
     if over:
         out.append(("FAIL", f"owner, 전세 and monthly-rent shares add to more than 1 in {', '.join(over[:5])}"))
-    lens_path = web_dir / "lenses.json"
-    if not lens_path.exists():
+    from . import lenses as lens_files  # lenses.py imports this module
+
+    lens_doc, _ = lens_files.load(web_dir)
+    if lens_doc is None:
         return out
-    lens_doc = json.loads(lens_path.read_text())
     by_id = {l.get("id"): l for l in lens_doc.get("lenses", [])}
     if not any(i in by_id for i in LENS_IDS):
-        return out + [("NOTE", "lenses.json has none of the housing and health lenses")]
+        return out + [("NOTE", "lenses2.json has none of the housing and health lenses")]
     for lens_id in LENS_IDS:
         lens = by_id.get(lens_id)
         if lens is None:
-            out.append(("FAIL", f"lens {lens_id}: missing from lenses.json"))
+            out.append(("FAIL", f"lens {lens_id}: missing from lenses2.json"))
         elif lens.get("coverage") != meta[lens_id].get("coverage"):
             out.append(("FAIL", f"lens {lens_id}: coverage {lens.get('coverage')} differs from its column's "
                                 f"{meta[lens_id].get('coverage')}"))
     groups = {g["id"] for g in lens_doc.get("groups", [])}
     lacking = [g["id"] for g in GROUPS if g["id"] not in groups]
     if lacking:
-        out.append(("FAIL", f"lenses.json lacks the lens groups {lacking}"))
+        out.append(("FAIL", f"lenses2.json lacks the lens groups {lacking}"))
     return out

@@ -99,10 +99,18 @@ def cmd_process(names):
 
 
 def output_path(name: str) -> Path:
-    """Where a REQUIRES/PRODUCES name lives: "_x" and sources → data/interim, "x.json" → web/data."""
+    """Where a REQUIRES/PRODUCES name lives: "_x" and sources → data/interim, "x.json" → web/data, and "x/" → the
+    directory web/data/x, which a builder fills with one JSON file per part."""
+    if name.endswith("/"):
+        return WEB_DATA / name.rstrip("/")
     if name.startswith("_") or not name.endswith(".json"):
         return INTERIM / f"{name}.json"
     return WEB_DATA / name
+
+
+def output_files(path: Path) -> list[Path]:
+    """The files an output stands for: itself, or every part in it when it is a directory (none while it is empty)."""
+    return sorted(path.glob("*.json")) if path.is_dir() else [path] if path.exists() else []
 
 
 def select_builders(names, builders: dict[str, ModuleType], with_deps: bool = False) -> list[str]:
@@ -140,10 +148,12 @@ def helper_files(module_file: Path, seen: set[Path] | None = None) -> set[Path]:
 
 
 def is_stale(mod: ModuleType) -> bool:
-    """True unless every PRODUCES output exists and is newer than all REQUIRES interims and the code."""
-    outs = [output_path(p) for p in mod.PRODUCES]
-    if not outs or not all(p.exists() for p in outs):
+    """True unless every PRODUCES output exists (a directory: holds a part) and every file of them is newer than
+    all REQUIRES interims and the code."""
+    produced = [output_files(output_path(p)) for p in mod.PRODUCES]
+    if not produced or not all(produced):
         return True
+    outs = [f for files in produced for f in files]
     inputs = [output_path(r) for r in getattr(mod, "REQUIRES", [])]
     if not all(p.exists() for p in inputs):
         return True  # let build() fail with its own clear message

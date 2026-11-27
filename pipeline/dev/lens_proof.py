@@ -1,6 +1,6 @@
 """Draw one lens as a PNG without the web app, to check it by eye.
 
-    uv run python -m pipeline.dev.lens_proof OUT.png --lens density [--lenses web/data/lenses.json]
+    uv run python -m pipeline.dev.lens_proof OUT.png --lens density [--data web/data]
         [--window 126.6,37.2,127.5,37.8] [--domain 5,20000] [--px-per-hex 12]
 
 The lens is drawn with its own ramp, scale and domain (--domain overrides it, so two files can be compared in the
@@ -15,6 +15,7 @@ import json
 import math
 from pathlib import Path
 
+from ..build import lenses
 from ..core.geo import MapProjection
 from ..core.hexgrid import SQRT3, HexGrid
 from ..core.paths import WEB_DATA
@@ -77,14 +78,17 @@ def main(argv=None) -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     p.add_argument("out", type=Path)
     p.add_argument("--lens", required=True)
-    p.add_argument("--lenses", type=Path, default=WEB_DATA / "lenses.json")
+    p.add_argument("--data", type=Path, default=WEB_DATA, help="the directory holding lenses2.json and lenses/")
     p.add_argument("--world", type=Path, default=WEB_DATA / "world.json")
     p.add_argument("--window", type=lambda s: tuple(float(v) for v in s.split(",")))
     p.add_argument("--domain", type=lambda s: [float(v) for v in s.split(",")])
     p.add_argument("--px-per-hex", type=float, default=12.0)
     a = p.parse_args(argv)
     world = json.loads(a.world.read_text())
-    lens = next(l for l in json.loads(a.lenses.read_text())["lenses"] if l["id"] == a.lens)
+    doc, problems = lenses.load(a.data, len(world["owner"]))
+    if doc is None or problems:
+        raise SystemExit("\n".join(problems) or f"no {lenses.INDEX} in {a.data}")
+    lens = next(l for l in doc["lenses"] if l["id"] == a.lens)
     width, height, img = render(world, lens_colours(lens, world, a.domain), a.px_per_hex, a.window)
     a.out.write_bytes(encode_png(width, height, img))
     print(f"wrote {a.out} ({width}x{height}, lens {a.lens}, domain {a.domain or lens['domain']})")

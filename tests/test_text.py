@@ -176,7 +176,7 @@ class BuiltDataTest(unittest.TestCase):
         """A Korean side with no Hangul is either a proper name kept in Latin script or a forgotten
         translation. Only names, licences and symbols may be the same on both sides."""
         same_ok = re.compile(r"^(resources\.json items\[\]\.(name|detail)|counties\.json fields\[\]\.(unit|label)"
-                             r"|sources\.json \[\]\.(license|vintage)|nation\.json vintage|lenses\.json vintage"
+                             r"|sources\.json \[\]\.(license|vintage)|nation\.json vintage|lenses2\.json (vintage|lenses\[\]\.unit)"
                              r"|counties\.json vintage|citizens\.json (vintage\.age|groups\..*\.lines)"
                              r"|build\.json .*)$")
         bad = [f"{name} {where}: {text['ko']!r}" for name, where, text in built_texts()

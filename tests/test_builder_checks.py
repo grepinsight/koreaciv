@@ -8,7 +8,7 @@ from pathlib import Path
 
 from pipeline import check
 
-from bilingual import as_text
+from bilingual import write_web
 from test_check import dataset
 
 
@@ -16,9 +16,7 @@ def write(web, interim, tmp):
     wd, idir = Path(tmp) / "web", Path(tmp) / "interim"
     wd.mkdir()
     idir.mkdir()
-    for name, doc in web.items():
-        if doc is not None:
-            (wd / name).write_text(json.dumps(as_text(name, doc)))
+    write_web(wd, web)
     for name, doc in interim.items():
         (idir / f"{name}.json").write_text(json.dumps(doc))
     return wd, idir
@@ -93,11 +91,12 @@ class CategoricalLensTest(unittest.TestCase):
                 "categories": [{"id": "a", "name": "A", "color": "#aa0000"}, {"id": "b", "name": "B", "color": "#00aa00"},
                                {"id": "c", "name": "C", "color": "#0000aa"}],
                 "note": "Counts congregations' adherents, not residents' beliefs.",
-                "higher_is": "neutral", "source": "census_2024", "description": "d", "values": [0, 1, None, 2, None, None]}
+                "higher_is": "neutral", "source": "census_2024", "basis": "hex", "description": "d",
+                "values": [0, 1, None, 2, None, None]}
 
     def run_lens(self, lens):
         web, interim = dataset()
-        web["lenses.json"]["lenses"].append(lens)
+        web["lenses2.json"]["lenses"].append(lens)
         with tempfile.TemporaryDirectory() as tmp:
             wd, idir = write(web, interim, tmp)
             return check.run(wd, idir, quiet=True, builder_checks_=[])

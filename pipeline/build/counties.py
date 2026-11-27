@@ -339,7 +339,7 @@ FIELDS = [
         f"주민등록인구 가운데 15세 미만의 비율입니다({_POP.ko}, 5세 단위 연령대). {_OURS.ko}"),
         lambda u: share(u["children"], u["population"])),
     Field("extinction_risk", bi("Extinction-risk index", "소멸위험지수"), "float",
-          bi("women 20-39 per resident 65+", "65세 이상 인구 대비 20-39세 여성"), "good", "mois_population", bi(
+          bi("young women per elder", "배"), "good", "mois_population", bi(
         "소멸위험지수: registered women aged 20 to 39 divided by registered residents aged 65 and over "
         f"({_POP.en}). Under 0.5 a 시군구 is called at risk of extinction (소멸위험지역), under 0.2 at high risk "
         "(the index of 한국고용정보원, 2016). Lower is worse. Computed by koreaciv from the resident counts: not the "
@@ -348,7 +348,7 @@ FIELDS = [
         "소멸위험지역, 0.2 미만이면 소멸고위험지역으로 부릅니다(한국고용정보원 지수, 2016). 낮을수록 위험합니다. "
         "koreaciv가 주민등록인구로 계산한 값이며 한국고용정보원이 공표한 수치가 아닙니다."),
         lambda u: extinction_risk(u["young_women"], u["elders"])),
-    Field("fertility", bi("Fertility rate", "합계출산율"), "float", bi("children per woman", "여성 1명당 자녀 수"),
+    Field("fertility", bi("Fertility rate", "합계출산율"), "float", bi("children per woman", "명"),
           "good", "kosis_births", bi(
         f"Total fertility rate in {kosis_births.YEAR}: the children a woman would have over her life at the year's "
         f"age-specific birth rates (KOSIS {kosis_births.ORG}/{kosis_births.TABLE}). In a small 군 a few dozen births move it.",
@@ -459,8 +459,8 @@ FIELDS = [
         f"시군구 안에 점이 놓인 지하철, 경전철, 광역전철 역의 수입니다(transit.json 기준, 환승역은 한 번만 셉니다). {_OURS.ko} "
         "도시철도가 있는 여섯 권역 밖에서는 0입니다."),
         lambda u: (u.get("transit") or {}).get("stations", 0)),
-    Field("subway_boardings", bi("Subway boardings per resident", "주민 1인당 지하철 승차"), "float",
-          bi("boardings a day per resident", "주민 1명당 하루 승차"), "neutral", "seoul_subway_card", bi(
+    Field("subway_boardings", bi("Subway boardings per resident", "주민 1인당 하루 지하철 승차"), "float",
+          bi("boardings a day per resident", "회"), "neutral", "seoul_subway_card", bi(
         "Boardings a day at the 시군구's stations divided by its registered residents: riders who enter there, "
         f"wherever they live, so office districts read far above 1. {_OURS.en} From the operators' station files "
         "(the Seoul card files, Korail, and the 부산, 대구, 광주, 대전, 인천 and 용인 operators), each over its own "

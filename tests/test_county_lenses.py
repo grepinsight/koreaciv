@@ -1,6 +1,8 @@
 """The 시군구 columns (counties.py) and the lenses spread from them (lenses.py), on small synthetic inputs."""
 
+import tempfile
 import unittest
+from pathlib import Path
 
 from pipeline.build import counties, lenses
 from pipeline.core.hexgrid import HexGrid
@@ -141,13 +143,35 @@ class HexValuesTest(unittest.TestCase):
     def test_shops_are_a_count_per_land_hex(self):
         self.assertEqual(lenses.shop_values({0: 12, 2: 3}, self.WORLD["owner"]), [12, 0, 3, None])
 
-    def test_the_compact_file_expands_to_the_same_values(self):
+    def test_the_index_and_parts_read_back_to_the_same_values(self):
         doc = {"vintage": "v", "groups": [], "lenses": [
             {"id": "a", "values": [0.25, None, 0.5012, None]}, {"id": "b", "values": [7, 0, 1200, None]}]}
         small = lenses.compact(doc, self.WORLD["owner"])
         self.assertEqual(small["cells"], [0, 1, 2])
         self.assertEqual([(l["factor"], l["values"]) for l in small["lenses"]], [(10000, [2500, None, 5012]), (1, [7, 0, 1200])])
-        self.assertEqual([l["values"] for l in lenses.expand(small, 4)], [l["values"] for l in doc["lenses"]])
+        with tempfile.TemporaryDirectory() as tmp:
+            index, parts = lenses.write_split(doc, self.WORLD["owner"], tmp)
+            self.assertEqual([(l["id"], l["file"], "values" in l) for l in index["lenses"]],
+                             [("a", "lenses/a.json", False), ("b", "lenses/b.json", False)])
+            self.assertEqual(parts["lenses/a.json"], {"id": "a", "factor": 10000, "values": [2500, None, 5012]})
+            back, problems = lenses.load(tmp, 4)
+            self.assertEqual(problems, [])
+            self.assertEqual([l["values"] for l in back["lenses"]], [l["values"] for l in doc["lenses"]])
+            self.assertIsInstance(back["lenses"][1]["values"][0], int)  # a count comes back whole, not 7.0
+
+    def test_a_lens_dropped_from_the_build_takes_its_part_with_it(self):
+        def lens(i):
+            return {"id": i, "values": [1, 2, 3, None]}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            lenses.write_split({"vintage": "v", "groups": [], "lenses": [lens("a"), lens("b")]}, self.WORLD["owner"], tmp)
+            lenses.write_split({"vintage": "v", "groups": [], "lenses": [lens("b")]}, self.WORLD["owner"], tmp)
+            self.assertEqual(sorted(p.name for p in (Path(tmp) / "lenses").iterdir()), ["b.json"])
+            self.assertEqual(lenses.load(tmp, 4)[1], [])
+
+    def test_a_lens_id_that_makes_no_fetchable_file_name_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "file name"):
+            lenses.split({"cells": [0], "lenses": [{"id": "../x", "factor": 1, "values": [1]}]})
 
     def test_weighted_mean_ignores_units_without_a_value(self):
         weights = [[(0, 300.0), (1, 100.0)], [(1, 50.0)], []]
