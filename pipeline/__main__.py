@@ -4,13 +4,12 @@
   process [source ...]   raw → data/interim/<source>.json
   build   [builder ...]  interim → web/data/*.json, in dependency order. Up-to-date
                          builders are skipped (--force rebuilds); --deps also runs
-                         the upstream builders of the named ones
+                         the upstream builders of the named ones. Ends by writing the
+                         build stamp (web/data/build.json: version, commit, time, changelog)
   check                  validate web/data/*.json and print a data-quality report
   all                    fetch + process + build everything, then check
   list                   show sources and builders
   serve                  serve web/ on http://127.0.0.1:8796 (--port to change)
-  package                build koreaciv.zip: the site to upload, with the source code inside
-                         as koreaciv-source.zip
 
 --offline: never touch the network. core.fetch.OFFLINE is set, so download() of a
 cached file is a no-op and of a missing one (or any url_exists()) raises OfflineError,
@@ -36,6 +35,7 @@ from .core import fetch
 from .core.paths import INTERIM, WEB, WEB_DATA
 from .core.store import save_interim
 from .sources import BY_ID, SOURCES
+from .stamp import write_stamp
 
 
 def _pick(names, registry, kind):
@@ -199,7 +199,7 @@ def cmd_serve(port=SERVE_PORT):
 
 def main(argv=None):
     p = argparse.ArgumentParser(prog="pipeline", description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    p.add_argument("command", choices=["fetch", "process", "build", "check", "all", "list", "serve", "package"])
+    p.add_argument("command", choices=["fetch", "process", "build", "check", "all", "list", "serve"])
     p.add_argument("names", nargs="*")
     p.add_argument("--force", action="store_true", help="fetch: re-download even if cached; build: rebuild even if up to date")
     p.add_argument("--deps", action="store_true", help="build: also run upstream builders of the named ones")
@@ -213,22 +213,20 @@ def main(argv=None):
         cmd_process(a.names)
     elif a.command == "build":
         cmd_build(a.names, a.force, a.deps)
+        write_stamp()
     elif a.command == "check":
         sys.exit(cmd_check())
     elif a.command == "all":
         cmd_fetch([], a.force)
         cmd_process([])
         cmd_build([], a.force)
+        write_stamp()
         if cmd_check():  # WARNs are reported but don't fail the run; FAILs do
             sys.exit(1)
     elif a.command == "list":
         cmd_list()
     elif a.command == "serve":
         cmd_serve(a.port)
-    elif a.command == "package":
-        from .package import cmd_package
-
-        cmd_package()
 
 
 if __name__ == "__main__":

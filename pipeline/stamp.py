@@ -1,0 +1,95 @@
+"""The build stamp: web/data/build.json, written at the end of every build.
+
+It carries what the app shows about itself and must never be typed by hand: the version (pyproject.toml), the
+git tag, commit and whether the tree was dirty, the build time with its zone, and CHANGELOG.md parsed into
+releases for the Almanac's Changelog page. The file is not tracked: it describes one checkout at one moment.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+import tomllib
+from datetime import datetime
+from pathlib import Path
+
+from .core.paths import ROOT, WEB_DATA
+from .core.store import atomic_write_text
+
+FILE = "build.json"
+_RELEASE = re.compile(r"^## \[(?P<version>[^\]]+)\](?::\s*(?P<date>\d{4}-\d{2}-\d{2}))?\s*$")
+_SECTION = re.compile(r"^### (?P<title>.+?)\s*$")
+_ITEM = re.compile(r"^[-*] (?P<text>.+)$")
+
+
+def parse_changelog(text: str) -> list[dict]:
+    """CHANGELOG.md → [{version, date, sections: [{title, items}]}], in file order (newest first).
+
+    A bullet may run over several lines; lines before the first release heading are ignored.
+    """
+    releases: list[dict] = []
+    items: list[str] | None = None
+    for line in text.splitlines():
+        if m := _RELEASE.match(line):
+            releases.append({"version": m["version"], "date": m["date"], "sections": []})
+            items = None
+        elif not releases:
+            continue
+        elif m := _SECTION.match(line):
+            items = []
+            releases[-1]["sections"].append({"title": m["title"], "items": items})
+        elif m := _ITEM.match(line):
+            if items is None:
+                items = []
+                releases[-1]["sections"].append({"title": "", "items": items})
+            items.append(m["text"].strip())
+        elif line.startswith("  ") and line.strip() and items:
+            items[-1] += " " + line.strip()
+    return releases
+
+
+def _git(*args: str, root: Path = ROOT) -> str | None:
+    try:
+        out = subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return out.stdout.strip() if out.returncode == 0 else None
+
+
+def git_state(root: Path = ROOT) -> dict:
+    """{commit, dirty, tag}: the short SHA (None outside a git checkout), uncommitted changes to tracked or new
+    files, and the tag that names this exact commit (None when it has none)."""
+    commit = _git("rev-parse", "--short", "HEAD", root=root)
+    status = _git("status", "--porcelain", root=root)
+    tag = _git("describe", "--tags", "--exact-match", "HEAD", root=root) if commit else None
+    return {"commit": commit, "dirty": bool(status), "tag": tag or None}
+
+
+def label(stamp: dict) -> str:
+    """One line for a footer: 'koreaciv 0.1.0 · untagged · 1a2b3c4+dirty · built 2026-11-27 16:10 KST (UTC+09:00)'."""
+    commit = (stamp["commit"] or "no git") + ("+dirty" if stamp["dirty"] else "")
+    return f"{stamp['name']} {stamp['version']} · {stamp['tag'] or 'untagged'} · {commit} · built {stamp['built']}"
+
+
+def make_stamp(now: datetime | None = None, root: Path = ROOT) -> dict:
+    project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    now = (now or datetime.now()).astimezone()
+    offset = now.strftime("%z")
+    stamp = {
+        "name": project["name"], "version": project["version"], **git_state(root),
+        "built_at": now.isoformat(timespec="seconds"),
+        "built": f"{now:%Y-%m-%d %H:%M} {now.tzname()} (UTC{offset[:3]}:{offset[3:]})",
+    }
+    stamp["label"] = label(stamp)
+    changelog = root / "CHANGELOG.md"
+    stamp["changelog"] = parse_changelog(changelog.read_text(encoding="utf-8")) if changelog.exists() else []
+    return stamp
+
+
+def write_stamp() -> dict:
+    stamp = make_stamp()
+    WEB_DATA.mkdir(parents=True, exist_ok=True)
+    atomic_write_text(WEB_DATA / FILE, json.dumps(stamp, ensure_ascii=False, indent=1) + "\n")
+    print(f"[stamp] {stamp['label']} ({len(stamp['changelog'])} releases in the changelog)")
+    return stamp

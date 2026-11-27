@@ -21,6 +21,8 @@ export function initPedia(data) {
   const srcName = (id) => data.sources?.find((s) => s.id === id)?.title || id || "";
   let restoreFocus = null;
 
+  // A changelog bullet: escaped text, with `code` spans kept.
+  const inline = (s) => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>");
   const h2 = (ic, fb, text) => `<h2>${icon(ic, fb, { size: 24 })}<span>${esc(text)}</span></h2>`;
   const industryTable = (title, labels) => (labels && Object.keys(labels).length
     ? `<table><tr><th>${esc(title)}</th></tr>${Object.values(labels).map((l) => `<tr><td>${esc(l)}</td></tr>`).join("")}</table>` : "");
@@ -39,6 +41,8 @@ export function initPedia(data) {
       <h4>Credits</h4>
       <p>${PRODUCT} is ${CREDIT.replace(/^A /, "a ")}: the renderer, the interface and the idea are his, the Korean data
       pipeline is new. Both are MIT licensed.</p>
+      <h4>This build</h4>
+      <p id="pedia-build">${data.build?.label ? esc(data.build.label) : "No build stamp: run the pipeline's build step to write one."}</p>
       <h4>Controls</h4>
       <p>Drag or arrow keys / WASD to pan · scroll, +/– or double-click to zoom · click a city or a ${TERMS.state} to open it ·
       / or ⌘K to search · L to cycle lenses · R to show or hide resources · ? for all shortcuts · Esc to close.</p>
@@ -115,8 +119,8 @@ export function initPedia(data) {
       const cats = [...new Set(r.types.map((t) => t.category || "other"))];
       return `
       ${h2("resources", "⛏️", "Resources")}
-      <p>Resources mark the country's biggest power plants, mines and oil &amp; gas fields on the tiles where they are.
-      Only meaningful sites are shown: each type's threshold is in its description. When zoomed out, a hex shows its
+      <p>Resources mark the country's power plants on the tiles where they stand.
+      Only sizeable sites are shown: each type's threshold is in its description. When zoomed out, a hex shows its
       highest-ranked resource; zoom in to see more. Press <b>R</b> to show or hide them.</p>
       ${cats.map((c) => `<h4>${esc(CATEGORY[c] || c)}</h4><table class="res-table">
         <tr><th></th><th>Type</th><th>What counts</th><th>Sites</th></tr>
@@ -134,7 +138,14 @@ export function initPedia(data) {
         <span class="muted">${esc(s.publisher)} · ${esc(s.license)}${s.vintage ? " · " + esc(s.vintage) : ""} ·
         <a href="${esc(s.homepage)}" target="_blank" rel="noopener">homepage</a></span></p>
         <table>${(s.files || []).map((f) => `<tr><td><code>${esc(f.url)}</code></td><td class="muted" style="white-space:nowrap">${esc((f.retrieved || "").slice(0, 10))}<br>${((f.bytes || 0) / 1e6).toFixed(1)} MB</td></tr>`).join("")}</table>`).join("")}`,
+    Changelog: () => `
+      ${h2("pedia", "📖", "Changelog")}
+      <p class="muted">${esc(data.build.label)}</p>
+      ${data.build.changelog.map((r) => `
+        <h3 class="grp">${esc(r.version)}${r.date ? ` <span class="muted">${esc(r.date)}</span>` : ""}</h3>
+        ${r.sections.map((s) => `${s.title ? `<h4>${esc(s.title)}</h4>` : ""}<ul class="changes">${s.items.map((it) => `<li>${inline(it)}</li>`).join("")}</ul>`).join("")}`).join("")}`,
   };
+  if (!data.build?.changelog?.length) delete pages.Changelog;
 
   // A page whose data file is missing is left out of the Almanac instead of rendering empty.
   const absent = data.missing || new Set();

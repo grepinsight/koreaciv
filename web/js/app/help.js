@@ -1,5 +1,6 @@
 // Keyboard & mouse cheat-sheet.
 import { icon } from "../ui/icon.js";
+import { esc } from "../format.js";
 import { CREDIT, PRODUCT, TERMS } from "../locale.js";
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "");
@@ -27,7 +28,8 @@ const ROWS = [
   ]],
 ];
 
-export function initHelp() {
+/** build: the build stamp (data/build.json) or null; its label is the version line under the credits. */
+export function initHelp(build = null) {
   const modal = document.getElementById("help");
   if (!modal) return { open() {}, close() {}, get isOpen() { return false; } };
   const card = modal.querySelector(".help-card");
@@ -41,7 +43,8 @@ export function initHelp() {
       </section>`).join("")}</div>
     <p class="help-foot">Every number traces back to public data: open the <b>Almanac</b> for sources.
       The link in the address bar always reopens this exact view.
-      ${PRODUCT}: ${CREDIT}.</p>`;
+      ${PRODUCT}: ${CREDIT}.</p>
+    <p class="help-foot help-build" id="build-stamp">${build?.label ? esc(build.label) : "No build stamp: run the pipeline's build step to write one."}</p>`;
 
   const close = () => {
     if (modal.hidden) return;

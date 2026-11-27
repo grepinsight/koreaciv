@@ -8,5 +8,4 @@ __pycache__/
 .claude/
 out/
 dist/
-usaciv.zip
-koreaciv.zip
+web/data/build.json

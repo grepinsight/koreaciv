@@ -47,6 +47,7 @@ const START_DATA = {
   sources: () => [],
   resources: () => null,
   states: () => null,
+  build: () => null, // the build stamp (pipeline/stamp.py): version, commit, build time, changelog
 };
 const START_SHAPE = { cities: Array.isArray, lenses: (d) => Array.isArray(d?.lenses), sources: Array.isArray, states: Array.isArray };
 const EAGER_DATA = ["infrastructure", "wonders"];
@@ -74,7 +75,7 @@ async function main() {
     if (!ok) missing.add(name);
     start[name] = ok ? d : START_DATA[name]();
   });
-  const { cities, nation, sources, resources, states } = start;
+  const { cities, nation, sources, resources, states, build } = start;
   const lensFile = start.lenses;
   nation.nation ??= {};
   nation.yields ??= [];
@@ -119,8 +120,8 @@ async function main() {
     requestDraw();
     url.schedule();
   });
-  const pedia = initPedia({ world, nation, lenses: lensFile, sources, w, resources, states, missing });
-  const help = initHelp();
+  const pedia = initPedia({ world, nation, lenses: lensFile, sources, w, resources, states, missing, build });
+  const help = initHelp(build);
 
   // --- static layer cache ----------------------------------------------------------------------------------------
   // Tiles, glyphs, rivers, borders, labels and resources are rendered into an offscreen canvas covering the view
