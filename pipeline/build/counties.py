@@ -135,9 +135,9 @@ def vote_share(e: dict | None, key: str) -> float | None:
 
 
 def margin(e: dict | None) -> float | None:
-    """Lead of the first of LEADERS over the second, in percentage points of valid votes."""
+    """Lead of the first of LEADERS over the second, as a share of valid votes (negative when the second leads)."""
     a, b = vote_share(e, LEADERS[0]), vote_share(e, LEADERS[1])
-    return (a - b) * 100 if a is not None and b is not None else None
+    return a - b if a is not None and b is not None else None
 
 
 def largest_religion(r: dict | None) -> str | None:
@@ -267,8 +267,8 @@ FIELDS = [
     Field("vote_lee_js", "Lee Jun-seok vote", "pct", "of valid votes", "neutral", "nec_election",
           f"Share of valid votes for Lee Jun-seok (Reform Party) in the {_ELECTION}.",
           lambda u: vote_share(u["election"], "lee_js")),
-    Field("vote_margin", "Presidential margin", "float", "points", "neutral", "nec_election",
-          f"Lee Jae-myung's share of valid votes minus Kim Moon-soo's, in percentage points, in the {_ELECTION}. "
+    Field("vote_margin", "Presidential margin", "pct", "Lee minus Kim, of valid votes", "neutral", "nec_election",
+          f"Lee Jae-myung's share of valid votes minus Kim Moon-soo's in the {_ELECTION}. "
           "Positive: Lee led; negative: Kim led.",
           lambda u: margin(u["election"])),
     Field("turnout", "Turnout", "pct", "of electors", "neutral", "nec_election",

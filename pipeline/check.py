@@ -48,7 +48,7 @@ COVER_KEYS = [
 PROJECTION_KEYS = ["min_x", "max_y", "margin", "scale"]
 PCT_KEYS = ["forest", "crop", "pasture", "grass", "shrub", "wetland", "developed"]
 YIELD_KEYS = ["food", "production", "gold", "science", "culture"]
-LENS_FORMATS = {"int", "usd", "pct", "float", "minutes", "years", "category"}
+LENS_FORMATS = {"int", "usd", "krw", "pct", "float", "minutes", "years", "category"}
 LENS_SCALES = {"log", "linear"}
 HIGHER_IS = {"good", "bad", "neutral"}
 RESOURCE_CATEGORIES = {"energy", "mineral", "agri"}
@@ -551,8 +551,11 @@ def check_lenses(r: Report, doc, ctx: dict | None, source_ids: set | None) -> No
             off = [i for i, v in enumerate(vals) if v is not None and ctx["owner"][i] < 0]
             if off:
                 r.fail(f"{what}: {len(off)} values on cells outside South Korea (must be null)")
-        if lens["format"] == "pct" and any(is_num(v) and not -1e-9 <= v <= 1 + 1e-9 for v in vals):
-            r.fail(f"{what}: format pct but some values are outside 0..1 (pct lenses are fractions)")
+        # A pct lens is a fraction. A change or a margin can be negative, and then the lens centres its scale on zero.
+        if lens["format"] == "pct" and any(is_num(v) and not -1 - 1e-9 <= v <= 1 + 1e-9 for v in vals):
+            r.fail(f"{what}: format pct but some values are outside -1..1 (pct lenses are fractions)")
+        if lens["format"] == "pct" and any(is_num(v) and v < 0 for v in vals) and is_num(d[0]) and d[0] >= 0:
+            r.fail(f"{what}: has negative values but its domain {d!r} does not reach below zero")
         if lens["format"] == "category":
             n = len(lens["categories"]) if isinstance(lens.get("categories"), list) else 0
             if any(is_num(v) and not (is_int(v) and 0 <= v < n) for v in vals):
@@ -694,7 +697,7 @@ def check_counties(r: Report, doc, ctx: dict | None, city_ids: set | None) -> No
             if fmt[k] == "text":
                 if not isinstance(v, str):
                     errs[f"{k} not text"] += 1
-            elif not is_num(v) or (fmt[k] == "pct" and not 0 <= v <= 1) or (k in ("population", "land_km2", "density") and v < 0):
+            elif not is_num(v) or (fmt[k] == "pct" and not -1 <= v <= 1) or (k in ("population", "land_km2", "density") and v < 0):
                 errs[f"{k} out of range"] += 1
         if not (isinstance(rec["geoid"], str) and re.fullmatch(r"\d{5}", rec["geoid"])):
             errs["geoid not 5 digits"] += 1
@@ -762,7 +765,9 @@ def quality_density(r: Report, ctx: dict, lenses: dict, samples, county_pop: dic
     if not county_pop:
         r.note(f"density conservation: no 시군구 populations ({POPULATION_SOURCE} interim missing)")
         return None
-    hex_area = 1.5 * math.sqrt(3) * ctx["grid"]["radius"] ** 2
+    from .core.geo import km
+
+    hex_area = 1.5 * math.sqrt(3) * km(ctx["grid"]["radius"]) ** 2  # km²: the lens is people per km²
     total = 0.0
     for i, v in enumerate(dens["values"]):
         if v is None or ctx["owner"][i] < 0:
@@ -883,7 +888,7 @@ def quality_rivers(r: Report, ctx: dict) -> None:
 def quality_counties(r: Report, ctx: dict, world_interim: dict | None, county_pop: dict[str, float], gaz: dict | None,
                      ratio: float | None = None) -> None:
     """시군구 with residents that no hex sample hits, and whether their centre lands on a South Korean cell.
-    (The centre test needs a point per 시군구, `gaz`; none is built yet, so it is skipped until the lens phase.)
+    `gaz` is the `_county_points` interim: the point each 시군구 stands at, in map units.
 
     A group of such counties is a WARN unless the density lens conserves population to
     within the smaller of the tolerance and half that group's share. Dropping the group
@@ -919,21 +924,16 @@ def quality_counties(r: Report, ctx: dict, world_interim: dict | None, county_po
            else "the density ratio cannot confirm they are placed (builders must place them by their centre)"))
     if not (gaz and ctx["owner"] and "projection" in world_interim):
         return
-    try:
-        from .core.geo import MapProjection
-        from .core.hexgrid import HexGrid
+    from .core.hexgrid import HexGrid
 
-        proj, grid = MapProjection(**world_interim["projection"]), HexGrid(**ctx["grid"])
-    except Exception as exc:  # geo.py is shared code; don't let it take the report down
-        r.note(f"county coverage: cannot project centres ({exc})")
-        return
+    grid = HexGrid(**ctx["grid"])
     off = []
     for geoid, pop in unsampled:
         g = gaz.get("counties", {}).get(geoid)
         if not g:
-            off.append((geoid, pop, "no gazetteer point"))
+            off.append((geoid, pop, "no point"))
             continue
-        cell = grid.cell_at(*proj(g["lon"], g["lat"]))
+        cell = grid.cell_at(g["x"], g["y"])
         if cell < 0 or ctx["owner"][cell] < 0:
             off.append((geoid, pop, g.get("name")))
     if off:
@@ -1075,7 +1075,8 @@ def run(web_dir: Path = WEB_DATA, interim_dir: Path = INTERIM, quiet: bool = Fal
     wi = _interim(interim_dir, "_world")
     world_interim = wi.get("data") if wi else None
     population = _interim(interim_dir, POPULATION_SOURCE)
-    gaz = None
+    points = _interim(interim_dir, "_county_points")
+    gaz = points.get("data") if points else None
     geoids = [c.get("geoid") for c in ctx["counties"] if isinstance(c, dict)]
     geoids = [g for g in geoids if isinstance(g, str)]
     county_pop = county_population(population, geoids) if population else {}
