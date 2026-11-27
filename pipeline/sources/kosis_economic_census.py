@@ -1,10 +1,9 @@
 """Workers at establishments by industry and 시군구, 2020, from 경제총조사 (the economic census, every five years).
 
-The census counts every establishment, so it gives what the yearly survey behind the yields (kosis_jobs)
-cannot: all 20 KSIC sections including public administration, the divisions and groups inside them
-(semiconductors, shipbuilding, lodging), and the 구 and 군 of the metropolitan cities. It is used for
-industry specialisation (districts), where one definition for every place matters more than the year.
-The 2025 census is not published yet.
+The census counts every establishment: all 20 KSIC sections including public administration, the divisions
+and groups inside them (semiconductors, shipbuilding, lodging), and the 구 and 군 of the metropolitan cities.
+It is the one source of workers by industry: the panels' job counts and industry specialisation (districts),
+where one definition for every place matters more than the year. The 2025 census is not published yet.
 
 One download per 시도 (the table's 시도 row and its 시군구) plus one for the nation. The table page lists
 the sections only; divisions and groups are asked for by their bare KSIC number ("26", "261"), 시군구 by
@@ -159,7 +158,8 @@ class KosisEconomicCensus(Source):
             f"{YEAR}년 사업체 종사자 수이며 사업체 소재지 기준입니다. 광역시의 구를 포함한 모든 시군구에 대해 KSIC 대분류 "
             f"20개(공공 행정 포함)와 그 아래 중분류, 소분류 {len(DETAIL)}개를 담고 있습니다. 가족농은 사업체가 아니어서 "
             "농업은 거의 잡히지 않습니다. 조사는 5년마다 하며 2025년 결과는 아직 공표되지 않았습니다."),
-        used_for=[bi("City View districts and city types", "도시 보기의 특수지구와 도시 유형"),
+        used_for=[bi("Workers by industry in city and 시도 panels", "도시와 시도 패널의 산업별 종사자 수"),
+                  bi("City View districts and city types", "도시 보기의 특수지구와 도시 유형"),
                   bi("Industry specialisation in the Economy advisor", "경제 조언자의 산업 특화도")],
     )
 

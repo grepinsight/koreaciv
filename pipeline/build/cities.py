@@ -1,8 +1,8 @@
 """Cities = the units of the city model (city_model.py), with their population, yields and a banner hex.
 
-A city's population, GRDP by industry (the five yields) and farm workers are the sums over its member 시군구.
-Its workers by industry come from the table that describes it whole: the 시군 table for a 시 or 군, the 시도 row for a
-metropolitan city (the establishment survey does not publish their 구 key-free).
+A city's population and GRDP by industry (the five yields) are the sums over its member 시군구. Its workers by
+industry are the row of the economic census that describes it whole: its own row for a 시 or 군, the 시도 row
+for a metropolitan city (a sum of 구 would lose every section the census withholds in one of them).
 
 Each city keeps a true position (x, y) and gets one land cell for its banner; see POSITION_RULE.
 For the City view each city also gets its member counties, a hex footprint (cells where most county
@@ -21,9 +21,9 @@ from ..core.romanize import place_name_en, unit_name_en
 from ..core.text import bi
 from .city_model import CITY_RULE, City, cities_of
 from .growth import Growth
-from .yields import GDP_INDUSTRIES, JOB_SECTIONS, PARTS_NOTE, UNASSIGNED, YIELDS, add_lines, economy, sum_farm, sum_gdp
+from .yields import GDP_INDUSTRIES, JOB_SECTIONS, PARTS_NOTE, UNASSIGNED, YIELDS, economy, sum_gdp
 
-REQUIRES = ["_world", "kr_boundaries", "mois_population", "kosis_grdp", "kosis_jobs", "kosis_farm"]
+REQUIRES = ["_world", "kr_boundaries", "mois_population", "kosis_grdp", "kosis_economic_census"]
 PRODUCES = ["cities.json", "nation.json"]
 
 POSITION_RULE = bi(
@@ -251,11 +251,10 @@ def add_ranks(cities: list[dict]) -> None:
         c["peers"] = [cities[j]["id"] for _, j in near[:PEERS]]
 
 
-def city_record(c: City, state_abbr: str, population: dict, grdp: dict, jobs: dict, farm: dict, growth: Growth) -> dict:
+def city_record(c: City, state_abbr: str, population: dict, grdp: dict, jobs: dict, growth: Growth) -> dict:
     """One cities.json row, without its position, cell, footprint, ranks and peers."""
     pops = [population["counties"][g]["total"] for g in c.counties if g in population["counties"]]
     gdp_parts = [grdp["counties"][g] for g in c.counties if g in grdp["counties"]]
-    farm_parts = [farm["counties"][g] for g in c.counties if g in farm["counties"]]
     complete = lambda parts: len(parts) == len(c.counties)  # noqa: E731
     table = jobs["states"].get(c.state_fips) if c.whole_sido else jobs["counties"].get(c.id)
     return {
@@ -270,7 +269,6 @@ def city_record(c: City, state_abbr: str, population: dict, grdp: dict, jobs: di
         **economy(
             sum(pops) if complete(pops) else None,
             table,
-            sum_farm(farm_parts) if complete(farm_parts) else None,
             sum_gdp(gdp_parts) if complete(gdp_parts) else None,
         ),
         "growth": growth.of(c.counties),
@@ -287,10 +285,8 @@ def build() -> None:
     population = pop_payload["data"]
     grdp_payload = load_interim_payload("kosis_grdp")
     grdp = grdp_payload["data"]
-    jobs_payload = load_interim_payload("kosis_jobs")
+    jobs_payload = load_interim_payload("kosis_economic_census")
     jobs = jobs_payload["data"]
-    farm_payload = load_interim_payload("kosis_farm")
-    farm = farm_payload["data"]
     proj = MapProjection(**world["projection"])
     grid = HexGrid(**world["grid"])
     owner = world["owner"]
@@ -303,7 +299,7 @@ def build() -> None:
     cities = []
     for c in model:
         x, y, _ = where[c.id]
-        rec = city_record(c, abbr[c.state_fips], population, grdp, jobs, farm, growth)
+        rec = city_record(c, abbr[c.state_fips], population, grdp, jobs, growth)
         cities.append({**rec, "x": round(x, 1), "y": round(y, 1)})
     no_pop = [c["full"] for c in cities if not c["population"]]
     if no_pop:
@@ -327,7 +323,6 @@ def build() -> None:
         ("moved to a free hex because a bigger city holds theirs", notes["moved"]),
         ("still sharing a hex", notes["shared"]),
         ("without workers by industry", [c["name"] for c in cities if c["jobs"] is None]),
-        ("without farm workers", [c["name"] for c in cities if c["farm"] is None]),
         *((f"without {y['key']}", [c["name"] for c in cities if c["yields"][y["key"]] is None]) for y in YIELDS),
         ("with an industry the GRDP table leaves blank, taken as what the total leaves",
          [c["name"] for c in cities if c["gdp_undisclosed"] is not None]),
@@ -336,11 +331,7 @@ def build() -> None:
         if items:
             print(f"    {len(items)} {label}: {', '.join(items[:10])}{' …' if len(items) > 10 else ''}")
 
-    nat_jobs = {
-        "total": add_lines([s["total"] for s in jobs["states"].values()]),
-        "by_section": {k: add_lines([s["by_section"][k] for s in jobs["states"].values()]) for k in JOB_SECTIONS},
-    }
-    nation = economy(population["nation"], nat_jobs, farm["nation"], grdp["nation"])
+    nation = economy(population["nation"], jobs["nation"], grdp["nation"])
     nation["growth"] = growth.nation()
     nation["growth_years"] = growth.years
     write_web("cities.json", cities)
@@ -351,7 +342,6 @@ def build() -> None:
             "year": population["year"],
             "gdp_vintage": grdp_payload["vintage"],
             "jobs_vintage": jobs_payload["vintage"],
-            "farm_vintage": farm_payload["vintage"],
             "nation": nation,
             "yields": YIELDS,
             "yield_parts": {"note": PARTS_NOTE, "unassigned": list(UNASSIGNED)},

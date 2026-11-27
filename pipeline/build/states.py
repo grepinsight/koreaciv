@@ -1,8 +1,8 @@
 """시도 (the map's `states`): the same economic profile as a city, ranks, and a label anchor.
 
 Population is the sum of the 시도's 시군구 (registered residents); GRDP is Statistics Korea's 시도 figure put on
-the 2025-12-31 map (kosis_grdp); workers by industry are the 시도 row of the establishment survey; farm
-workers are the 시도 row of the farm census.
+the 2025-12-31 map (kosis_grdp), and the five yields are its total and the value added by groups of its
+industries; workers by industry are the 시도 row of the economic census.
 
 Also land-cover shares over the 시도's hexes and, once resources.json is built, the MW of the power plants
 mapped there (only the sites above each type's threshold, so not the 시도's total capacity).
@@ -28,7 +28,7 @@ from ..core.text import bi
 from .growth import Growth
 from .yields import YIELDS, economy
 
-REQUIRES = ["_world", "kr_boundaries", "mois_population", "kosis_grdp", "kosis_jobs", "kosis_farm"]
+REQUIRES = ["_world", "kr_boundaries", "mois_population", "kosis_grdp", "kosis_economic_census"]
 PRODUCES = ["states.json"]
 
 MIN_LABEL_KM, MAX_LABEL_KM = 14.0, 110.0  # suggested font height range, in map units (a hex radius is 25)
@@ -164,8 +164,7 @@ def build() -> None:
     bounds = load_interim("kr_boundaries")
     population = load_interim("mois_population")
     grdp = load_interim("kosis_grdp")
-    jobs = load_interim("kosis_jobs")
-    farm = load_interim("kosis_farm")
+    jobs = load_interim("kosis_economic_census")
     growth = Growth(population, population["year"])
     grid = HexGrid(**world["grid"])
     owner = world["owner"]
@@ -182,7 +181,7 @@ def build() -> None:
         meta = names[fips]
         units = members.get(fips, [])
         residents = sum(population["counties"][g]["total"] for g in units)
-        econ = economy(residents, jobs["states"].get(fips), farm["states"].get(fips), grdp["states"].get(fips))
+        econ = economy(residents, jobs["states"].get(fips), grdp["states"].get(fips))
         states.append(
             {
                 "fips": fips,

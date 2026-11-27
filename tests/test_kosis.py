@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 from pipeline.core import kosis
-from pipeline.sources import kosis_farm, kosis_grdp, kosis_jobs
+from pipeline.sources import kosis_farm, kosis_grdp
 
 FIXTURES = Path(__file__).parent / "fixtures"
 PAGE = """<html><script>
@@ -160,23 +160,6 @@ class GrdpTest(unittest.TestCase):
         self.assertIsNone(less["by_industry"]["mining"])
         self.assertEqual(less["by_industry"]["manufacturing"], 10.0)  # the unit's blank changes nothing
         self.assertEqual(kosis_grdp.shift(whole, unit, +1)["total"], 1050.0)
-
-
-class JobsTest(unittest.TestCase):
-    def test_sections_and_totals(self):
-        regions, unknown = kosis_jobs.read_table(fixture("kosis_jobs_sigun_2024_cut_cp949.csv"), 2)
-        self.assertEqual(unknown, [])
-        self.assertEqual(set(regions), {("경기도", "소계"), ("경기도", "수원시")})
-        suwon = kosis_jobs.profile(regions[("경기도", "수원시")])
-        self.assertEqual(suwon["total"], 372393)
-        self.assertEqual(suwon["by_section"]["agriculture"], 192)
-        self.assertEqual(set(suwon["by_section"]), {key for key, _ in kosis_jobs.SECTIONS.values()})
-        self.assertEqual(sum(suwon["by_section"].values()), suwon["total"])
-
-    def test_section_key(self):
-        self.assertEqual(kosis_jobs.section_key("C.제조업(10~34)"), "manufacturing")
-        self.assertEqual(kosis_jobs.section_key("전체"), "total")
-        self.assertIsNone(kosis_jobs.section_key("O.공공 행정, 국방 및 사회보장 행정(84)"))
 
 
 if __name__ == "__main__":

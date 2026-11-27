@@ -38,7 +38,7 @@ TEXT: dict[str, list[str]] = {
         "lenses[].categories[].name", "lenses[].categories[].description", "vintage",
     ],
     "nation.json": [
-        "vintage", "gdp_vintage", "jobs_vintage", "farm_vintage", "yields[].label", "yields[].description",
+        "vintage", "gdp_vintage", "jobs_vintage", "yields[].label", "yields[].description",
         "yield_parts.note", "industries.*", "gdp_industries.*", "rules.*",
     ],
     "resources.json": [

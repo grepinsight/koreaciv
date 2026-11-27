@@ -1,8 +1,8 @@
 """People in farm households by their main field of work, 2025, from 농림어업총조사 (the census of agriculture,
 forestry and fisheries, every five years).
 
-The establishment survey behind the other worker counts (kosis_jobs) hardly sees farming, because a family
-farm is not an establishment. This census counts the people: members of farm households aged 15 and over,
+The economic census behind the other worker counts (kosis_economic_census) hardly sees farming, because a
+family farm is not an establishment. This census counts the people: members of farm households aged 15 and over,
 by whether their main work is farming, forestry or fishing.
 
 The table lists 전국, then each 시도 followed by its 시군구, by name only. Each 시군구 row is placed by the 시도

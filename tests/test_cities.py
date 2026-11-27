@@ -30,8 +30,9 @@ def gdp(total: float, **industries) -> dict:
 
 
 def jobs(**sections) -> dict:
-    by = dict.fromkeys(yields.JOB_SECTIONS, 0) | sections
-    return {"total": sum(by.values()), "by_section": by}
+    """A row of the economic census: workers by KSIC section letter, and their total."""
+    by = dict.fromkeys(yields.JOB_KEYS, 0) | sections
+    return by | {"total": sum(v for v in by.values() if v is not None)}
 
 
 class CityModelTest(unittest.TestCase):
@@ -164,9 +165,9 @@ class YieldsTest(unittest.TestCase):
     def test_undisclosed_is_what_the_blank_industries_leave(self):
         g = gdp(1000.0, manufacturing=600.0, trade=200.0)
         g["taxes"] = 100.0
-        self.assertIsNone(yields.economy(10, None, None, g)["gdp_undisclosed"])  # nothing blank
+        self.assertIsNone(yields.economy(10, None, g)["gdp_undisclosed"])  # nothing blank
         g["by_industry"]["mining"] = None
-        self.assertEqual(yields.economy(10, None, None, g)["gdp_undisclosed"], 100)
+        self.assertEqual(yields.economy(10, None, g)["gdp_undisclosed"], 100)
 
     def test_sum_gdp_is_null_where_a_member_is_blank(self):
         a, b = gdp(100.0, mining=1.0), gdp(50.0, mining=None)
@@ -182,13 +183,11 @@ class CityRecordTest(unittest.TestCase):
     grdp = {"counties": {"11110": gdp(700.0, finance=400.0, agriculture=1.0, culture_other=30.0),
                          "11140": gdp(300.0, finance=100.0, agriculture=3.0, accommodation=20.0, manufacturing=4.0),
                          "41110": gdp(90.0, manufacturing=8.0)}}
-    job = {"states": {"11": jobs(arts=9, manufacturing=4)}, "counties": {"41110": jobs(manufacturing=8)}}
-    farm = {"counties": {"11110": {"farming": 1, "forestry": 0, "fishing": 0}, "11140": {"farming": 2, "forestry": 1, "fishing": 0},
-                         "41110": {"farming": 7, "forestry": 0, "fishing": 0}}}
+    job = {"states": {"11": jobs(R=9, C=4, O=2)}, "counties": {"41110": jobs(C=8, B=None)}}
 
     def record(self, city_id):
         c = next(c for c in city_model.cities_of(BOUNDS) if c.id == city_id)
-        return cities.city_record(c, "서울", self.population, self.grdp, self.job, self.farm, Growth(self.population, 2025))
+        return cities.city_record(c, "서울", self.population, self.grdp, self.job, Growth(self.population, 2025))
 
     def test_a_metropolitan_city_is_the_sum_of_its_members(self):
         seoul = self.record("11000")
@@ -196,22 +195,24 @@ class CityRecordTest(unittest.TestCase):
         self.assertEqual(seoul["gdp"], 1000.0)
         self.assertEqual(seoul["gdp_by_industry"]["finance"], 500.0)
         self.assertEqual(seoul["yields"], {"food": 4.0, "production": 4.0, "gold": 1000.0, "science": 0.0, "culture": 50.0})
-        self.assertEqual(seoul["farm"], {"farming": 3, "forestry": 1, "fishing": 0})
         self.assertEqual(seoul["pop_series"], {"2021": 150, "2025": 150})
         self.assertEqual(seoul["growth"], 0.0)
         self.assertEqual(seoul["counties"], ["11110", "11140"])
         self.assertTrue(seoul["capital"] and seoul["metro"])
 
-    def test_its_workers_come_from_the_sido_row(self):
+    def test_its_workers_are_the_census_row_of_the_sido(self):
         seoul = self.record("11000")
-        self.assertEqual((seoul["employed"], seoul["jobs"]["arts"], seoul["jobs"]["manufacturing"]), (13, 9, 4))
-        suwon = self.record("41110")  # a 시: its own row of the 시군 table
-        self.assertEqual((suwon["jobs"]["manufacturing"], suwon["yields"]["production"]), (8, 8.0))
+        self.assertEqual((seoul["employed"], seoul["jobs"]["arts"], seoul["jobs"]["manufacturing"], seoul["jobs"]["government"]),
+                         (15, 9, 4, 2))
+        self.assertEqual(set(seoul["jobs"]), set(yields.JOB_SECTIONS))
+        suwon = self.record("41110")  # a 시: its own row
+        self.assertEqual((suwon["employed"], suwon["jobs"]["manufacturing"], suwon["yields"]["production"]), (8, 8, 8.0))
+        self.assertIsNone(suwon["jobs"]["mining"])  # withheld by the census: null, never zero
 
     def test_a_member_without_a_figure_makes_the_total_null(self):
         grdp = {"counties": {"11110": self.grdp["counties"]["11110"]}}
         c = next(c for c in city_model.cities_of(BOUNDS) if c.id == "11000")
-        rec = cities.city_record(c, "서울", self.population, grdp, self.job, self.farm, Growth(self.population, 2025))
+        rec = cities.city_record(c, "서울", self.population, grdp, self.job, Growth(self.population, 2025))
         self.assertIsNone(rec["gdp"])
         self.assertEqual(rec["yields"], dict.fromkeys(yields.YIELD_KEYS))
         self.assertEqual(rec["population"], 150)
@@ -295,6 +296,19 @@ class BuiltDataTest(unittest.TestCase):
             yield s["abbr"], s, 2  # its own row, plus or minus 군위군 for 대구 and 경북
         for c in self.cities:
             yield c["full"], c, len(c["counties"])
+
+    def test_workers_come_from_the_economic_census_everywhere(self):
+        n = self.nation["nation"]
+        self.assertIn("DT_2KI2010", self.nation["jobs_vintage"]["en"])
+        self.assertNotIn("farm_vintage", self.nation)
+        self.assertEqual(set(self.nation["industries"]), set(yields.JOB_SECTIONS))
+        self.assertEqual(len(self.nation["industries"]), 19)  # KSIC A to S, public administration (O) included
+        self.assertTrue(24e6 < n["employed"] < 26e6, n["employed"])
+        self.assertEqual(sum(n["jobs"].values()), n["employed"])
+        self.assertGreater(n["jobs"]["government"], 500_000)
+        self.assertEqual(sum(c["employed"] for c in self.cities), n["employed"])
+        self.assertEqual(sum(s["employed"] for s in self.states), n["employed"])
+        self.assertTrue(all("farm" not in o for o in [n, *self.cities, *self.states]))
 
     def test_every_yield_is_won(self):
         self.assertEqual({y["key"]: y["unit"] for y in self.nation["yields"]}, dict.fromkeys(yields.YIELD_KEYS, "krw"))
