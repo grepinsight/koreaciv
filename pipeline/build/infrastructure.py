@@ -311,7 +311,7 @@ def build() -> None:
     ne = load_interim("natural_earth_roads")
     foreign = load_interim("natural_earth")["countries"]
     foreign_idx = ShapeIndex([Shape([[proj(lon, lat) for lon, lat in r] for r in c["rings"]]) for c in foreign],
-                             cell_km=100)
+                             cell=100)
     roads = build_roads(grid, proj, owner, ne)
     rail = build_rail(grid, proj, owner, ne, foreign_idx)
 

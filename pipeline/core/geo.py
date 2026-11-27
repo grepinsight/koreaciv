@@ -24,6 +24,9 @@ R_EARTH_KM = 6371.0088
 HEX_RADIUS_KM = 3.0
 HEX_RADIUS_UNITS = 25.0
 MAP_UNITS_PER_KM = HEX_RADIUS_UNITS / HEX_RADIUS_KM
+# lon/lat box (west, south, east, north) that raster and neighbour sources fetch. It must contain the whole
+# map rectangle, margin included; build/world.py refuses to build when it does not.
+DATA_WINDOW = (123.5, 32.25, 133.0, 39.5)
 
 
 def km(units: float) -> float:
@@ -154,16 +157,19 @@ class Shape:
 
 
 class ShapeIndex:
-    """Bucket shapes by coarse grid square so point lookups only test a few shapes."""
+    """Bucket shapes by coarse grid square so point lookups only test a few shapes.
 
-    def __init__(self, shapes: list[Shape], cell_km: float = 100.0):
+    `cell` is the square's side in the shapes' own coordinates (map units for shapes on the map).
+    """
+
+    def __init__(self, shapes: list[Shape], cell: float = 100.0):
         self.shapes = shapes
-        self.cell = cell_km
+        self.cell = cell
         self.buckets: dict[tuple[int, int], list[int]] = defaultdict(list)
         for k, s in enumerate(shapes):
             x0, y0, x1, y1 = s.bbox
-            for gx in range(int(x0 // cell_km), int(x1 // cell_km) + 1):
-                for gy in range(int(y0 // cell_km), int(y1 // cell_km) + 1):
+            for gx in range(int(x0 // cell), int(x1 // cell) + 1):
+                for gy in range(int(y0 // cell), int(y1 // cell) + 1):
                     self.buckets[(gx, gy)].append(k)
 
     def locate(self, x: float, y: float) -> int:
@@ -205,6 +211,42 @@ def geojson_lines(geom: dict) -> list[list[tuple[float, float]]]:
     t, c = geom["type"], geom["coordinates"]
     lines = [c] if t == "LineString" else c if t == "MultiLineString" else []
     return [[(round(x, 5), round(y, 5)) for x, y, *_ in line] for line in lines]
+
+
+def clip_ring(ring: list[tuple[float, float]], bbox: tuple[float, float, float, float]) -> list[tuple[float, float]]:
+    """Sutherland-Hodgman: the part of a polygon ring inside bbox (x0, y0, x1, y1); [] when nothing is.
+
+    A concave ring can come back with edges doubled along the box border. They enclose no area, so
+    even-odd point tests inside the box still answer correctly.
+    """
+    x0, y0, x1, y1 = bbox
+    edges = (
+        (lambda p: p[0] >= x0, lambda p, q: (x0, p[1] + (q[1] - p[1]) * (x0 - p[0]) / (q[0] - p[0]))),
+        (lambda p: p[0] <= x1, lambda p, q: (x1, p[1] + (q[1] - p[1]) * (x1 - p[0]) / (q[0] - p[0]))),
+        (lambda p: p[1] >= y0, lambda p, q: (p[0] + (q[0] - p[0]) * (y0 - p[1]) / (q[1] - p[1]), y0)),
+        (lambda p: p[1] <= y1, lambda p, q: (p[0] + (q[0] - p[0]) * (y1 - p[1]) / (q[1] - p[1]), y1)),
+    )
+    out = list(ring)
+    for inside, cross in edges:
+        src, out = out, []
+        for k, q in enumerate(src):
+            p = src[k - 1]
+            if inside(q):
+                if not inside(p):
+                    out.append(cross(p, q))
+                out.append(q)
+            elif inside(p):
+                out.append(cross(p, q))
+        if not out:
+            return []
+    return out
+
+
+def haversine_km(a: tuple[float, float], b: tuple[float, float]) -> float:
+    """Great-circle distance between two (lon, lat) points."""
+    la1, la2 = math.radians(a[1]), math.radians(b[1])
+    h = math.sin((la2 - la1) / 2) ** 2 + math.cos(la1) * math.cos(la2) * math.sin(math.radians(b[0] - a[0]) / 2) ** 2
+    return 2 * R_EARTH_KM * math.asin(math.sqrt(h))
 
 
 def load_geojson(path) -> list[dict]:
