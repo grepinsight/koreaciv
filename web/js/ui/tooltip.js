@@ -2,6 +2,7 @@ import { esc, int, popShort, compact } from "../format.js";
 import { formatLensValue } from "./lenses.js";
 import { glyph } from "./icon.js";
 import { FOREIGN } from "../world.js";
+import { placeLine } from "../locale.js";
 
 const el = () => document.getElementById("tooltip");
 
@@ -25,8 +26,8 @@ export function showCellTooltip(mx, my, w, i, lens, showResources = true) {
   }
   const o = raw.owner[i];
   if (o >= 0) {
-    const county = raw.county[i] >= 0 ? raw.counties[raw.county[i]].name + ", " : "";
-    lines.push(`${esc(county)}${esc(raw.states[o].name)}`);
+    const county = raw.county?.[i] >= 0 ? raw.counties?.[raw.county[i]]?.name : "";
+    lines.push(esc(placeLine(county, raw.states[o].name)));
     if (lens) lines.push(`${glyph(lens, 13)} ${esc(lens.name)}: <b>${formatLensValue(lens, lens.values[i])}</b>`);
   } else if (o === FOREIGN) {
     lines.push(`<span class="muted">Beyond the borders (not mapped)</span>`);

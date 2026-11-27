@@ -157,7 +157,7 @@ function topTable(row, ddata) {
   const max = Math.max(...top.map((t) => t.lq || 0), 1);
   return `<h4 class="cv-h4">Most specialised industries <span class="muted">by location quotient</span></h4>
   <div class="cv-top" role="table" aria-label="Most specialised industries">
-    <div class="cv-top-r cv-top-hd" role="row"><span role="columnheader">Industry</span><span role="columnheader">Jobs</span><span role="columnheader">×US</span><span role="columnheader">Pay</span><span role="columnheader">1 yr</span></div>
+    <div class="cv-top-r cv-top-hd" role="row"><span role="columnheader">Industry</span><span role="columnheader">Jobs</span><span role="columnheader">×KR</span><span role="columnheader">Pay</span><span role="columnheader">1 yr</span></div>
     ${top.map((t) => {
       const title = ddata.industries?.[t.naics]?.title || `NAICS ${t.naics}`;
       const lb = !!t.lower_bound;
@@ -185,7 +185,7 @@ export function districtsHtml(m, ddata, mil) {
   } else {
     const cnt = row.counties ? ` from ${row.counties[0]} of ${row.counties[1]} member count${row.counties[1] === 1 ? "y" : "ies"}` : "";
     lead = `<p class="cv-lead">${b?.district ? `<b class="cv-type-l" style="--tc:${esc(b.color)}">${esc(b.label)}</b> · ${esc(b.text || "")}. ` : ""}${
-      int(row.emp)} jobs counted${esc(cnt)}, average pay ${money(row.avg_pay)} (U.S. ${money(ddata.national?.avg_pay)}).</p>`;
+      int(row.emp)} jobs counted${esc(cnt)}, average pay ${money(row.avg_pay)} (Korea ${money(ddata.national?.avg_pay)}).</p>`;
   }
   const cards = list.length
     ? `<div class="cv-dcs">${list.map((d) => districtCard(d, row, ddata, mil)).join("")}</div>`

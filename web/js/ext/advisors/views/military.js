@@ -1,7 +1,7 @@
 // Military advisor ("General"): DoD installations and ranges (MIRTA), troops by state (DMDC), defense dollars by state
 // (OLDCC), garrison metros, and veterans and armed-forces residents by county (ACS, counties.json).
 import { esc, fin, el as mk } from "../core/util.js";
-import { int, pct, money, count3, dollars } from "../core/fmt.js";
+import { int, pct, money, count3, moneyFull } from "../core/fmt.js";
 import { stackedBars, sizeLegend, swatchLegend } from "../core/charts.js";
 import { createTable } from "../core/table.js";
 import { section, tiles, chips, segmented, mapPicker, sourcesHtml } from "../core/view.js";
@@ -180,7 +180,7 @@ export async function mount(ctx) {
       parts: (s) => ({ contracts: s.spending?.contracts, payroll: s.spending?.payroll, grants: s.spending?.grants }),
       total: (s) => s.spending?.total, fmt: money,
     },
-    perres: { keys: [{ key: "v", label: "$ per resident", color: "#d9a457" }], parts: (s) => ({ v: s.spending?.per_resident }), total: (s) => s.spending?.per_resident, fmt: dollars },
+    perres: { keys: [{ key: "v", label: "$ per resident", color: "#d9a457" }], parts: (s) => ({ v: s.spending?.per_resident }), total: (s) => s.spending?.per_resident, fmt: moneyFull },
     gdp: { keys: [{ key: "v", label: "Share of state GDP", color: "#c46a4f" }], parts: (s) => ({ v: s.spending?.pct_gdp }), total: (s) => s.spending?.pct_gdp, fmt: (v) => pct(v) },
   };
   const milStates = Object.entries(mil.states || {}).filter(([, s]) => s);
@@ -218,7 +218,7 @@ export async function mount(ctx) {
       <h4 class="adv-h4">${esc(stateName(abbr))}</h4>
       ${tiles([
         { label: "Active duty", value: p ? int(p.active?.total) : "–", sub: p ? `${int(p.guard_reserve?.total)} Guard & Reserve` : "no DMDC figure" },
-        { label: "Defense $", value: sp ? money(sp.total) : "–", sub: sp ? `${pct(sp.pct_gdp)} of GDP · ${dollars(sp.per_resident)}/resident` : "no OLDCC figure" },
+        { label: "Defense $", value: sp ? money(sp.total) : "–", sub: sp ? `${pct(sp.pct_gdp)} of GDP · ${moneyFull(sp.per_resident)}/resident` : "no OLDCC figure" },
         { label: "Installations", value: int(nInst), sub: "MIRTA sites filed here" },
       ])}
       ${p ? `<p class="adv-note"><b>Active duty by service:</b> ${branch.filter(([, v]) => fin(v) && v > 0).map(([k, v]) => `${esc(k)} ${int(v)}`).join(" · ")}. DoD civilians: ${int(p.civilian?.total)}.</p>` : ""}

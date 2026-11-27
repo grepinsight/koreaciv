@@ -3,6 +3,8 @@
 import { makeGrid, hash01 } from "./hex.js";
 import { V1_TERRAIN, resolveTables, elevColor, OCEAN_DEEP } from "./terrain.js";
 import { css, mix, shade, desaturate, rampColor, parseHex, STATE_PALETTE } from "./color.js";
+import { SERIF } from "./fonts.js";
+import { CAPITAL_CITY_ID } from "./locale.js";
 
 export const WATER = -1;
 export const FOREIGN = -2;
@@ -80,7 +82,7 @@ export function prepareWorld(world, cities, extras = {}) {
       else coastLines.push(...seg);
     }
   }
-  // Foreign coasts too (for foam around Canada / Mexico).
+  // Foreign coasts too (for foam around the neighbouring countries).
   const foreignCoast = [];
   for (let i = 0; i < n; i++) {
     if (owner[i] !== FOREIGN) continue;
@@ -97,8 +99,12 @@ export function prepareWorld(world, cities, extras = {}) {
   const cityByCell = new Map();
   for (const c of cities) if (c.cell != null && !cityByCell.has(c.cell)) cityByCell.set(c.cell, c);
 
+  // Map units per km (world.json projection.scale). The grid, the camera and all the art work in map units; only
+  // text that states a real distance or area converts, through hexKm and hexAreaKm2.
+  const unitsPerKm = world.projection?.scale > 0 ? world.projection.scale : 1;
+  const hexKm = grid.R / unitsPerKm;
   const prepared = {
-    raw: world, version: v2 ? 2 : 1, grid, water, relief, cover, pct, tables, shadeK, stateColor, bands,
+    raw: world, version: v2 ? 2 : 1, grid, unitsPerKm, hexKm, hexAreaKm2: ((3 * Math.sqrt(3)) / 2) * hexKm * hexKm, water, relief, cover, pct, tables, shadeK, stateColor, bands,
     stateLines, nationLines, coastLines, foreignCoast, cityByCell, coverRGB: null, stateLabels: null,
     resources: null, terrainColors: null, colors: null, rgb: null, dim: null,
   };
@@ -110,7 +116,7 @@ export function prepareWorld(world, cities, extras = {}) {
   return prepared;
 }
 
-export const isCapital = (city) => (city.capital != null ? !!city.capital : city.id === "47900");
+export const isCapital = (city) => (city.capital != null ? !!city.capital : city.id === CAPITAL_CITY_ID);
 
 // --- tile colours ---------------------------------------------------------------------------------------------
 
@@ -258,7 +264,7 @@ function computeStateLabels(w) {
   for (let s = 0; s < states.length; s++) {
     const a = best[s];
     if (a < 0) continue;
-    // PCA over the connected part that holds the anchor (Michigan's Lower Peninsula, not both).
+    // PCA over the connected part that holds the anchor (a mainland, not the mainland plus its islands).
     let sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0, m = 0;
     const part = [a];
     seen[a] = 1;
@@ -301,30 +307,39 @@ function computeStateLabels(w) {
       return pick;
     };
     let pick = bestFit(name);
-    // Names that cannot be set at a readable size fall back to the postal code (capped, so it stays modest).
-    if (pick.size < 18 && states[s].abbr) {
+    // Names that cannot be set at a readable size fall back to the short name (capped, so it stays modest).
+    const short = pick.size < 18 && !!states[s].abbr;
+    if (short) {
       pick = bestFit(states[s].abbr);
       pick.size = Math.min(pick.size, 40);
     }
-    labels.push({ state: s, text: pick.text, x: pick.x, y: pick.y, angle: pick.angle, size: pick.size, depth: dist[a] });
+    labels.push({
+      state: s, text: pick.text, x: pick.x, y: pick.y, angle: pick.angle, size: pick.size, depth: dist[a],
+      short, em: labelEm(pick.text), spacing: labelSpacing(pick.text),
+    });
   }
   return labels;
 }
 
-// State-name letter spacing (fraction of the font size); map.js draws with the same values.
-export const LABEL_FONT = '"Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif';
-export const LABEL_SPACING = 0.32;
+export const LABEL_FONT = SERIF;
+const HANGUL = /[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]/;
+/**
+ * State-name letter spacing (fraction of the font size); map.js draws with the label's own value. Latin capitals
+ * are tracked wide; Hangul syllables are full-width squares that already read apart, so they get much less.
+ */
+const labelSpacing = (text) => (HANGUL.test(text) ? 0.14 : 0.32);
 let measureCtx = null;
-/** Width of `text` in em at LABEL_FONT with LABEL_SPACING between letters (falls back to an estimate). */
+/** Width of `text` in em at LABEL_FONT with its letter spacing (falls back to an estimate). */
 function labelEm(text) {
+  const chars = [...text], gaps = labelSpacing(text) * (chars.length - 1);
   try {
     measureCtx ??= document.createElement("canvas").getContext("2d");
     measureCtx.font = `100px ${LABEL_FONT}`;
     let wsum = 0;
-    for (const ch of text) wsum += measureCtx.measureText(ch).width;
-    return wsum / 100 + LABEL_SPACING * (text.length - 1);
+    for (const ch of chars) wsum += measureCtx.measureText(ch).width;
+    return wsum / 100 + gaps;
   } catch {
-    return text.length * 1.02;
+    return chars.length * (HANGUL.test(text) ? 1 : 0.7) + gaps;
   }
 }
 
@@ -335,6 +350,7 @@ function fitAlong(w, s, a, ang, text, cap) {
   const { grid } = w, owner = w.raw.owner;
   const ux = Math.cos(ang), uy = Math.sin(ang), nx = -uy, ny = ux;
   const em = labelEm(text);
+  const halfH = HANGUL.test(text) ? 0.46 : 0.36; // half the height of a Hangul syllable / a serif capital, in em
   const step = grid.H * 0.25;
   const inside = (x, y) => {
     const i = grid.cellAt(x, y);
@@ -347,7 +363,7 @@ function fitAlong(w, s, a, ang, text, cap) {
   };
   let x = grid.cx(a), y = grid.cy(a), size = cap;
   for (let it = 0; it < 4; it++) {
-    const h = 0.36 * size; // half the cap height of a serif capital
+    const h = halfH * size;
     let lo = Infinity, hi = Infinity;
     for (const off of [0, -h, h]) {
       const px = x + nx * off, py = y + ny * off;

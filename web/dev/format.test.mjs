@@ -1,0 +1,67 @@
+// Pure-logic checks for the number formats and the search matcher. Run: node web/dev/format.test.mjs
+import assert from "node:assert/strict";
+import { compact, popShort, money, moneyBare, moneyFull, setCurrency, isMoney, yieldValue, yieldBare } from "../js/format.js";
+import { normalize, matchScore } from "../js/app/searchText.js";
+
+const eq = (got, want) => assert.equal(got, want);
+
+eq(money(2404e12, "krw"), "₩2,404조");
+eq(money(512e12, "krw"), "₩512조");
+eq(money(8300e8, "krw"), "₩8,300억");
+eq(money(12.34e12, "krw"), "₩12.3조");
+eq(money(3e12, "krw"), "₩3조");
+eq(money(9999.6e8, "krw"), "₩1조", "rounds into the next unit instead of printing 10,000억");
+eq(money(99.97e12, "krw"), "₩100조");
+eq(money(4.5e8, "krw"), "₩4.5억");
+eq(money(42150000, "krw"), "₩4,215만");
+eq(money(650000, "krw"), "₩65만");
+eq(money(99996000, "krw"), "₩1억");
+eq(money(8500, "krw"), "₩8,500");
+eq(money(-512e12, "krw"), "-₩512조");
+eq(money(null, "krw"), "–");
+eq(moneyBare(512e12, "krw"), "512조");
+eq(moneyFull(2404.1234e12, "krw"), "₩2,404조 1,234억");
+eq(moneyFull(325000000, "krw"), "₩3억 2,500만");
+eq(moneyFull(42150000, "krw"), "₩4,215만");
+eq(moneyFull(1e12 - 1e3, "krw"), "₩1조");
+eq(moneyFull(3e8, "krw"), "₩3억");
+
+eq(money(29298013000000, "usd"), "$29.3T");
+eq(moneyFull(84780, "usd"), "$84,780");
+eq(moneyBare(2442500140000, "usd"), "2.44T");
+
+assert.ok(isMoney("krw") && isMoney("usd") && !isMoney("people") && !isMoney(undefined) && !isMoney("toString"));
+eq(yieldValue({ unit: "krw" }, 512e12), "₩512조");
+eq(yieldValue({ unit: "jobs" }, 1728726), "1.7M");
+eq(yieldBare({ unit: "krw" }, 8300e8), "8,300억");
+
+setCurrency("usd");
+eq(money(84780), "$84.8K");
+setCurrency("nonsense");
+eq(money(84780), "$84.8K", "an unknown unit leaves the currency alone");
+setCurrency("krw");
+eq(money(84780), "₩8.5만");
+
+eq(compact(999600), "1.0M");
+eq(compact(1234), "1.2K");
+eq(compact(9400000), "9.4M");
+eq(popShort(999600), "1.0M");
+eq(popShort(9668465), "9.7M");
+eq(popShort(51000000), "51M");
+
+const entry = (name, full = "", abbr = "") => ({ n: normalize(name), full: normalize(full), abbr: normalize(abbr) });
+const hit = (e, q) => matchScore(e, normalize(q));
+eq(hit(entry("서울"), "서울"), 0);
+eq(hit(entry("수원", "경기도 수원시"), "수원"), 0);
+eq(hit(entry("수원시"), "수원"), 1);
+eq(hit(entry("수원"), "수"), 1, "a bare syllable is a prefix of the next one");
+eq(hit(entry("순천"), "수"), 1, "and of a syllable that adds a final consonant");
+eq(hit(entry("서울특별시", "", "서울"), "서울"), 0, "a 시도 matches by its short name");
+eq(hit(entry("평창", "강원특별자치도 평창군"), "강원"), 3);
+eq(hit(entry("부산"), "서울"), -1);
+eq(hit(entry("San José"), "san jose"), 0);
+eq(hit(entry("New York", "New York-Newark-Jersey City, NY-NJ Metro Area"), "york"), 2);
+eq(hit(entry("Texas", "", "TX"), "tx"), 0);
+eq(normalize("  St. Louis, MO–IL "), "st louis mo il");
+
+console.log("format and search: all checks passed");

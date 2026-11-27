@@ -61,15 +61,15 @@ export function buildData(app) {
   const srcTitle = new Map(sources.map((s) => [s.id, s]));
   const nat = nation.nation || {};
   const vintage = nation.vintage || "ACS 1-year";
-  const countyVintage = counties?.vintage || "ACS 5-year";
+  const countyVintage = counties?.vintage || "";
 
   // --- fields ---------------------------------------------------------------------------------------------------
   const F = (key, label, format, o = {}) => ({ key, label, format, unit: o.unit || null, higher_is: o.higher_is || "neutral", source: o.source || "", description: o.description || "", lens: o.lens || null, group: o.group || "Economy", derived: !!o.derived });
   const econFields = (src) => [
     F("population", "Population", "int", { unit: "people", source: src, group: "People", description: `Residents (${vintage}, B01003).`, lens: "density" }),
     F("growth", "Growth", "signed", { unit: "population change", higher_is: "neutral", source: "pep_population", group: "People", description: `Population change ${(nat.growth_years || []).join("–")} (Census population estimates, same borders both years).` }),
-    F("gdp", "GDP", "money", { unit: "$ per year", source: "bea_gdp", description: `${nation.gdp_vintage || "BEA"}: GDP in current dollars, counted where the work is done.` }),
-    F("gdp_pc", "GDP per person", "usd", { unit: "$ per resident", higher_is: "good", source: "bea_gdp", description: "GDP ÷ residents (BEA GDP year ÷ ACS population year)." }),
+    F("gdp", "GDP", "money", { unit: "$ per year", source: "bea_gdp", description: `${nation.gdp_vintage || "GRDP"}: GDP in current prices, counted where the work is done.` }),
+    F("gdp_pc", "GDP per person", "usd", { unit: "per resident", higher_is: "good", source: "bea_gdp", description: "GDP ÷ residents (BEA GDP year ÷ ACS population year)." }),
     F("median_income", "Income", "usd", { unit: "median household income", higher_is: "good", source: src, group: "Prosperity", description: `Median household income (${vintage}).`, lens: "income" }),
     F("median_rent", "Rent", "usd", { unit: "median gross rent / month", source: src, group: "Prosperity", description: `Median gross rent per month (${vintage}).` }),
     F("home_value", "Home value", "usd", { unit: "median home value", source: src, group: "Prosperity", description: `Median value of owner-occupied homes (${vintage}).`, lens: "home" }),
@@ -242,11 +242,11 @@ export function buildData(app) {
     // Counties smaller than a hex own no cell: counties.json `cell` (the hex nearest the county's centre) stands in.
     const cellsOfRow = (r) => countyCells.get(r.ref) || (Number.isInteger(r.v.cell) ? [r.v.cell] : []);
     const fields = counties.fields.filter((f) => f.key !== "cbsa" && f.key !== "geoid" && f.key !== "cell").map((f) => ({
-      ...F(f.key, f.key === "name" ? "County" : f.label, f.format, { unit: f.unit, higher_is: f.higher_is, source: f.source, description: f.description, lens: COUNTY_LENS[f.key], group: groupOf(f.key) }),
+      ...F(f.key, f.key === "name" ? "시군구" : f.label, f.format, { unit: f.unit, higher_is: f.higher_is, source: f.source, description: f.description, lens: COUNTY_LENS[f.key], group: groupOf(f.key) }),
     }));
-    fields.splice(2, 0, F("metro", "Metro", "text", { group: "Name", description: "The metro or micro area the county belongs to (OMB), if it is on the map." }));
+    fields.splice(2, 0, F("metro", "Metro", "text", { group: "Name", description: "The city the 시군구 belongs to, if it is on the map." }));
     counties_ = makeLevel({
-      id: "counties", label: "Counties", noun: "county",
+      id: "counties", label: "시군구", noun: "시군구",
       rows: countyRows, fields,
       highlight: (rows) => {
         const cells = new Set();
@@ -281,9 +281,9 @@ export function buildData(app) {
   };
 }
 
-/** "Los Angeles County" → "Los Angeles Co.", "Orleans Parish" → "Orleans Par." (tables and chart labels). */
+/** The name used in tables and chart labels. Hangul 시군구 names are short already, so nothing is abbreviated. */
 export function shortCounty(name) {
-  return String(name || "").replace(/ County$/, " Co.").replace(/ Parish$/, " Par.");
+  return String(name || "");
 }
 
 function groupOf(k) {

@@ -1,5 +1,21 @@
-export function compact(n) {
-  if (n == null || Number.isNaN(n)) return "–";
+// Number formatting. Counts read in K / M / B (the interface is English); money reads in the data's own currency,
+// and won reads in 만 / 억 / 조 because Western thousands make won amounts unreadable (2,404조, not 2.4Q).
+
+const group = (n) => Math.round(n).toLocaleString("en-US");
+const trim0 = (s) => s.replace(/\.0$/, "");
+
+const COUNT_STEPS = [[1e12, "T"], [1e9, "B"], [1e6, "M"], [1e3, "K"]];
+
+// A value that rounds up to 1000 of its unit prints as 1 of the next one ("1.0M", never "1000K").
+function rollover(n, fmt) {
+  const s = fmt(n);
+  const m = /^-?1000(?:\.0+)?([KMB])$/.exec(s);
+  if (!m) return s;
+  const i = COUNT_STEPS.findIndex(([, u]) => u === m[1]);
+  return fmt(Math.sign(n) * COUNT_STEPS[i - 1][0]);
+}
+
+function compactRaw(n) {
   const a = Math.abs(n);
   if (a >= 1e12) return (n / 1e12).toFixed(a >= 1e13 ? 1 : 2) + "T";
   if (a >= 1e9) return (n / 1e9).toFixed(a >= 1e11 ? 0 : 1) + "B";
@@ -8,19 +24,94 @@ export function compact(n) {
   return String(Math.round(n));
 }
 
-export const money = (n) => (n == null ? "–" : "$" + compact(n));
-export const dollars = (n) => (n == null ? "–" : "$" + Math.round(n).toLocaleString("en-US"));
-export const int = (n) => (n == null ? "–" : Math.round(n).toLocaleString("en-US"));
-export const pct = (x, d = 1) => (x == null ? "–" : (x * 100).toFixed(d) + "%");
-
-export function yieldValue(y, v) {
-  return y.unit === "usd" ? money(v) : compact(v);
+export function compact(n) {
+  if (n == null || Number.isNaN(n)) return "–";
+  return rollover(n, compactRaw);
 }
 
-export function popShort(n) {
+function popRaw(n) {
   if (n >= 1e7) return Math.round(n / 1e6) + "M";
   if (n >= 1e6) return (n / 1e6).toFixed(1) + "M";
   return Math.round(n / 1e3) + "K";
+}
+export const popShort = (n) => rollover(n, popRaw);
+
+export const int = (n) => (n == null ? "–" : group(n));
+export const pct = (x, d = 1) => (x == null ? "–" : (x * 100).toFixed(d) + "%");
+
+// --- money ----------------------------------------------------------------------------------------------------
+
+// Won, rounded to the unit a reader would say aloud: 2,404조, 12.3조, 8,300억, 4,215만. Each step rounds first and
+// then picks its unit, so 9,999.6억 reads 1조 and not 10,000억.
+function wonShort(a) {
+  if (a < 1e4) return group(a);
+  const man = a / 1e4;
+  if (Math.round(man) < 1e4) return man < 10 ? trim0(man.toFixed(1)) + "만" : group(man) + "만";
+  const eok = a / 1e8;
+  if (Math.round(eok) < 1e4) return eok < 10 ? trim0(eok.toFixed(1)) + "억" : group(eok) + "억";
+  const jo = a / 1e12;
+  return jo < 99.95 ? trim0(jo.toFixed(1)) + "조" : group(jo) + "조";
+}
+
+// Won to two units, for exact figures in tooltips and stat rows: 2,404조 1,234억, 3억 2,500만, 4,215만.
+function wonLong(a) {
+  const split = (big, small, bigName, smallName) => {
+    let hi = Math.floor(a / big), lo = Math.round((a - hi * big) / small);
+    if (lo >= big / small) { hi += 1; lo = 0; }
+    return group(hi) + bigName + (lo ? ` ${group(lo)}${smallName}` : "");
+  };
+  if (a >= 1e12 - 5e7) return split(1e12, 1e8, "조", "억");
+  if (a >= 1e8 - 5e3) return split(1e8, 1e4, "억", "만");
+  return wonShort(a);
+}
+
+const CURRENCIES = {
+  usd: { sign: "$", short: (a) => compact(a), long: (a) => group(a) },
+  krw: { sign: "₩", short: wonShort, long: wonLong },
+};
+
+let active = CURRENCIES.krw;
+
+/** True for a yield unit or a lens format that names a currency ("usd", "krw"). */
+export const isMoney = (unit) => Object.hasOwn(CURRENCIES, unit ?? "");
+
+/** The currency that money values without a unit of their own are shown in (median income, GDP per person...). */
+export function setCurrency(unit) {
+  if (isMoney(unit)) active = CURRENCIES[unit];
+}
+
+const currency = (unit) => (isMoney(unit) ? CURRENCIES[unit] : active);
+const signed = (n, body) => (n < 0 ? "-" : "") + body;
+
+export const currencySign = (unit) => currency(unit).sign;
+
+/** Rounded money with its sign: $29.3T, ₩2,404조. `unit` is a currency id; without one the active currency is used. */
+export function money(n, unit) {
+  if (n == null || Number.isNaN(n)) return "–";
+  const c = currency(unit);
+  return signed(n, c.sign + c.short(Math.abs(n)));
+}
+
+/** Money without the currency sign, for places where an icon already says it is money (banner yield rows). */
+export function moneyBare(n, unit) {
+  if (n == null || Number.isNaN(n)) return "–";
+  return signed(n, currency(unit).short(Math.abs(n)));
+}
+
+/** Money at full precision: $84,780, ₩4,215만, ₩3억 2,500만. */
+export function moneyFull(n, unit) {
+  if (n == null || Number.isNaN(n)) return "–";
+  const c = currency(unit);
+  return signed(n, c.sign + c.long(Math.abs(n)));
+}
+
+export function yieldValue(y, v) {
+  return isMoney(y.unit) ? money(v, y.unit) : compact(v);
+}
+
+/** A yield as it reads beside its own icon: money drops its sign. */
+export function yieldBare(y, v) {
+  return isMoney(y.unit) ? moneyBare(v, y.unit) : compact(v);
 }
 
 export const esc = (s) =>

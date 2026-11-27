@@ -6,9 +6,8 @@ import { drawIcon, hasIcon } from "../../icons.js";
 import { compact } from "./fmt.js";
 import { css } from "../../color.js";
 import { LAND, resourceValue } from "./model.js";
+import { SERIF, SANS } from "../../fonts.js";
 
-const SANS = "-apple-system, 'Segoe UI', system-ui, sans-serif";
-const SERIF = '"Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif';
 const reduced = (() => {
   try { return matchMedia("(prefers-reduced-motion: reduce)"); } catch { return { matches: false }; }
 })();

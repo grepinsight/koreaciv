@@ -36,7 +36,6 @@ export const LAND = [
 ];
 
 const sum = (o) => Object.values(o || {}).reduce((a, v) => a + (Number.isFinite(v) ? v : 0), 0);
-const HEX_AREA = (R) => (3 * Math.sqrt(3) / 2) * R * R; // km² of one hex
 
 /** Industries by jobs (ACS C24030, where residents work) with location quotients vs the nation. */
 export function jobIndustries(city, nation) {
@@ -140,7 +139,7 @@ export function buildModel(app, city) {
 
   // Per-hex tile yields.
   const density = lenses?.lenses?.find((l) => l.id === "density");
-  const area = HEX_AREA(grid.R);
+  const area = w.hexAreaKm2;
   const tiles = footprint.map((cell) => {
     const d = density?.values?.[cell];
     return {

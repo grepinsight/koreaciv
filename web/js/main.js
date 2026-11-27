@@ -19,6 +19,8 @@ import { resourceFilterSig, layerActive, layerError, Z as LAYER_Z } from "./rend
 import { installExtensions } from "./ext/index.js";
 import { initShare } from "./app/share.js";
 import { initHelp } from "./app/help.js";
+import { setCurrency, isMoney } from "./format.js";
+import { NATION, PRODUCT, TERMS } from "./locale.js";
 
 const { drawStatic, drawOverlay, OCEAN_BG } = mapRender;
 
@@ -33,8 +35,20 @@ async function loadJSON(name, optional = false) {
   }
 }
 
-// Optional data files (docs/DATA_CONTRACTS.md). Small map-layer files are fetched right after the first frame; the
-// others only when something asks for them (app.loadData(name)). A missing file (404) loads as null.
+// Only world.json is required: the map draws from it alone. Every other file is optional, and a missing one is a
+// handled state decided here, not at each use. The files read before the first frame fall back to the empty value
+// below, so the code that reads app.data.cities or app.data.nation needs no null checks; anything that should hide
+// itself without a file asks app.hasData(name). Small map-layer files are fetched right after the first frame, the
+// rest only when something asks for them (app.loadData(name)); those load as null when missing.
+const START_DATA = {
+  cities: () => [],
+  nation: () => ({ vintage: "", year: null, nation: {}, yields: [], industries: {} }),
+  lenses: () => ({ vintage: "", groups: [], lenses: [] }),
+  sources: () => [],
+  resources: () => null,
+  states: () => null,
+};
+const START_SHAPE = { cities: Array.isArray, lenses: (d) => Array.isArray(d?.lenses), sources: Array.isArray, states: Array.isArray };
 const EAGER_DATA = ["infrastructure", "military", "wonders", "trade"];
 const DATA_NAME = /^[a-z0-9_-]+$/;
 
@@ -50,18 +64,27 @@ const SELECT_ANIM_MS = 33; // ~30 fps while a state's border highlight animates
 const isMobile = () => matchMedia("(max-width: 700px)").matches;
 
 async function main() {
-  const [world, cities, nation, lenses, sources, resources, statesData] = await Promise.all([
-    loadJSON("world"), loadJSON("cities"), loadJSON("nation"),
-    loadJSON("lenses", true), loadJSON("sources", true), loadJSON("resources", true), loadJSON("states", true),
-  ]);
-  const lensFile = lenses && Array.isArray(lenses.lenses) ? lenses : { vintage: "", groups: [], lenses: [] };
+  const startNames = Object.keys(START_DATA);
+  const [world, ...startFiles] = await Promise.all([loadJSON("world"), ...startNames.map((n) => loadJSON(n, true))]);
+  const missing = new Set(); // start files that are absent or not in their expected form
+  const start = {};
+  startNames.forEach((name, k) => {
+    const d = startFiles[k];
+    const ok = d != null && (START_SHAPE[name]?.(d) ?? true);
+    if (!ok) missing.add(name);
+    start[name] = ok ? d : START_DATA[name]();
+  });
+  const { cities, nation, sources, resources, states } = start;
+  const lensFile = start.lenses;
+  nation.nation ??= {};
+  nation.yields ??= [];
+  setCurrency(nation.yields.find((y) => isMoney(y.unit))?.unit);
   const w = prepareWorld(world, cities, { resources });
   const state = {
     cities, lens: null, band: null, hoverCell: -1, selectedCity: null, selectedState: null, showResources: !!w.resources,
     highlight: null, // {cells?, cities?, states?, resources?, dimOthers?, color?} (render/overlays.js)
     resourceFilter: null, // {types?: Set<typeId>, minValue?: number}
   };
-  const states = Array.isArray(statesData) ? statesData : null;
   const lensById = new Map(lensFile.lenses.map((l) => [l.id, l]));
   const cityById = new Map(cities.map((c) => [c.id, c]));
   const overlays = []; // app.registerOverlay(), sorted by z
@@ -96,7 +119,7 @@ async function main() {
     requestDraw();
     url.schedule();
   });
-  const pedia = initPedia({ world, nation, lenses: lensFile, sources: sources || [], w, resources, states });
+  const pedia = initPedia({ world, nation, lenses: lensFile, sources, w, resources, states, missing });
   const help = initHelp();
 
   // --- static layer cache ----------------------------------------------------------------------------------------
@@ -290,7 +313,7 @@ async function main() {
   // --- view ----------------------------------------------------------------------------------------------------
   // Home view: the land's bounding box framed in the visible area (below the top bar, above the mobile dock), with
   // extra room left and right so the coastal city banners (~120 px, centred on the city) are not clipped.
-  const HOME_M = 190; // fallback frame if the world has no owned cells: world.json margin is 200 km
+  const HOME_M = 190; // fallback frame if the world has no owned cells (map units; the original margin was 200)
   const HOME_PAD_X = 92;
   const HOME_PAD_Y = 26;
   const landBox = (() => {
@@ -309,7 +332,7 @@ async function main() {
   })();
   // Portrait phones: the whole country would be a thin strip between big bands of fog, so start closer in.
   const isPortraitPhone = () => cam.w <= 700 && cam.h > cam.w * 1.15;
-  const PORTRAIT_ZOOM = 1.3; // the country fills the width (Maine and Washington crop a little; banners stay on screen)
+  const PORTRAIT_ZOOM = 1.3; // the country fills the width (its far corners crop a little; banners stay on screen)
   // The scale that frames the whole land in the visible area (URL zoom levels are relative to it).
   const fitIn = (a, padFrac = 0.1) => {
     const padX = Math.min(HOME_PAD_X, (a.x1 - a.x0) * padFrac);
@@ -491,7 +514,7 @@ async function main() {
 
   // --- lens ------------------------------------------------------------------------------------------------------
   const dock = initLensDock({
-    lenses: lensFile, sources: sources || [], w,
+    lenses: lensFile, sources, w,
     onPick: (lens) => setLens(lens),
     onBand: (band) => setBand(band),
   });
@@ -530,10 +553,10 @@ async function main() {
     announceEl.textContent = "";
     setTimeout(() => (announceEl.textContent = text), 30);
   };
-  const stateName = (idx) => states?.[idx]?.name || w.raw.states[idx]?.name || "State";
+  const stateName = (idx) => states?.[idx]?.name || w.raw.states[idx]?.name || TERMS.state;
 
   function describeCanvas() {
-    const parts = ["Hex map of the contiguous United States", state.lens ? `coloured by the ${state.lens.name} lens` : "showing terrain"];
+    const parts = [`Hex map of ${NATION.name}`, state.lens ? `coloured by the ${state.lens.name} lens` : "showing terrain"];
     if (state.selectedCity) parts.push(`${state.selectedCity.name} selected`);
     else if (state.selectedState != null) parts.push(`${stateName(state.selectedState)} selected`);
     canvas.setAttribute("aria-label", parts.join(", "));
@@ -594,8 +617,8 @@ async function main() {
   installSheetSwipe(() => clearSelection());
 
   // --- URL state -------------------------------------------------------------------------------------------------
-  // #state= accepts a FIPS code ("48", "6"), a postal code ("TX", "tx") or a name ("Texas"). Links keep the form
-  // they were opened with; the app itself writes FIPS.
+  // #state= accepts a 시도 code ("11", "41"), a short name ("서울") or a full name ("경기도"). Links keep the form
+  // they were opened with; the app itself writes the code.
   function stateFromHash(ref) {
     const t = String(ref ?? "").trim();
     if (!t) return -1;
@@ -779,14 +802,14 @@ async function main() {
     selection: state.selectedCity ? { kind: "city", name: state.selectedCity.name }
       : state.selectedState != null ? { kind: "state", name: stateName(state.selectedState) } : null,
   });
-  const slug = (s) => String(s).toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const slug = (s) => String(s).toLowerCase().normalize("NFC").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
   const share = initShare({
     button: document.getElementById("btn-share"),
     getInfo: shareInfo,
     beforeCopy: () => url.flush(),
     fileName: () => {
       const sel = shareInfo().selection;
-      return `united-states-${state.lens?.id || "terrain"}${sel ? "-" + slug(sel.name) : ""}.png`;
+      return `${PRODUCT}-${state.lens?.id || "terrain"}${sel ? "-" + slug(sel.name) : ""}.png`;
     },
     onToast: toast,
   });
@@ -1138,6 +1161,7 @@ async function main() {
   const dataLoads = new Map(); // name → Promise<data | null>
   function loadData(name) {
     if (!DATA_NAME.test(String(name))) return Promise.reject(new Error(`loadData: bad name "${name}"`));
+    if (name in start) return Promise.resolve(missing.has(name) ? null : start[name]);
     if (!dataLoads.has(name)) {
       dataLoads.set(name, loadJSON(name, true).then((d) => {
         app.data[name] = d ?? null;
@@ -1168,8 +1192,11 @@ async function main() {
   }
   Object.assign(app, {
     // data. Optional files arrive via loadData(name) (and the "data" event); see docs/DATA_CONTRACTS.md.
-    data: { world, cities, states, nation, lenses: lensFile, resources, sources: sources || [], counties: null },
+    data: { world, cities, states, nation, lenses: lensFile, resources, sources, counties: null },
     loadData,
+    // Whether a data file exists, for anything that should not appear without it (a menu entry, a layer switch, an
+    // advisor). Start files answer at once; the others answer when their fetch settles.
+    hasData: (name) => loadData(name).then((d) => d != null, () => false),
     loadCounties: () => loadData("counties"),
     w, cam, state, cityById, lensById,
     // drawing
@@ -1254,7 +1281,7 @@ async function main() {
   window.__app = app;
 
   // --- go --------------------------------------------------------------------------------------------------------
-  renderTopbar(nation);
+  if (!missing.has("nation")) renderTopbar(nation);
   resize();
   setLens(null);
   dock.render(null, null);

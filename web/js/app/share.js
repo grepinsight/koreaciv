@@ -1,11 +1,13 @@
 // Share popover: copy a link to the current view, or download a 1600×900 PNG of it with a caption strip.
 import { drawIcon, hasIcon } from "../icons.js";
 import { icon } from "../ui/icon.js";
+import { SERIF, SANS } from "../fonts.js";
+import { NATION, PRODUCT, TERMS } from "../locale.js";
 
-// The address printed on shared images. Set it to the published site (e.g. "example.com/us-atlas"); when left
-// empty, the page's own host and path are used, except on a local dev server, where SITE_FALLBACK is printed.
-export const SITE_URL = "karpathy.ai/usaciv";
-const SITE_FALLBACK = "usaciv";
+// The address printed on shared images. Empty (this build has no public site): the page's own host and path are
+// used, except on a local dev server, where SITE_FALLBACK is printed.
+export const SITE_URL = "";
+const SITE_FALLBACK = PRODUCT;
 
 export function siteLabel() {
   if (SITE_URL) return SITE_URL;
@@ -23,9 +25,7 @@ export function siteLabel() {
 export const IMG_W = 1600;
 export const IMG_H = 900;
 export const CAPTION_H = 118;
-const SERIF = '"Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif';
-const SANS = '-apple-system, "Segoe UI", system-ui, sans-serif';
-const CREDIT = "Data: Census ACS, BEA, NOAA, USGS/MRLC, EIA, Natural Earth";
+const CREDIT = "Data: MOIS, KOSIS, NOAA ETOPO, NASA MODIS, OpenStreetMap, Natural Earth";
 
 async function copyText(text) {
   try {
@@ -107,15 +107,15 @@ export function composeImage(info, { height = IMG_H } = {}) {
   ctx.fill();
   ctx.beginPath();
   ctx.arc(ex, cy, 24.5, 0, Math.PI * 2);
-  ctx.fillStyle = "#2a4d8f";
+  ctx.fillStyle = "#0047a0";
   ctx.fill();
-  star(ctx, ex, cy + 1, 14, 6, "#f8f0d8");
+  taegeukTop(ctx, ex, cy, 24.5, "#cd2e3a");
 
   ctx.textBaseline = "alphabetic";
   ctx.fillStyle = "#ecd08e";
   ctx.font = `bold 36px ${SERIF}`;
   spaced(ctx, 5);
-  ctx.fillText("UNITED STATES", 112, cy + 2);
+  ctx.fillText(NATION.name.toUpperCase(), 112, cy + 2);
   spaced(ctx, 0);
   ctx.fillStyle = "#b9ab88";
   ctx.font = `italic 17px ${SERIF}`;
@@ -161,7 +161,7 @@ export function composeImage(info, { height = IMG_H } = {}) {
     ctx.font = `13px ${SANS}`;
     ctx.fillStyle = "#b9ab88";
     spaced(ctx, 2);
-    ctx.fillText(sel.kind === "state" ? "STATE" : "CITY", rx, cy - 30);
+    ctx.fillText(sel.kind === "state" ? TERMS.state : "CITY", rx, cy - 30);
     spaced(ctx, 0);
     ctx.font = `bold 24px ${SERIF}`;
     ctx.fillStyle = "#f3e6c4";
@@ -191,13 +191,12 @@ function fit(ctx, text, maxW) {
   return t + "…";
 }
 
-function star(ctx, x, y, R, r, color) {
+// The red half of a taegeuk over a blue disc of radius R: the upper half, swirled by two half-radius arcs.
+function taegeukTop(ctx, x, y, R, color) {
   ctx.beginPath();
-  for (let i = 0; i < 10; i++) {
-    const a = -Math.PI / 2 + (i * Math.PI) / 5;
-    const rr = i % 2 ? r : R;
-    ctx[i ? "lineTo" : "moveTo"](x + Math.cos(a) * rr, y + Math.sin(a) * rr);
-  }
+  ctx.arc(x, y, R, Math.PI, 0);
+  ctx.arc(x + R / 2, y, R / 2, 0, Math.PI);
+  ctx.arc(x - R / 2, y, R / 2, 0, Math.PI, true);
   ctx.closePath();
   ctx.fillStyle = color;
   ctx.fill();

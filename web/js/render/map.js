@@ -11,12 +11,13 @@
 // (borders, resources, state names, fog, selection). web/dev/art.html shows every art piece side by side.
 import { css, smoothstep } from "../color.js";
 import { OCEAN_DEEP_CSS } from "../terrain.js";
-import { LABEL_FONT, LABEL_SPACING, stateIndex, stateOutline } from "../world.js";
+import { LABEL_FONT, stateIndex, stateOutline } from "../world.js";
 import { drawIcon, hasIcon } from "../icons.js";
 import { drawTerrainGlyphs, GLYPHS_MIN_RPX } from "./art/terrain.js";
 import { drawCityTile, cityTileVisible, cityIsDot, metroSpill } from "./art/city.js";
 import { drawWater, drawRivers, strokeSegs } from "./art/water.js";
 import { lodFor } from "./art/lod.js";
+import { SANS } from "../fonts.js";
 
 export const OCEAN_BG = OCEAN_DEEP_CSS;
 export { cityIsDot } from "./art/city.js";
@@ -494,7 +495,7 @@ function drawResources(ctx, vp, w, r0, r1, c0, c1, Rpx, filterSpec = null) {
     ctx.globalAlpha = 1;
   }
 
-  ctx.font = "700 9px -apple-system, system-ui, sans-serif";
+  ctx.font = `700 9px ${SANS}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   for (const [[sx, sy, size], n] of extras) {
@@ -527,7 +528,7 @@ function pill(ctx, x, y, w, h) {
 
 // --- lens band edge ------------------------------------------------------------------------------------------------
 
-// A thin bright line where in-band cells meet dimmed US cells, so the selected range reads as a region.
+// A thin bright line where in-band cells meet dimmed home cells, so the selected range reads as a region.
 function drawBandEdge(ctx, w, r0, r1, c0, c1, s) {
   const { grid, dim } = w;
   const owner = w.raw.owner;
@@ -562,7 +563,7 @@ export function stateLabelAlpha(lbl, Rpx, s) {
   return smoothstep(8, 13, px) * (1 - smoothstep(13, 22, Rpx));
 }
 
-// Cells per state (for sizing postal-code labels of small states). Cached on w.
+// Cells per state (for sizing short-name labels of small states). Cached on w.
 function stateCells(w) {
   if (!w._stateCells) {
     const n = new Int32Array(w.raw.states.length);
@@ -586,23 +587,28 @@ function drawStateLabels(ctx, vp, w, Rpx) {
     let a = stateLabelAlpha(lbl, Rpx, s);
     if (a < 0.02) continue;
     let px = Math.min(lbl.size * s, 110);
-    const abbr = lbl.text.length <= 3;
+    const abbr = lbl.short;
     if (abbr) {
-      // Small states (DE, RI, CT, NJ, MD, DC...): a modest postal code that must fit the state on screen.
+      // Small states: a modest short name that must fit the state on screen.
       const extent = Math.sqrt(cells[lbl.state] || 1) * Rpx * 1.6;
-      px = Math.min(px, 15, extent * 0.42);
+      px = Math.min(px, 15, (extent * 0.65) / lbl.em); // two Latin capitals are about 1.55 em wide, two Hangul syllables 2.2
       if (px < 9) continue;
       a = Math.min(a, smoothstep(9, 11, px));
     }
     const sx = (lbl.x - vp.x0) * s, sy = (lbl.y - vp.y0) * s;
     if (sx < -600 || sy < -200 || sx > vp.cssW + 600 || sy > vp.cssH + 200) continue;
-    // Axis-aligned box of the rotated text (approximate width from the em estimate).
-    const tw = px * (lbl.text.length * 0.78 + LABEL_SPACING * (lbl.text.length - 1)), th = px * 0.8;
-    const c = Math.abs(Math.cos(lbl.angle)), sn = Math.abs(Math.sin(lbl.angle));
-    const bw = (tw * c + th * sn) / 2, bh = (tw * sn + th * c) / 2;
-    const box = [sx - bw, sy - bh, sx + bw, sy + bh];
-    if (placed.some((p) => box[0] < p[2] && p[0] < box[2] && box[1] < p[3] && p[1] < box[3])) continue;
-    placed.push(box);
+    // The text as a row of circles along its baseline. The bounding box of a long tilted name covers its
+    // neighbours' ground too, and would drop a label that does not touch it.
+    const tw = px * lbl.em, rad = px * 0.45;
+    const n = Math.max(1, Math.ceil(tw / (rad * 1.5)));
+    const ux = Math.cos(lbl.angle), uy = Math.sin(lbl.angle);
+    const dots = [];
+    for (let k = 0; k < n; k++) {
+      const t = n === 1 ? 0 : (k / (n - 1) - 0.5) * (tw - 2 * rad);
+      dots.push([sx + ux * t, sy + uy * t, rad]);
+    }
+    if (dots.some(([x, y, r]) => placed.some(([px2, py2, r2]) => (x - px2) ** 2 + (y - py2) ** 2 < (r + r2) ** 2))) continue;
+    placed.push(...dots);
     ctx.save();
     ctx.translate(sx, sy);
     ctx.rotate(lbl.angle);
@@ -610,7 +616,7 @@ function drawStateLabels(ctx, vp, w, Rpx) {
     ctx.lineWidth = Math.max(abbr ? 2.5 : 1.5, px * 0.07);
     ctx.strokeStyle = `rgba(25,18,10,${(abbr ? 0.6 : 0.45) * a})`;
     ctx.fillStyle = `rgba(255,246,222,${(abbr ? 0.8 : 0.72) * a})`;
-    const gap = px * (abbr ? 0.12 : LABEL_SPACING);
+    const gap = px * (abbr ? 0.12 : lbl.spacing);
     if (spaced) {
       ctx.letterSpacing = `${gap.toFixed(1)}px`;
       // letterSpacing also adds space after the last glyph; shift by half of it to stay centred.

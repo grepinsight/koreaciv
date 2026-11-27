@@ -20,12 +20,11 @@
 // blitted, so panning costs one drawImage per banner.
 import { css, luminance, shade } from "../color.js";
 import { drawIcon, hasIcon } from "../icons.js";
-import { compact, popShort } from "../ext/cityView/fmt.js"; // format.js plus a 1000K → 1.0M roll-over fix
+import { popShort, yieldBare } from "../format.js";
 import { isCapital } from "../world.js";
 import { cityIsDot } from "./art/city.js";
+import { SERIF, SANS } from "../fonts.js";
 
-const SERIF = '"Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif';
-const SANS = "-apple-system, system-ui, sans-serif";
 
 // Two layouts: the full plate, and a compact one for the national view where plates crowd each other.
 const LAYOUTS = {
@@ -149,7 +148,7 @@ function measure(ctx, city, yields, nation, L) {
   const capW = Math.ceil(Math.max(L.capMin, popW + chevW + 14));
   ctx.font = L.yieldFont;
   const parts = (yields || []).map((yd) => {
-    const t = compact(city.yields?.[yd.key]);
+    const t = yieldBare(yd, city.yields?.[yd.key]);
     return { yd, t, w: ctx.measureText(t).width };
   });
   const yieldsW = parts.reduce((a, p) => a + L.yieldIcon + 2 + p.w + L.yieldGap, 0) - L.yieldGap;
@@ -557,8 +556,10 @@ function badgeFor(badges, city) {
 }
 
 /** Population floor for a hex radius in screen px: national view shows the big metros, close zoom everything. */
+// The smallest city that gets a banner at each zoom. Tuned to Korea's city sizes: about a dozen cities pass a
+// million, so the national view (Rpx under 5) shows those.
 function popFloor(Rpx) {
-  return Rpx < 5 ? 2e6 : Rpx < 8 ? 7e5 : Rpx < 14 ? 2.5e5 : Rpx < 24 ? 1.5e5 : Rpx < 40 ? 1e5 : Rpx < 70 ? 4e4 : 0;
+  return Rpx < 5 ? 1e6 : Rpx < 8 ? 5e5 : Rpx < 14 ? 2.5e5 : Rpx < 24 ? 1.5e5 : Rpx < 40 ? 1e5 : Rpx < 70 ? 4e4 : 0;
 }
 
 /**
