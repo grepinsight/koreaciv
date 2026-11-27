@@ -5,6 +5,11 @@ import { V1_TERRAIN, resolveTables, elevColor, OCEAN_DEEP } from "./terrain.js";
 import { css, mix, shade, desaturate, rampColor, parseHex, STATE_PALETTE } from "./color.js";
 import { SERIF } from "./fonts.js";
 import { CAPITAL_CITY_ID } from "./locale.js";
+import { lensScale, isNone } from "./lensData.js";
+
+export { lensScale };
+export const LENS_NO_DATA = "#55534d";
+export const LENS_NONE = "#262b33";
 
 export const WATER = -1;
 export const FOREIGN = -2;
@@ -169,17 +174,12 @@ export function terrainColors(w) {
   return rgb;
 }
 
-const NO_DATA = parseHex("#55534d");
+const NO_DATA = parseHex(LENS_NO_DATA);
 const DIM_RGB = [36, 42, 52];
 
-export function lensScale(lens) {
-  const [d0, d1] = lens.domain;
-  if (lens.scale === "log") {
-    const l0 = Math.log(d0), l1 = Math.log(d1);
-    return (v) => (Math.log(Math.max(v, 1e-9)) - l0) / (l1 - l0);
-  }
-  return (v) => (v - d0) / (d1 - d0);
-}
+// "None here" on a count lens (a log scale holding zeros): darker than the ramp's low end, and not the grey of a
+// hex with no value.
+const NONE_RGB = parseHex(LENS_NONE);
 
 // Sets w.rgb / w.colors for the terrain view (lens = null) or a lens. `band` = [t0, t1] in normalised lens
 // units (0..1 along the ramp): cells whose value falls outside it are dimmed, and w.dim[i] is set.
@@ -201,7 +201,7 @@ export function applyLens(w, lens, band = null) {
       }
       const v = lens.values[i];
       const tv = v == null ? null : t(v);
-      let c = tv == null ? NO_DATA : rampColor(stops, tv);
+      let c = tv == null ? NO_DATA : isNone(lens, v) ? NONE_RGB : rampColor(stops, tv);
       if (band && (tv == null || tv < band[0] || tv > band[1])) {
         // Out of band: mostly grey, pushed toward a cool slate so it recedes like fog rather than turning muddy.
         c = mix(desaturate(c, 0.92), DIM_RGB, 0.66);

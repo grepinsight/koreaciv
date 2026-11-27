@@ -1,5 +1,6 @@
 import { Camera } from "./camera.js";
 import { prepareWorld, applyLens, stateIndex } from "./world.js";
+import { createLensCatalogue } from "./lensData.js";
 import * as mapRender from "./render/map.js";
 import { drawBanners } from "./render/banners.js";
 import { renderTopbar } from "./ui/topbar.js";
@@ -30,11 +31,16 @@ applyDom(document);
 
 const { drawStatic, drawOverlay, OCEAN_BG } = mapRender;
 
+/** A parsed file under data/ as it came off the network (its texts still {en, ko}). */
+async function fetchJSON(path) {
+  const r = await fetch(`data/${path}`);
+  if (!r.ok) throw new Error(`data/${path}: HTTP ${r.status}`);
+  return r.json();
+}
+
 async function loadJSON(name, optional = false) {
   try {
-    const r = await fetch(`data/${name}.json`);
-    if (!r.ok) throw new Error(`data/${name}.json: HTTP ${r.status}`);
-    return localize(await r.json());
+    return localize(await fetchJSON(`${name}.json`));
   } catch (err) {
     if (optional) return null;
     throw err;
@@ -46,16 +52,18 @@ async function loadJSON(name, optional = false) {
 // below, so the code that reads app.data.cities or app.data.nation needs no null checks; anything that should hide
 // itself without a file asks app.hasData(name). Small map-layer files are fetched right after the first frame, the
 // rest only when something asks for them (app.loadData(name)); those load as null when missing.
+// The lenses are not among the start files: the first frame is terrain and banners, so the lens file is requested
+// with the others but never waited for, and the dock fills in when it arrives (lensData.js).
 const START_DATA = {
   cities: () => [],
   nation: () => ({ vintage: "", year: null, nation: {}, yields: [], industries: {} }),
-  lenses: () => ({ vintage: "", groups: [], lenses: [] }),
   sources: () => [],
   resources: () => null,
   states: () => null,
   build: () => null, // the build stamp (pipeline/stamp.py): version, commit, build time, changelog
 };
-const START_SHAPE = { cities: Array.isArray, lenses: (d) => Array.isArray(d?.lenses), sources: Array.isArray, states: Array.isArray };
+const START_SHAPE = { cities: Array.isArray, sources: Array.isArray, states: Array.isArray };
+const LENS_FILE = "lenses2.json";
 const EAGER_DATA = ["wonders"]; // 24 KB; roads, rail and hubs (infrastructure) load when the map is first zoomed in (ext/layers)
 const DATA_NAME = /^[a-z0-9_-]+$/;
 
@@ -80,6 +88,7 @@ const isMobile = () => matchMedia("(max-width: 700px)").matches;
 
 async function main() {
   const startNames = Object.keys(START_DATA);
+  const lensLoad = fetchJSON(LENS_FILE).catch(() => null);
   const [world, ...startFiles] = await Promise.all([loadJSON("world"), ...startNames.map((n) => loadJSON(n, true))]);
   const missing = new Set(); // start files that are absent or not in their expected form
   const start = {};
@@ -90,7 +99,6 @@ async function main() {
     start[name] = ok ? d : START_DATA[name]();
   });
   const { cities, nation, sources, resources, states, build } = start;
-  const lensFile = start.lenses;
   nation.nation ??= {};
   nation.yields ??= [];
   setCurrency(nation.yields.find((y) => isMoney(y.unit))?.unit);
@@ -100,7 +108,12 @@ async function main() {
     highlight: null, // {cells?, cities?, states?, resources?, dimOthers?, color?} (render/overlays.js)
     resourceFilter: null, // {types?: Set<typeId>, minValue?: number}
   };
-  const lensById = new Map(lensFile.lenses.map((l) => [l.id, l]));
+  const catalogue = createLensCatalogue({
+    size: w.grid.size, load: fetchJSON, localize, owner: world.owner, county: world.county,
+    landCells: () => world.owner.reduce((land, o, i) => (o >= 0 && land.push(i), land), []),
+  });
+  const { file: lensFile, byId: lensById } = catalogue;
+  let wantedLens = null; // a lens id from the address, asked for before the lens file arrived
   const cityById = new Map(cities.map((c) => [c.id, c]));
   const overlays = []; // app.registerOverlay(), sorted by z
   const staticLayers = []; // app.registerStaticLayer(), sorted by z (stable): drawn inside the cached static map
@@ -581,7 +594,7 @@ async function main() {
 
   // --- lens ------------------------------------------------------------------------------------------------------
   const dock = initLensDock({
-    lenses: lensFile, sources, w,
+    catalogue, sources, w,
     onPick: (lens) => setLens(lens),
     onBand: (band) => setBand(band),
   });
@@ -593,21 +606,38 @@ async function main() {
     requestAnimationFrame(() => { minimapQueued = false; minimap.rebuild(); });
   };
 
+  // A lens whose values are still on the way is the chosen lens at once (dock, legend, address); the map keeps its
+  // terrain colours until they are in.
   function setLens(lens) {
     const changed = lens !== state.lens;
+    const ready = catalogue.ready(lens);
     state.lens = lens;
     state.band = null;
-    applyLens(w, lens, null);
+    wantedLens = null;
+    applyLens(w, ready ? lens : null, null);
     dock.render(lens, null);
     rebuildMinimap();
     describeCanvas();
     requestDraw();
     url.schedule();
     if (changed) events.emit("lens", lens);
+    if (!ready) {
+      catalogue.ensure(lens).then(() => {
+        if (state.lens !== lens) return;
+        applyLens(w, lens, null);
+        dock.render(lens, null);
+        rebuildMinimap();
+        cache.key = null; // the key names the lens, which has not changed
+        requestDraw();
+      }, (err) => {
+        console.warn(`lens ${lens.id}: values did not load`, err);
+        if (state.lens === lens) dock.render(lens, null, { failed: true });
+      });
+    }
   }
 
   function setBand(band) {
-    if (!state.lens) return;
+    if (!state.lens || !catalogue.ready(state.lens)) return;
     state.band = band;
     applyLens(w, state.lens, band);
     rebuildMinimap();
@@ -704,7 +734,7 @@ async function main() {
           state: stateHashRef && stateHashRef.idx === state.selectedState ? stateHashRef.raw : w.raw.states[state.selectedState]?.fips,
         } : {};
       return {
-        lens: state.lens?.id || null,
+        lens: state.lens?.id || wantedLens,
         ...sel,
         // at = [x km, y km, log2(scale / home-fit scale)]; during a flight, where it will land.
         at: userMoved ? (cam.flight ? [cam.flight.x1, cam.flight.y1, Math.log2(cam.flight.s1 / fitScale())]
@@ -715,6 +745,7 @@ async function main() {
       const lens = p.lens ? lensById.get(p.lens) || null : null;
       if (lens !== state.lens || state.band) setLens(lens);
       if (lens) dock.remember(lens.id);
+      wantedLens = p.lens && !lens && !lensArrived ? p.lens : null;
       const city = p.city ? cities.find((c) => c.id === p.city) : null;
       const sIdx = p.state ? stateFromHash(p.state) : -1;
       stateHashRef = sIdx >= 0 ? { idx: sIdx, raw: p.state } : null;
@@ -1069,7 +1100,7 @@ async function main() {
     }
     if (city) showCityTooltip(mx, my, city);
     else if (tip != null && tip !== "") showHtmlTooltip(mx, my, tip);
-    else if (cell >= 0) showCellTooltip(mx, my, w, cell, state.lens, state.showResources);
+    else if (cell >= 0) showCellTooltip(mx, my, w, cell, state.lens, state.showResources, catalogue.stats(state.lens));
     else hideTooltip();
     if (events.has("hover")) emitHover(cell, city || w.cityByCell.get(cell) || null, hitResource(mx, my), mx, my, lh);
   }
@@ -1271,8 +1302,34 @@ async function main() {
   // The `app` object handed to ext/*/install(app) and exposed as window.__app. See the README of this API in
   // app/api.js and the summary below; names here are a stable contract with the extensions in ext/.
   const dataLoads = new Map(); // name → Promise<data | null>
+  // The lens file, once it is here: resolves to whether there are lenses. Started by lensArrive() after the first
+  // frame is set up, so a lens named in the address is opened on a map that already draws.
+  let lensArrived = false;
+  let lensArrive;
+  const lensesIn = new Promise((resolve) => {
+    lensArrive = () => lensLoad.then((raw) => {
+      try {
+        if (raw) catalogue.adopt(raw);
+      } catch (err) {
+        console.warn(`${LENS_FILE}: not in the expected form`, err);
+      }
+      lensArrived = true;
+      const ok = lensFile.lenses.length > 0;
+      if (!ok) missing.add("lenses");
+      dock.catalogue();
+      const wanted = wantedLens && lensById.get(wantedLens);
+      wantedLens = null;
+      if (wanted) {
+        setLens(wanted);
+        dock.remember(wanted.id);
+      }
+      events.emit("data", { name: "lenses", data: ok ? lensFile : null });
+      resolve(ok);
+    });
+  });
   function loadData(name) {
     if (!DATA_NAME.test(String(name))) return Promise.reject(new Error(`loadData: bad name "${name}"`));
+    if (name === "lenses") return lensesIn.then((ok) => (ok ? lensFile : null));
     if (name in start) return Promise.resolve(missing.has(name) ? null : start[name]);
     if (!dataLoads.has(name)) {
       dataLoads.set(name, loadJSON(name, true).then((d) => {
@@ -1289,6 +1346,7 @@ async function main() {
   const dataExists = new Map(); // name → Promise<boolean>
   function hasData(name) {
     if (!DATA_NAME.test(String(name))) return Promise.resolve(false);
+    if (name === "lenses") return lensesIn;
     if (name in start) return Promise.resolve(!missing.has(name));
     if (dataLoads.has(name)) return dataLoads.get(name).then((d) => d != null, () => false);
     if (!dataExists.has(name)) {
@@ -1328,6 +1386,8 @@ async function main() {
     hasData,
     loadCounties: () => loadData("counties"),
     w, cam, state, cityById, lensById,
+    // Cell values arrive per lens (lensData.js): ready(lens) says whether a lens has them, ensure(lens) fetches them.
+    lenses: { ready: catalogue.ready, ensure: catalogue.ensure, search: catalogue.search, stats: catalogue.stats },
     // drawing
     requestDraw,
     invalidate() { cache.key = null; invalidateHighlight(); requestDraw(); },
@@ -1431,6 +1491,7 @@ async function main() {
   dock.render(null, null);
   url.applyCurrent(true); // after the home fit, so "at" zoom is relative to it
   document.getElementById("loading").remove();
+  lensArrive();
   // Small optional map-layer files load once the first frame is on screen (extensions can await app.loadData).
   // (A timer backs up the frame callback, which never fires while the page is in a background tab.)
   let eagerKicked = false;

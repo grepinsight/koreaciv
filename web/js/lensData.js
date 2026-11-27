@@ -29,15 +29,17 @@ const text = (v, lang) => (v && typeof v === "object" ? v[lang] ?? "" : lang ===
 
 /**
  * opts: {size: cells in the map, landCells(): the map's land cells in ascending order (used when the file lists no
- * `cells`), load(path): Promise of a parsed JSON file under data/, localize(tree): i18n.js localize}.
+ * `cells`), load(path): Promise of a parsed JSON file under data/, localize(tree): i18n.js localize, owner and
+ * county: world.json's per-cell arrays, for stats()}.
  * `file` and `byId` keep their identity for the life of the page and are filled by adopt(), so a module that was
  * handed them before the catalogue arrived reads the lenses once they are there.
  */
-export function createLensCatalogue({ size, landCells, load, localize = (x) => x }) {
+export function createLensCatalogue({ size, landCells, load, localize = (x) => x, owner = null, county = null }) {
   const file = { vintage: "", groups: [], lenses: [] };
   const byId = new Map();
   const packed = new WeakMap(); // lens -> compact values waiting to be expanded
   const pending = new WeakMap(); // lens -> Promise while its values are on the way
+  const counted = new WeakMap(); // lens -> lensStats()
   const terms = new Map(); // lens id -> search entry (searchText.js): both languages, whatever the page shows
   let cells = null;
 
@@ -115,7 +117,14 @@ export function createLensCatalogue({ size, landCells, load, localize = (x) => x
     return hits.sort((a, b) => a.score - b.score || a.k - b.k).map((h) => h.lens);
   }
 
-  return { file, byId, adopt, ready, ensure, search };
+  /** lensStats() of a ready lens, counted once; null for no lens or one whose values are not in yet. */
+  function stats(lens) {
+    if (!lens || !Array.isArray(lens.values) || !owner) return null;
+    if (!counted.has(lens)) counted.set(lens, lensStats(lens, owner, county));
+    return counted.get(lens);
+  }
+
+  return { file, byId, adopt, ready, ensure, search, stats };
 }
 
 /**

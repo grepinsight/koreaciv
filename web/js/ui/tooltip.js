@@ -1,5 +1,5 @@
 import { esc, int, popShort, compact } from "../format.js";
-import { formatLensValue } from "./lenses.js";
+import { lensTipHtml } from "./lenses.js";
 import { glyph } from "./icon.js";
 import { FOREIGN } from "../world.js";
 import { placeLine } from "../locale.js";
@@ -9,7 +9,7 @@ const el = () => document.getElementById("tooltip");
 
 const nameOf = (table, id) => table.find((t) => t.id === id)?.name;
 
-export function showCellTooltip(mx, my, w, i, lens, showResources = true) {
+export function showCellTooltip(mx, my, w, i, lens, showResources = true, lensStats = null) {
   const raw = w.raw;
   const lines = [];
   const city = w.cityByCell.get(i);
@@ -29,7 +29,7 @@ export function showCellTooltip(mx, my, w, i, lens, showResources = true) {
   if (o >= 0) {
     const county = raw.county?.[i] >= 0 ? raw.counties?.[raw.county[i]]?.name : "";
     lines.push(esc(placeLine(county, raw.states[o].name)));
-    if (lens) lines.push(`${glyph(lens, 13)} ${t("map.tip_lens", { lens: esc(lens.name), value: formatLensValue(lens, lens.values[i]) })}`);
+    if (lens) lines.push(`${glyph(lens, 13)} ${lensTipHtml(lens, lens.values?.[i], lensStats, county)}`);
   } else if (o === FOREIGN) {
     lines.push(`<span class="muted">${t("map.tip_foreign")}</span>`);
   }
