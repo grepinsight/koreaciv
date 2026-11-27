@@ -56,7 +56,7 @@ const START_DATA = {
   build: () => null, // the build stamp (pipeline/stamp.py): version, commit, build time, changelog
 };
 const START_SHAPE = { cities: Array.isArray, lenses: (d) => Array.isArray(d?.lenses), sources: Array.isArray, states: Array.isArray };
-const EAGER_DATA = ["infrastructure", "wonders"];
+const EAGER_DATA = ["wonders"]; // 24 KB; roads, rail and hubs (infrastructure) load when the map is first zoomed in (ext/layers)
 const DATA_NAME = /^[a-z0-9_-]+$/;
 
 // render/snapshot.js draws a whole view into any canvas; optional, with a local fallback.
@@ -1283,6 +1283,23 @@ async function main() {
     }
     return dataLoads.get(name);
   }
+  // Whether a file exists, without downloading it: a HEAD request, unless the file is already here or on its way.
+  // The City View and the advisors ask this at start-up for files nobody has opened yet (districts, citizens,
+  // counties: 600 KB), which used to be fetched in full just to answer it.
+  const dataExists = new Map(); // name → Promise<boolean>
+  function hasData(name) {
+    if (!DATA_NAME.test(String(name))) return Promise.resolve(false);
+    if (name in start) return Promise.resolve(!missing.has(name));
+    if (dataLoads.has(name)) return dataLoads.get(name).then((d) => d != null, () => false);
+    if (!dataExists.has(name)) {
+      dataExists.set(name, fetch(`data/${name}.json`, { method: "HEAD" }).then(
+        // A host that refuses HEAD is asked for the file itself.
+        (r) => (r.status === 405 || r.status === 501 ? loadData(name).then((d) => d != null) : r.ok),
+        () => false,
+      ));
+    }
+    return dataExists.get(name);
+  }
   function registerStaticLayer(l) {
     if (!l || !l.id || typeof l.draw !== "function") throw new Error("registerStaticLayer({id, z, draw(ctx, vp, w, o)})");
     const k = staticLayers.findIndex((x) => x.id === l.id);
@@ -1308,7 +1325,7 @@ async function main() {
     loadData,
     // Whether a data file exists, for anything that should not appear without it (a menu entry, a layer switch, an
     // advisor). Start files answer at once; the others answer when their fetch settles.
-    hasData: (name) => loadData(name).then((d) => d != null, () => false),
+    hasData,
     loadCounties: () => loadData("counties"),
     w, cam, state, cityById, lensById,
     // drawing

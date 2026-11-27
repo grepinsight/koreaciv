@@ -2,8 +2,9 @@
 // airports) and wonders, each as a static layer drawn into the cached map (nothing animates; an idle map draws no
 // frames), with a switch in the "Map" menu.
 //
-// Data: infrastructure.json and wonders.json (loaded eagerly by main.js right after the first frame; app.loadData
-// returns the same promise). A missing file (null) leaves its layers off and their switches out of the menu.
+// Data: wonders.json (loaded by main.js right after the first frame) and infrastructure.json, which is fetched the
+// first time the map is zoomed in to FETCH_RPX: its layers draw from the region view in (each layer's minRpx), so
+// the national view never needs it. A missing file (null) leaves its layers off and their switches out of the menu.
 // Defaults: everything on (roads, rail and hubs only from the region view in: see each layer's minRpx).
 import { createModel } from "./model.js";
 import { makeLayers } from "./layers.js";
@@ -17,6 +18,7 @@ const TOGGLES = [
   { id: "wonders", data: "wonders", icon: "w-landmark", def: true },
 ];
 const DATA_FILES = ["infrastructure", "wonders"];
+const FETCH_RPX = 6; // hex radius in px; the first infrastructure layer draws at 10
 
 export function install(app) {
   const model = createModel(app.w);
@@ -40,10 +42,17 @@ export function install(app) {
     model.setData(name, data);
     app.requestDraw();
   };
-  for (const name of DATA_FILES) {
+  const fetched = new Set();
+  const fetchData = (name) => {
+    if (fetched.has(name)) return;
+    fetched.add(name);
     if (app.data[name] !== undefined) apply(name, app.data[name]);
     else app.loadData(name).then((d) => apply(name, d), (err) => console.warn(`map layers: ${name} failed to load`, err));
-  }
+  };
+  fetchData("wonders");
+  const whenZoomed = () => { if (app.w.grid.R * app.cam.scale >= FETCH_RPX || app.cam.flight) fetchData("infrastructure"); };
+  app.on("camera", whenZoomed);
+  whenZoomed();
 
   // For debugging and the gallery: the model and switches.
   app.mapArt = { model, on, layers };
