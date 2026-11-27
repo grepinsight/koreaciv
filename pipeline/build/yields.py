@@ -21,7 +21,9 @@ GDP_INDUSTRIES = kosis_grdp.INDUSTRIES
 FARM_WORK = ["farming", "forestry", "fishing"]
 
 _JOBS = f"사업체노동실태현황 {kosis_jobs.YEAR}, KOSIS {kosis_jobs.ORG}/{kosis_jobs.PROVINCES_TABLE} and {kosis_jobs.ORG}/{kosis_jobs.METROS_TABLE}"
-_JOBS_CAVEAT = "Counted where the establishment is; public administration is outside the survey."
+_JOBS_CAVEAT = ("Counted where the establishment is. The survey covers about three quarters of the workers in Statistics "
+                "Korea's full establishment census: public administration is outside it, and it counts far fewer workers "
+                "in education, trade and transport.")
 
 # `industries`: job sections summed into the yield. `gdp_industries`: the GRDP industries that are the same
 # activity (reports quote their output beside the workers). `per`: what a share of this yield is taken of:

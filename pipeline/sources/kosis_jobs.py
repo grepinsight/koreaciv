@@ -8,6 +8,12 @@ no pattern that could be guessed, so they are not fetched.
 The survey counts people working at establishments, where the establishment is. It leaves out public
 administration (section O), households as employers (T), and most farming: a family farm is not an
 establishment, so section A here is farm companies and cooperatives only.
+
+It is narrower than the census it is built on. In 2024 it counts 19.2 million workers; 전국사업체조사 itself
+(KOSIS 101/DT_1K52F01, 시도 only) counts 25.6 million. Besides the 0.9 million of section O, the gap is in
+education (0.9 of 1.7 million), wholesale and retail (2.3 of 3.6), transport (0.8 of 1.5) and utilities (66
+of 213 thousand). The census table has no 시군 level reachable without a key, so the survey is used for
+every city and 시도 alike: one definition everywhere, at three quarters of the census's coverage.
 """
 
 from __future__ import annotations
@@ -96,7 +102,9 @@ class KosisJobs(Source):
         description=f"People working at establishments in {YEAR}, by KSIC section (18 sections), counted where the "
         "establishment is: for the 153 시 and 군 of the nine 도, and for each 특별시, 광역시 and 세종 as a whole. Public "
         "administration (section O) and households as employers are outside the survey, and family farms are not "
-        "establishments, so farming is almost absent from it.",
+        "establishments, so farming is almost absent from it. The survey counts about three quarters of the workers "
+        "in the full 전국사업체조사 (19.2 of 25.6 million in 2024); education, trade and transport are counted well "
+        "below the census.",
         used_for=["Production, Science and Culture yields", "Workers by industry in city and 시도 panels"],
     )
 
