@@ -194,26 +194,27 @@ export function drawRail(ctx, net, vp, o) {
   ctx.lineJoin = "round";
   const near = Rpx >= 16;
 
-  const tie = clamp(Rpx * 0.09, 2.4, 7.5); // sleeper length (css px)
-  const steel = clamp(Rpx * 0.02, 0.9, 2.2);
+  // Sized to stay under an expressway (roadWidths().inter plus its kerb) and well over a river line.
+  const tie = clamp(Rpx * 0.13, 3.4, 8); // sleeper length (css px)
+  const steel = clamp(Rpx * 0.05, 1.2, 2.6);
   // ballast bed: a pale casing, so the line reads on dark forest as well as on pale plains
   ctx.lineCap = "round";
-  ctx.strokeStyle = near ? "rgba(168,154,132,.55)" : "rgba(226,214,190,.5)";
-  ctx.lineWidth = (near ? tie + 1 : steel + 2.6) / s;
+  ctx.strokeStyle = near ? "rgba(226,216,196,.9)" : "rgba(232,222,200,.8)";
+  ctx.lineWidth = (near ? tie + 1.2 : steel + 2.4) / s;
   strokeAll(ctx, tiles, 1);
   if (near) {
     // sleepers: a dashed line as wide as a sleeper is long
     ctx.lineCap = "butt";
-    ctx.strokeStyle = "#4a3424";
+    ctx.strokeStyle = "#3a2a1e";
     ctx.lineWidth = tie / s;
-    const gap = clamp(Rpx * 0.06, 2.2, 6);
+    const gap = clamp(Rpx * 0.09, 2.6, 6);
     ctx.setLineDash([Math.max(0.9, gap * 0.45) / s, gap / s]);
     strokeAll(ctx, tiles, 1);
     ctx.setLineDash([]);
   }
   ctx.lineCap = "round";
-  ctx.strokeStyle = "#2a2522";
-  ctx.lineWidth = (steel + (near ? 0 : 0.5)) / s;
+  ctx.strokeStyle = "#1f1b19";
+  ctx.lineWidth = steel / s;
   strokeAll(ctx, tiles, 1);
 
   const { bed, line } = highSpeedWidths(Rpx);
