@@ -915,6 +915,8 @@ async function main() {
     shareVignette(c, W, H, snap, k);
     c.setTransform(k, 0, 0, k, 0, 0);
     drawBanners(c, snap, w, shot, nation.yields, nation);
+    // What an extension draws above the plates on screen (the migration layer's whole-country mark) is in the image too.
+    drawOverlays(c, snap, overlays.filter((o) => o.snapshot && (o.z ?? 0) >= 100), app, { dpr: k, zMin: 100 });
     c.setTransform(1, 0, 0, 1, 0, 0);
     return true;
   }
@@ -944,6 +946,7 @@ async function main() {
     c.fillRect(0, 0, W, H);
   }
 
+  const CAPTIONED_LAYERS = ["subway", "migration"]; // the layers a picture cannot be read without naming
   const shareInfo = () => ({
     renderMap: renderShareMap,
     lens: state.lens,
@@ -951,6 +954,7 @@ async function main() {
     formatValue: (lens, at) => formatLensTick(lens, at),
     selection: state.selectedCity ? { kind: "city", name: state.selectedCity.name }
       : state.selectedState != null ? { kind: "state", name: stateName(state.selectedState) } : null,
+    layers: mapToggles.list().filter((x) => x.on && CAPTIONED_LAYERS.includes(x.id)).map((x) => x.label),
   });
   const slug = (s) => String(s).toLowerCase().normalize("NFC").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
   const share = initShare({

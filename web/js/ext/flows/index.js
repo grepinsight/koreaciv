@@ -74,7 +74,8 @@ export function installFlows(app, { on, only = () => {} }) {
     sig: () => `${focusId() ?? ""}`,
     draw(ctx, vp, w, o) {
       if (focusId() != null) return; // the overlay draws a city's own arcs
-      const home = vp.fit ? vp.s <= vp.fit * HOME_ZOOM : false;
+      // The share image is drawn for its own camera: it shows the set the screen shows.
+      const home = o.snapshot ? isHome() : vp.fit ? vp.s <= vp.fit * HOME_ZOOM : false;
       const arcs = layoutArcs(pickArcs(flows, { home, view: vp, pos, summarised: home ? ringOf()?.cities : null }), pos);
       if (!o.snapshot) drawn = arcs;
       drawFlowArcs(ctx, arcs, vp.s, o.Rpx, topCount(), { alpha: o.lens ? 0.8 : 0.92 });
@@ -139,7 +140,8 @@ export function installFlows(app, { on, only = () => {} }) {
   app.registerOverlay({
     id: "migration-ring", z: 110, space: "screen", snapshot: true,
     draw(ctx, cam) {
-      if (!on.migration || !flows || focusId() != null || !isHome(cam.scale)) return;
+      const live = cam === app.cam; // otherwise the share image's camera
+      if (!on.migration || !flows || focusId() != null || !isHome()) return;
       const rg = ringOf();
       if (!rg) return;
       const [cx, cy] = cam.toScreen(rg.hub[0], rg.hub[1]);
@@ -160,9 +162,9 @@ export function installFlows(app, { on, only = () => {} }) {
       const wHead = ctx.measureText(head).width;
       ctx.font = `600 11.5px ${SANS}`;
       const w = Math.max(wHead, ctx.measureText(body).width) + 18, h = 38;
-      const a = app.visibleArea();
+      const a = live ? app.visibleArea() : { x0: 0, y0: 0, x1: cam.w, y1: cam.h };
       // Below the top bar, and below the starting points where they lie across the top (narrow screens).
-      const strip = document.getElementById("start");
+      const strip = live ? document.getElementById("start") : null;
       const sr = strip && !strip.hidden ? strip.getBoundingClientRect() : null;
       const top = Math.max(a.y0, sr && sr.width > cam.w * 0.8 ? sr.bottom : 0) + 6;
       // West of the circle, over the sea; where the screen has no room there (a phone), above it, over the land

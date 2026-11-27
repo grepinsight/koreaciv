@@ -56,7 +56,7 @@ function spaced(ctx, px) {
 /**
  * Compose the share image.
  * info: {renderMap(canvas, w, h) → bool, lens (lens object or null), formatValue(lens, t) → string,
- *        selection: {kind, name, sub} | null}
+ *        selection: {kind, name, sub} | null, layers?: [label of each line layer that is on]}
  */
 export function composeImage(info, { height = IMG_H } = {}) {
   const imgH = Math.max(CAPTION_H + 100, Math.round(height)); // a shorter frame serves 1.91:1 social cards
@@ -152,7 +152,8 @@ export function composeImage(info, { height = IMG_H } = {}) {
   } else {
     ctx.font = `15px ${SANS}`;
     ctx.fillStyle = "#b9ab88";
-    ctx.fillText(t("share.img_terrain_sub"), mx + 50, cy + 16);
+    // Without a lens the strip names what is drawn on the terrain: the subway or the migration arcs, if one is on.
+    ctx.fillText(info.layers?.length ? t("share.img_layers", { layers: info.layers.join(", ") }) : t("share.img_terrain_sub"), mx + 50, cy + 16);
   }
 
   // Selection, credits, site
