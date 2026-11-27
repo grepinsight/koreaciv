@@ -966,6 +966,62 @@ const RAW = {
       F('M4 5.6h16v15.8H4Z' + 'M10.6 7.6h2.8v2.4h2.4v2.8h-2.4v2.4h-2.8v-2.4H8.2V10h2.4Z' + 'M10.2 17.6h3.6v3.8h-3.6Z'),
     ],
   },
+  'l-one_person': {
+    bg: '#6b4a2f',
+    paths: [F(circle(12, 7, 3.7)), F('M5.2 21.2v-1.4a6.8 6.8 0 0 1 13.6 0v1.4Z')],
+  },
+  'l-vacant_homes': {
+    // the outline of a house with nothing in it
+    bg: '#6b4a2f',
+    paths: [F(HOUSE.replace('V15.4H9.6V21.4', '') + 'M12 6.6L16.8 10.8V18.8H7.2V10.8Z')],
+  },
+  'l-old_homes': {
+    // a house with a crack down its wall
+    bg: '#6b4a2f',
+    paths: [F(HOUSE), D('M14 4.6l-2.2 3.6 2.4 2-1.8 3.2', 1.4)],
+  },
+  'l-smoking': {
+    bg: '#7a2f2f',
+    paths: [
+      TS('M18.4 10.4c0-2-2.4-1.8-2.4-3.8M21.2 10.4c0-2.6-2.6-2.6-2.6-5.6', 1.4),
+      T(rrect(17, 13, 4.6, 3.8, 0.6)),
+      F(rrect(2.4, 13, 13.8, 3.8, 0.6)),
+    ],
+  },
+  'l-obesity': {
+    // bathroom scales
+    bg: '#7a2f2f',
+    paths: [
+      F(rrect(3, 3, 18, 18, 3.2) + 'M6.4 11a5.6 5.6 0 0 1 11.2 0Z'),
+      S('M12 10.6l2.4-3', 1.4),
+    ],
+  },
+  'l-depression': {
+    // a rain cloud
+    bg: '#7a2f2f',
+    paths: [
+      TS('M8.6 16.8l-1.2 3.2M12.6 16.8l-1.2 3.2M16.6 16.8l-1.2 3.2', 1.6),
+      F('M7 14a4.1 4.1 0 0 1 .5-8.2 5.5 5.5 0 0 1 10.4 1.4A3.4 3.4 0 0 1 17.4 14Z'),
+    ],
+  },
+  'l-doctors_per_1000': {
+    // a stethoscope
+    bg: '#7a2f2f',
+    paths: [
+      S('M6 2.8v5.4a4.2 4.2 0 0 0 8.4 0V2.8', 1.8),
+      S('M10.2 12.4v3a4.5 4.5 0 0 0 9 0v-1.6', 1.8),
+      F(circle(19.2, 11.2, 2.6) + circle(19.2, 11.2, 1)),
+    ],
+  },
+  'l-fiscal_independence': {
+    // a town hall under its own flag
+    bg: '#7a5a14',
+    paths: [
+      S('M12 4.6V1.6h3.6', 1.4),
+      T(poly([[12, 4.4], [21.4, 10], [2.6, 10]])),
+      F('M4 11.2h16v10.2H4Z' + 'M10.2 15.4h3.6v6h-3.6Z' + 'M6 13.2h2.4v2.6H6Z' + 'M15.6 13.2h2.4v2.6h-2.4Z'),
+    ],
+  },
   'g-housing': {
     // a block of flats and a house
     bg: '#6b4a2f',
