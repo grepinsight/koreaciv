@@ -162,6 +162,13 @@ export function initLensDock(opts) {
     moreBtn.innerHTML = `${icon("layers", "▤", { size: 15 })}<span>${label}</span>${arrived ? `<span class="lens-count">${lenses.length}</span>` : ""}<span class="caret" aria-hidden="true">▾</span>`;
     moreBtn.title = arrived ? t("lenses.more_title", { lenses: lenses.length, groups: groupLenses(lensFile).length }) : t("lenses.loading_catalogue");
     moreBtn.hidden = arrived && !lenses.length;
+    // The row scrolls sideways where it does not fit (a phone): the lit lens is brought whole into view.
+    const lit = quick.querySelector(".lens-btn.active");
+    if (lit) {
+      const a = lit.getBoundingClientRect(), q = quick.getBoundingClientRect();
+      if (a.right > q.right) quick.scrollLeft += a.right - q.right;
+      else if (a.left < q.left) quick.scrollLeft -= q.left - a.left;
+    }
   }
 
   function remember(id) {
@@ -233,6 +240,18 @@ export function initLensDock(opts) {
     renderChooserBody();
   }
 
+  // The lens changed while the chooser is open: only the lit chip and the marked group move. The chips are not
+  // rebuilt, so the one that was pressed keeps the focus.
+  function syncChooser() {
+    for (const b of picker.querySelectorAll(".lc-chip")) {
+      const on = isActive(byId.get(b.dataset.id));
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-pressed", String(on));
+    }
+    const lit = groupLenses(lensFile).find((g) => g.lenses.includes(active))?.id;
+    for (const tab of picker.querySelectorAll(".lc-group")) tab.classList.toggle("has-active", tab.dataset.g === lit);
+  }
+
   const chooserItems = (sel) => [...picker.querySelectorAll(sel)];
   function showGroup(id, focus) {
     openGroup = id;
@@ -251,7 +270,6 @@ export function initLensDock(opts) {
     if (!b) return;
     const id = b.dataset.id;
     pick(isActive(byId.get(id)) ? null : id, true); // a second press on the lit chip goes back to terrain
-    picker.querySelector(`.lc-chip[data-id="${CSS.escape(id)}"]`)?.focus();
   });
   picker.addEventListener("input", (e) => {
     if (!e.target.classList.contains("lc-search")) return;
@@ -411,7 +429,7 @@ export function initLensDock(opts) {
     const keys = [];
     const hexes = (label, n) => esc(t("lenses.key_hexes", { label, n: int(n) }));
     if (s.none) keys.push(`<button type="button" class="lg-key" data-key="none" aria-pressed="false"><i style="background:${LENS_NONE}"></i><span>${hexes(t("lenses.key_none", { value: formatLensNumber(l, 0) }), s.none)}</span></button>`);
-    if (beyondApart(l)) keys.push(`<button type="button" class="lg-key" data-key="beyond" aria-pressed="false"><i style="background:${esc(l.ramp.at(-1))}"></i><span>${hexes(t("lenses.key_beyond", { value: formatLensValue(l, l.domain[1]) }), s.beyond)}</span></button>`);
+    if (beyondApart(l)) keys.push(`<button type="button" class="lg-key" data-key="beyond" aria-pressed="false"><i style="background:${esc(l.ramp.at(-1))}"></i><span>${hexes(t("lenses.key_beyond", { value: trimZero(formatLensNumber(l, l.domain[1])) }), s.beyond)}</span></button>`);
     if (s.nulls) keys.push(`<span class="lg-key static"><i style="background:${LENS_NO_DATA}"></i><span>${hexes(t("lenses.key_no_value"), s.nulls)}</span></span>`);
     return keys.length ? `<div class="lg-keys">${keys.join("")}</div>` : "";
   }
@@ -647,7 +665,7 @@ export function initLensDock(opts) {
       band = b;
       failed = bad;
       renderQuick();
-      if (!picker.hidden) renderChooserBody();
+      if (!picker.hidden) syncChooser();
       renderLegend();
       showBand();
     },
