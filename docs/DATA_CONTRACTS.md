@@ -283,66 +283,60 @@ Also, per 시도:
 
 ## lenses.json
 
-Produced by `pipeline/build/lenses.py`.
+Produced by `pipeline/build/lenses.py` from the 시군구 columns of `counties.py` (one definition per measure: a lens
+takes its value, unit, format, source and description from its column) and from world.json's land-cover shares.
 
 ```jsonc
 {
-  "vintage": "ACS 2024 5-year",
+  "vintage": "행정안전부 주민등록 인구통계, 2025-12",
   "groups": [{"id": "people", "name": "People"}, {"id": "prosperity", "name": "Prosperity"}, {"id": "knowledge", "name": "Knowledge"},
-             {"id": "life", "name": "Daily life"}, {"id": "land", "name": "Land"}],
+             {"id": "life", "name": "Daily life"}, {"id": "faith", "name": "Faith"}, {"id": "politics", "name": "Politics"},
+             {"id": "land", "name": "Land"}],
   "lenses": [{
     "id": "density", "group": "people", "name": "Population", "icon": "l-people", "emoji": "👥",
-    "unit": "people / km²", "format": "int|usd|pct|float|minutes|years",   // pct values are 0..1 fractions
-    "scale": "log|linear", "domain": [1, 2000],   // 2nd-98th percentile of the hex values, computed at build time "ramp": ["#..", "..."], "higher_is": "good|bad|neutral",
-    "source": "acs_5yr", "description": "...",
-    "values": [number|null],       // per cell; null on non-US cells
-    "note": "..."                  // optional: a short caveat the legend always shows (e.g. what a count does not measure)
+    "unit": "people / km²", "format": "int|krw|pct|float|category",   // pct values are fractions
+    "scale": "log|linear", "domain": [lo, hi], "ramp": ["#..", "..."], "higher_is": "good|bad|neutral",
+    "source": "mois_population", "description": "...",
+    "values": [number|null],       // per cell; null outside South Korea
+    "note": "..."                  // optional: a short caveat the legend always shows
   }]
 }
 ```
 
-**Categorical lenses** (`"format": "category"`): each value is an integer index into `categories` (or null);
-`"categories": [{"id": "catholic", "name": "Catholic", "color": "#…", "description"?: "…"}]` (≥ 2), `ramp` = the
-categories' colours in the same order, `"scale": "linear"`, `"domain": [0, n - 1]` (so the ramp stops land exactly on the
-colours). The legend shows swatches (click one to show only it) and tooltips show the category name. `check` enforces all
-of this.
-
-**County lenses from the Religion Census, CDC PLACES, FEMA and ACS veterans** (ids are a contract with the frontend, which may link to them):
-
-| id | group | format | values | note (legend caveat) |
+| id | group | column | format | domain |
 |---|---|---|---|---|
-| `faith` | `faith` (group "Faith") | `float`, unit `adherents per 100 residents`, domain clamped to `[0, 100]` | 2020 U.S. Religion Census adherents ÷ 2020 population × 100 (compute it; do not trust the RATE columns), per county spread to hexes like the other county lenses. Can exceed 100 (adherents are counted where the congregation is) | required: counts congregations' adherents where they worship, not residents' beliefs; about half of Americans are counted; some traditions (notably historically Black churches) are under-reported; 2020 data |
-| `faith_tradition` | `faith` | `category`: `evangelical`, `mainline`, `black_protestant`, `catholic`, `orthodox`, `lds`, `other` (Latter-day Saints split out of ARDA's "Other") | the county's largest tradition by adherents; null where no adherents were reported | same caveat |
-| `amenities` | `life` | `float`, unit `index`, `higher_is: good` | 100 − 10 × mean z-score of the CDC PLACES age-adjusted shares of frequent mental distress, depression, fair/poor health and no leisure-time activity (state the exact recipe in `description`); null where PLACES has no BRFSS core data (all of KY and PA in the 2025 release): never imputed | required: model-based estimates, not a happiness survey |
-| `disasters` | `hazards` (group "Hazards") | `int`, unit `declarations` | distinct FEMA major-disaster (DR) declarations naming the county since 2000 (Biological/COVID excluded; deduplicated by disaster number) | required: a declaration is an administrative act, not a measure of damage |
-| `veterans` | `people` | `pct` (0..1) | ACS 5-year `B21001_002 / B21001_001` (veterans among civilian adults 18+) | |
+| `density` | people | residents ÷ the hex's land km² | int, log | 2nd to 98th percentile |
+| `elderly` | people | `elderly` | pct | percentile |
+| `extinction_risk` | people | `extinction_risk` (women 20 to 39 ÷ residents 65+) | float | fixed `[0, 1]`: 0.5, the at-risk line, is the middle of the ramp |
+| `growth` | people | `growth` | pct, signed | symmetric around 0 |
+| `fertility` | people | `fertility` | float | percentile |
+| `foreign` | people | `foreign` | pct | percentile |
+| `income` | prosperity | `income` (wage income per employee) | krw | percentile |
+| `gdp_per_capita` | prosperity | `gdp_per_capita` | krw, log | percentile |
+| `bachelors` | knowledge | `bachelors` | pct | percentile |
+| `professionals` | knowledge | `professionals` | pct | percentile |
+| `long_commute` | life | `long_commute` | pct | percentile |
+| `transit` | life | `transit` | pct | percentile |
+| `religious` | faith | `religious` | pct | percentile |
+| `religion` | faith | followers summed over the hex | category: `buddhist`, `protestant`, `catholic` | `[0, 2]` |
+| `vote_margin` | politics | `vote_margin` (Lee Jae-myung minus Kim Moon-soo) | pct, signed | symmetric around 0 |
+| `turnout` | politics | `turnout` | pct | percentile |
+| `forest`, `farmland`, `developed` | land | world.json `pct` | pct | percentile |
 
-Connecticut: the map's counties are the 2022 planning regions (`09110`…`09190`). Sources on the 8 legacy counties (USRC,
-FEMA) need an overlap crosswalk, or CT stays null and the lens `note`/`description` says so.
-
-**As built** (`pipeline/build/lenses.py` `community_lenses`, appended after the land lenses so the
-existing lenses keep their array positions; every county value is spread to hexes with the same population weights as
-the other county lenses, and the county formulas are shared with counties.json):
-
-* `faith` (source `usrc_2020`): county `adherents / POP2020 × 100` (1 decimal); hex = population-weighted mean;
-  `domain` fixed `[0, 100]` (no percentile note); counties can exceed 100 (max ≈ 450). **CT is null** (USRC's 8 old
-  counties are not apportioned: no town-level adherent counts exist), as are the two counties with a blank total.
-* `faith_tradition` (`usrc_2020`): categories in this order `evangelical, mainline, black_protestant, catholic, orthodox,
-  lds, other` (each `{id, name, color, description}`; `other` = ARDA "Other" minus Latter-day Saints). Hex value = the
-  tradition with the most adherents after summing each county's adherents × the share of the county in the hex; null
-  where none were reported. Icon `l-faith-tradition`, name "Largest tradition".
-* `amenities` (`cdc_places`), **named "Wellbeing"** (the id stays `amenities` for URLs and icons; the description says
-  it stands in for the strategy-game Amenities): `100 − 10 × mean(z)` over `mhlth, depression, ghlth, lpa` (`_adjprev`), z against the
-  unweighted mean ± SD of all mapped counties that have all four (the values are printed in `description`); unit
-  `index (100 = average county)`, 1 decimal. Null for KY, PA (and Loving County, TX). PLACES already uses CT planning
-  regions.
-* `disasters` (`fema_declarations`): hex = population-weighted mean of the county counts **rounded to a whole number**
-  (`format: int`); no nulls (0 = no declaration, a real zero). CT regions count a disaster declared for any old county
-  they overlap (Census town crosswalk `ct_cou_to_cousub_crosswalk.xlsx`).
-* `veterans` (`acs_5yr`): pct, 4 decimals; no `note`.
-* Icons (fall back to the emoji until `web/js/icons.js` has them): `l-faith` 🕍, `l-faith-tradition` ⛪, `l-amenities` 🎭,
-  `l-disasters` 🌪️, `l-veterans` 🎖️. Groups `faith` and `hazards` sit between `life` and `land`.
-* `lenses.py` defines `check(web_dir)` (presence, required notes, faith domain, a short coverage summary).
+* **Spreading.** A 시군구's residents are spread over the hexes in proportion to its sample points in each (world.py
+  takes 7 per hex), so everyone is counted once. A 구 no sample hits (부산 중구) goes whole to the hex under the centre
+  of its residents (`_county_points` interim, written by counties.py), or to the nearest land hex of its 시도. Every
+  lens but density is the mean of the 시군구 in the hex weighted by those residents.
+* **Signed pct lenses** (`growth`, `vote_margin`) hold fractions between -1 and 1, and their domain is `[-m, m]`
+  with m the 98th percentile of the absolute values. `check` fails a pct lens with negative values whose domain does
+  not reach below zero.
+* **Money** lenses use `"format": "krw"` (won, not thousands).
+* **Categorical lenses** (`"format": "category"`): each value is an integer index into `categories` (or null);
+  `"categories": [{"id", "name", "color", "description"?}]` (≥ 2), `ramp` = the categories' colours in the same order,
+  `"scale": "linear"`, `"domain": [0, n - 1]`. `religion` is the largest of the three, not a majority.
+* Lens ids are a contract with the frontend (`ui/lenses.js` recents, the advisors' lens buttons, URLs).
+  `lenses.py` defines `check(web_dir)`: every 시군구 lens present, required notes, symmetric domains, coverage.
+* Not carried over from usaciv: faith traditions, wellbeing, disasters, veterans, broadband, home value, poverty.
 
 ## resources.json
 
@@ -378,38 +372,54 @@ additive: oil and gas items each carry their whole play's area, so summing them 
 
 ## counties.json
 
-One row per county on the map (the lower 48 + DC, world.json `counties` order), **column-oriented**:
+One row per 시군구 (229, world.json `counties` order), **column-oriented**, built by `pipeline/build/counties.py`:
 
 ```jsonc
 {
-  "vintage": "ACS 2024 5-year",
+  "vintage": "행정안전부 주민등록 인구통계, 2025-12",
   "fields": [{"key": "population", "label": "Population", "format": "int", "unit": "people", "higher_is": "neutral",
-              "source": "acs_5yr", "description": "..."}],    // one entry per column, in column order
-  "columns": ["geoid", "name", "state", "population", "land_km2", "density", "income", "home_value", "poverty",
-              "median_age", "foreign_born", "bachelors", "broadband", "commute", "homeownership", "uninsured",
-              "forest", "crop", "pasture", "developed", "cbsa", "cell"],
-  "rows": [["01001", "Autauga County", "AL", 59285, 1539.6, 38.5, 69841, 197900, 0.11, 39.1, ...,  "33860"]]
+              "source": "mois_population", "description": "..."}],    // one entry per column, in column order
+  "columns": ["geoid", "name", "state", "population", "land_km2", "density", "growth", "elderly", "children",
+              "extinction_risk", "fertility", "foreign", "gdp", "gdp_per_capita", "income", "bachelors", "professionals",
+              "farmers", "transit", "car", "long_commute", "religious", "buddhist", "protestant", "catholic", "religion",
+              "vote_lee_jm", "vote_kim_ms", "vote_lee_js", "vote_margin", "turnout", "forest", "farmland", "developed",
+              "cbsa", "cell"],
+  "rows": [["11110", "종로구", "서울", 137048, 23.9, 5730.1, ...]]
 }
 ```
 
-`rows[i][j]` is column `columns[j]` of county i; `fields` describes each column (`fields[j].key == columns[j]`).
-`format` is one of the lens formats plus `text` (geoid, name, state, cbsa) and `km2`; as in lenses, `pct` values are
-**0..1 fractions**. County metrics are computed exactly as the matching lenses (lens id `age` → `median_age`, `home` →
-`home_value`). `density` = ACS population ÷ Gazetteer land area (people / km²). Land shares (`forest`, `crop`,
-`pasture`, `developed`, same groupings as world.json `pct`) are the mean of the hex shares over the county's sample
-points (`_world.county_samples`: a hex counts once per sample of the county in it), `null` for small counties that no
-sample hits. `cbsa` is the cities.json id of the metro/micro area the county belongs to (OMB delineation), or `null`
-(not in a CBSA, or in one too small for ACS 1-year data and so not in cities.json). `cell` (format `int`) is a
-representative US land cell: the one nearest the county's Gazetteer centre point, in its own state where possible, so a
-county smaller than a hex can still be ringed and framed. `null` always means no data.
+`rows[i][j]` is column `columns[j]` of unit i; `fields[j].key == columns[j]`. `format` is a lens format plus `text`
+and `km2`; `pct` values are fractions (signed for `growth` and `vote_margin`); money is `krw` in won. `null` always
+means no data. Field descriptions name the table and year and are shown in the Explorer.
 
-**Faith, wellbeing, disaster and veteran columns** (`pipeline/build/counties.py` `community_fields`; `fields` describe
-each, same null rules), after `cell`, in this order: `faith` (float, adherents per 100 residents, 1 decimal; null for CT), `faith_tradition` (text: a `faith_tradition`
-category id), `amenities` (float index, 1 decimal), `mhlth` (pct, PLACES age-adjusted frequent mental distress),
-`loneliness` (pct, PLACES; null in about 845 counties of states PLACES 2025 left out), `disasters` (int, DR declarations
-since 2000-01-01, 0 = none), `veterans` (int, `B21001_002`), `veterans_pct` (pct of civilians 18+), `armed_forces` (int,
-ACS `B23025_006`), `armed_forces_pct` (pct of population 16+). A column whose source interim is missing is all null.
-Categorical county columns are `text` (the category id), not `category`.
+| column | definition | source |
+|---|---|---|
+| `population` | registered residents, 2025-12 | `mois_population` |
+| `land_km2` | area of the 행정동 outlines on the equal-area projection | `kr_boundaries` |
+| `density` | population ÷ land_km2 | |
+| `growth` | residents December 2025 ÷ December 2021 − 1, today's borders | `mois_population` |
+| `elderly`, `children` | share aged 65+, under 15 (five-year bands) | `mois_population` |
+| `extinction_risk` | 소멸위험지수: women aged 20 to 39 ÷ residents aged 65+. Under 0.5 at risk, under 0.2 high risk | `mois_population` |
+| `fertility` | total fertility rate 2025 (101/DT_1B81A17) | `kosis_births` |
+| `foreign` | 외국인주민 ÷ census population, 2024 (110/TX_11025_A001_A); null for 여주시, 당진시 | `kosis_foreign` |
+| `gdp`, `gdp_per_capita` | GRDP 2023; ÷ registered residents | `kosis_grdp` |
+| `income` | 급여총계 ÷ 인원, employees by residence, 2023 (133/DT_133001N_4215) | `nts_income` |
+| `bachelors` | four-year university or graduate school ÷ people 15+ (101/DT_1PC2504) | `kosis_census` |
+| `professionals`, `farmers` | occupation group ÷ employed residents, 2026 H1 (101/DT_1ES3A31S) | `kosis_occupation` |
+| `transit`, `car` | bus, coach, subway, rail and 복합수단; car and truck ÷ commuters (101/DT_1PA2504) | `kosis_census` |
+| `long_commute` | trips of 60 minutes or more ÷ commuters | `kosis_census` |
+| `religious`, `buddhist`, `protestant`, `catholic` | share of Korean nationals (101/DT_1PM2508) | `kosis_census` |
+| `religion` | text: the largest of the three | `kosis_census` |
+| `vote_*`, `vote_margin`, `turnout` | 21st presidential election, shares of valid votes; ballots ÷ electors | `nec_election` |
+| `forest`, `farmland`, `developed` | mean of the hex shares over the unit's sample points; null when no sample hits | `modis_landcover` |
+| `cbsa` | cities.json id of its city (its 특별시 or 광역시, otherwise itself) | |
+| `cell` | the hex under the centre of its residents, or the nearest land hex of its 시도 | |
+
+`_county_points` (interim): `{"counties": {geoid: {"x", "y", "km2", "name"}}}`, the centre of each unit's residents in
+map units (the city banner rule) and its area. lenses.py places unsampled units by it and `check` tests it.
+
+A census cell the sample withholds is restored when it is the only one missing from a row that adds up to its total
+(`kosis_census.restore_withheld`); two or more stay null.
 
 ## Optional map-layer files
 
@@ -431,140 +441,124 @@ a `check(web_dir)` (see Pipeline conventions). Shared rules:
 
 ### citizens.json (lazy)
 
-Per metro, the citizen mix for the City View's person icons, from ACS 1-year (`acs_1yr`), built by
-`pipeline/build/citizens.py`. Figures are computed in the pipeline with **largest-remainder rounding** (each row's
-figures sum exactly to its `figures` count), so the frontend only draws icons. About 950 kB: load on demand.
+Per city, the citizen mix for the City View's person icons, built by `pipeline/build/citizens.py`. A city's row adds
+up its member 시군구 (a 특별시 or 광역시 is the sum of its 구 and 군). Figures are computed in the pipeline with
+**largest-remainder rounding**. About 270 kB: load on demand.
 
 ```jsonc
 {
-  "version": 1, "vintage": "ACS 2025 1-year", "year": 2025, "sources": ["acs_1yr"],
-  "figures": {"workforce": 20, "age": 10, "commute": 10},   // icons per row (education/nativity have no figures)
-  "rows": {"workforce": "Employed civilians 16+ by occupation", "age": "…", "commute": "…", "education": "…", "nativity": "…"},
-  "groups": {   // the categories of each row, in display order
-    "workforce": [{"key": "executive", "label": "Executives & managers", "icon": "c-executive",
-                   "lines": "C24010 004 (male lines; female = male + 36)"},
-                  {"key": "engineer"}, {"key": "scholar"}, {"key": "healer"}, {"key": "service"}, {"key": "clerk"},
-                  {"key": "farmer"}, {"key": "builder"}, {"key": "maker"}],
-    "age": [{"key": "child"}, {"key": "young"}, {"key": "midlife"}, {"key": "elder"}],
-    "commute": [{"key": "drove_alone"}, {"key": "carpool"}, {"key": "transit"}, {"key": "walk"}, {"key": "other"}, {"key": "home"}],
-    "education": [{"key": "less_than_hs"}, {"key": "high_school"}, {"key": "some_college"}, {"key": "bachelors"}, {"key": "graduate"}],
-    "nativity": [{"key": "born_in_state"}, {"key": "other_state"}, {"key": "native_abroad"}, {"key": "foreign_born"}]
-  },   // every entry has "label", "lines" and a suggested "icon" id (c-*; not yet in icons.js: fall back to a person)
-  "rule": {"specialist_high": 1.5, "specialist_low": 0.67, "min_share": 0.01, "max_high": 4, "max_low": 2, "text": "…"},
-  "national": { /* a row for the US (geos 0100000US); "specialists": [] and no "reliable" */ },
-  "cities": {"41940": { /* a row */ }}   // every cities.json id; a city absent from all five tables → null
+  "version": 1, "vintage": {"workforce": "…", "age": "…", "census": "…"}, "year": 2025,
+  "sources": ["kosis_census", "kosis_occupation", "mois_population"],
+  "row_sources": {"workforce": "kosis_occupation", "age": "mois_population", "commute": "kosis_census", …},
+  "figures": {"workforce": 20, "age": 10, "commute": 10},   // icons per row (education and religion have no figures)
+  "rows": {"workforce": "Employed residents by occupation (…)", …},   // what each row counts, with its table
+  "groups": {   // the categories of each row, in display order; each has "label", "lines" and an "icon" id
+    "workforce": [{"key": "professional"}, {"key": "office"}, {"key": "service_sales"}, {"key": "farming"}, {"key": "craft"}, {"key": "labourer"}],
+    "age": [{"key": "child"}, {"key": "young"}, {"key": "midlife"}, {"key": "elder"}],            // 0-14, 15-34, 35-64, 65+
+    "commute": [{"key": "car"}, {"key": "transit"}, {"key": "mixed"}, {"key": "walk"}, {"key": "shuttle"}, {"key": "other"}],
+    "education": [{"key": "lower"}, {"key": "high"}, {"key": "college"}, {"key": "university"}, {"key": "graduate"}],
+    "religion": [{"key": "none"}, {"key": "protestant"}, {"key": "buddhist"}, {"key": "catholic"}, {"key": "other"}]
+  },
+  "rule": {"specialist_high": 1.5, "specialist_low": 0.67, "min_share": 0.01, "max_high": 4, "max_low": 2,
+           "reliable_from": 50000, "text": "…"},
+  "national": { /* a row; "specialists": [] and no "reliable" */ },
+  "cities": {"11000": { /* a row */ }}   // every cities.json id; a city with no table at all → null
 }
 // a row:
 {
-  "workforce": {"total": 1056000, "counts": {"executive": 211000, …}, "shares": {"executive": 0.2, …},
-                "figures": {"executive": 4, …}} | null,      // null when Census left the CBSA out of C24010
-  "age": {"total": …, "counts": {…}, "shares": {…}, "figures": {…}, "median": 38.4 /* B01002_001, or null */} | null,
-  "commute": {"total": …, "counts": {…}, "shares": {…}, "figures": {…}} | null,   // workers 16+ (C08301_001)
-  "education": {"total": …, "counts": {…}, "shares": {…}, "bachelors_plus": 0.57} | null,  // adults 25+
-  "nativity": {"total": …, "counts": {…}, "shares": {…}, "foreign_born": 0.42, "born_in_state": 0.31} | null,
-  "specialists": [{"row": "workforce", "key": "engineer", "share": 0.26, "national": 0.074, "ratio": 3.5}],
-  "reliable": true   // false for micropolitan areas (1-year margins of error are large there; the UI greys them)
+  "workforce": {"total": …, "counts": {…}, "shares": {…}, "figures": {…}} | null,
+  "age": {…, "figures": {…}} | null,
+  "commute": {…, "figures": {…}} | null,                       // people who travel to work
+  "education": {"total": …, "counts": {…}, "shares": {…}, "bachelors_plus": 0.51} | null,   // people 15+
+  "religion": {"total": …, "counts": {…}, "shares": {…}, "religious": 0.37} | null,         // Korean nationals
+  "specialists": [{"row": "commute", "key": "transit", "share": 0.442, "national": 0.204, "ratio": 2.17}],
+  "reliable": true   // false under 50,000 employed residents
 }
 ```
 
-* `counts` are whole people (rounded estimates); `shares` = count ÷ `total`, 3 decimals; every category of a row is
-  present (a category can be 0). A row is null when Census left the CBSA out of that table (2025: 15 cities have no
-  C24010 row, 10 no C08301 row) — never zeros.
-* `specialists`: categories of any row whose share is ≥ 1.5× (up to 4, strongest first) or ≤ 0.67× (up to 2,
-  strongest first) the national share; categories under 1% both in the city and nationally are skipped as noise.
-  Ratios are computed from unrounded shares. Use them for the up/down chevrons and the "great person" call-out.
-
-Category → lines (C24010 male line, female = +36): executive 004; engineer 007; scholar 011; healer 016 + 020; service
-019 − 020; clerk 027; farmer 031; builder 030 − 031; maker 034 (they sum to `C24010_001`). Age (B01001 male, female = +24):
-child 003-006, young 007-012, midlife 013-019, elder 020-025. Commute (C08301): drove_alone 003, carpool 004, transit 008,
-walk 009, other 010, home 011 (shares of workers, not of all people). Education (C15003): less_than_hs 002-009,
-high_school 010-011, some_college 012-014, bachelors 015, graduate 016-018. Nativity (B05002): born_in_state 003,
-other_state 004, native_abroad 002 − 003 − 004, foreign_born 013. All five sums were verified to equal each table's
-total line on the national row. Labels are plain words (original names; no game's unit names).
+* There is no origin row: the census publishes birthplace by 시도 only. Religion takes its place.
+* `counts` are whole people and add up to `total`; `shares` = count ÷ total, 3 decimals. A row is null when a member
+  unit has no row in the table. When the tables withhold part of exactly one category, that category is the total
+  minus the others; with two or more unknown the row is null.
+* `specialists`: categories whose share is ≥ 1.5× (up to 4, strongest first) or ≤ 0.67× (up to 2) the national
+  share; categories under 1% both in the city and nationally are skipped.
+* `reliable` is false for a city with fewer than 50,000 employed residents: the occupation survey is published in
+  rounded thousands and the census rows are a 20% sample.
+* Occupation is 지역별고용조사 2026 H1; 세종 and the national row come from 경제활동인구조사 (101/DT_1DA7E34S_NEW),
+  averaged over the same six months.
 
 ### districts.json (lazy)
 
-Real industry specialisation from BLS QCEW annual averages (`bls_qcew`, ~40 industry slices), as strategy-game
-districts, built by `pipeline/build/districts.py`. 2025 QCEW publishes metros as totals only, so **metro values are
-sums of member counties** (cities.json `counties`), and LQ = (metro jobs in the district's NAICS ÷ metro total covered
-jobs) ÷ (the same US ratio). The total is QCEW industry 10, all ownerships. About 670 kB: load on demand.
+Industry specialisation as strategy-game districts, built by `pipeline/build/districts.py` from the 2020 economic
+census (`kosis_economic_census`, KOSIS 101/DT_2KI2010): workers at establishments by KSIC section, division and group,
+for every 시군구 including the 구 of the metropolitan cities, public administration included. A 시 or 군 uses its own
+row; a 특별시 or 광역시 uses its 시도 row. LQ = (jobs in the district's KSIC codes ÷ all jobs in the place) ÷ (the same
+national ratio). About 190 kB: load on demand.
 
 ```jsonc
 {
-  "version": 1, "vintage": "BLS QCEW 2025 annual averages", "year": 2025, "sources": ["bls_qcew", "ipeds"],
-  "rule": {"min_lq": 1.25, "min_jobs": 1000, "min_share": 0.01, "specialty_lq": 3.0, "specialty_jobs": 5000, "specialty_share": 0.005, "max_per_city": 5,
-           "harbor_needs_water": true, "badge_lq": 6.0, "badge_share": 0.03, "college_share": 0.15, "text": "…(quote this in the UI)…", "county_note": "…"},
+  "version": 1, "vintage": "경제총조사 2020 (KOSIS 101/DT_2KI2010)", "year": 2020,
+  "sources": ["kosis_economic_census", "kosis_farm"],
+  "rule": {"min_lq": 1.25, "government_lq": 2.5, "min_jobs": 500, "min_share": 0.01, "specialty_lq": 3.0,
+           "specialty_jobs": 2000, "specialty_share": 0.005, "max_per_city": 5, "harbor_needs_sea": true,
+           "badge_lq": 6.0, "badge_share": 0.03, "text": "…(quote this in the UI)…", "county_note": "…"},
   "catalog": [{
     "id": "campus", "name": "Campus", "icon": "d-campus", "color": "#4a7bd0",
-    "naics": ["5417", "6113", "5415", "5132", "5182"],   // codes summed for the district's score
-    "own": [1, 2, 3, 5],                                  // QCEW ownership codes summed
-    "sub": {"5417": "Research labs", "6113": "Universities", "5132": "Software", …},  // the listed specialities
-    "badge": {"id": "scientific", "label": "Knowledge city", "labels": {"6113": "College town", "5132": "Tech city", …}},
-    "description": "…", "caveat": null        // e.g. encampment: "Civilian defense staff only; …"
+    "ksic": ["70", "853", "582", "62", "63"],              // codes summed for the district's score
+    "sub": {"70": "Research labs", "853": "Universities", …},   // the listed specialities
+    "badge": {"id": "scientific", "label": "Knowledge city", "labels": {"70": "Research city", …}},
+    "min_lq": 1.25, "basis": "jobs",                       // "farm" for the Granary
+    "description": "…", "caveat": null
   }],
-  "industries": {"3344": {"title": "Semiconductor and other electronic component manufacturing", "us_emp": 380000}},
-  "national": {"emp": 155732363, "avg_pay": 76000},
-  "cities": {"41940": {
-    "emp": 1180000, "avg_pay": 152000, "counties": [2, 2],      // [counties with a disclosed total, member counties]
-    "top": [{"naics": "3344", "emp": 45000, "lq": 15.1, "avg_pay": 251000, "oty_pct": 0.021,
-             "suppressed": 0, "lower_bound": false}],           // up to 8 fetched industries by LQ (≥ 1,000 jobs,
-                                                                // all ownerships; the 2-digit 31_33/52/22 excluded)
-    "districts": [{"id": "campus", "lq": 2.82, "emp": 157377, "share": 0.133, "avg_pay": 190000,
-                   "sub": "5415", "sub_lq": 4.66, "sub_emp": 60000,  // strongest speciality (null if none ≥ 1,000 jobs, LQ > 1)
-                   "sub_lower_bound": false,  // the speciality's own value is a lower bound (show ≥)
+  "industries": {"261": {"title": "Semiconductors", "kr_emp": 146092}},   // section letters, division and group numbers
+  "national": {"emp": 24813449, "farm": 1719559},
+  "cities": {"48310": {
+    "emp": 109777, "farm": 10494,
+    "top": [{"ksic": "31", "emp": 30000, "lq": 56.6}],     // up to 8 by LQ, at least 500 jobs
+    "districts": [{"id": "industrial_zone", "lq": 2.09, "emp": 39616, "share": 0.36,
+                   "sub": "31", "sub_lq": 56.59, "sub_emp": 30000,   // strongest speciality (null if none)
                    "via": "broad",            // "broad" (the district passes) | "specialty" (only a speciality does)
-                   "strength": 101000,        // jobs above the national norm, emp − emp/LQ: the ranking key
-                   "suppressed": 2, "lower_bound": true}],   // passing the rule, strongest first, ≤ 5
-    "badge": {"id": "scientific", "label": "Tech city", "district": "campus", "basis": "qcew",
-              "text": "Computer services: 4.7× the national share of jobs"}  // "≥4.7×" when a lower bound;
-                                                    // "Seat of government"/"Capital city" only for capital metros
-           | {"id": "scientific", "label": "College town", "district": "campus", "basis": "ipeds", "withheld": true,
-              "text": "Pennsylvania State University: R1 research university enrolment equal to 34% …"}
-           | null
-  } | null},                                                    // null: no member county has QCEW data
-  "counties": {"06085": {"emp": 1100000, "districts": [["campus", 2.9, 150000]]}}  // [id, lq, emp], same rule
-}                                                               // (no Harbor water test), every county with a total
+                   "strength": 20660,         // jobs above the national norm, emp − emp/LQ: the ranking key
+                   "suppressed": 0, "lower_bound": false}],   // suppressed = the district's codes the census withholds here
+    "badge": {"id": "industrial", "label": "Shipyard city", "district": "industrial_zone", "basis": "census",
+              "text": "Ships & other transport equipment: 56.6× the national share of jobs"} | null
+  } | null},
+  "counties": {"31170": {"emp": 60000, "districts": [["industrial_zone", 2.9, 35000]]}}  // [id, lq, emp], same rule,
+}                                                               // no sea test; the list is empty when none passes
 ```
 
-Districts (fixed ids, in this order; NAICS 2022):
-
-| id | name | summed NAICS (own) | specialities (`sub`) | badge id |
+| id | name | KSIC codes | specialities (`sub`) | generic badge |
 |---|---|---|---|---|
-| campus | Campus | 5417, 6113, 5415, 5132, 5182 (all) | research labs, universities, software, computer services, data hosting | scientific |
-| commercial_hub | Commercial hub | 52 (all) | 5231 securities, 524 insurance | commercial |
-| industrial_zone | Industrial zone | 31-33, 211, 2121 (all) | 3361 autos, 3344 chips, 3254 pharma, 3241 refining, 331 metals, 211 oil & gas, 2121 coal | industrial |
-| harbor | Harbor | 483, 4883 (all) | shipping lines, port services | maritime |
-| theater_square | Theater square | 711, 512, 516 (all) | arts & sports, film, broadcasting | cultural |
-| entertainment_complex | Entertainment complex | 713, 721 (all) | 7132 casinos, 713 amusement, 721 hotels | entertainment |
-| aerodrome | Aerodrome | 481, 4881, 3364 (all) | airlines, airport services, aerospace | aviation |
-| government_plaza | Government plaza | 921-927 (federal, state) | offices, courts/police/prisons, benefits, economic agencies, 927 space | governmental |
-| encampment | Encampment | 928110 (federal, state) | defense civilians | militaristic |
-| aqueduct | Aqueduct & dam | 22 (all) | 2211 power, 2213 water | utility |
+| campus | Campus | 70, 853, 582, 62, 63 | research, universities, software, IT services, information services | Knowledge city |
+| commercial_hub | Commercial hub | K | 64 banking, 65 insurance, 66 securities | Finance city |
+| industrial_zone | Industrial zone | C, B | 261, 262, 30, 31, 24, 20, 19, 21, 28, 29, 10, 13, 23, 05, 07 | Factory town |
+| harbor | Harbor | 50 | shipping | Port city |
+| theater_square | Theater square | 90, 59, 60 | arts, film and music, broadcasting | Arts city |
+| entertainment_complex | Entertainment complex | 911, 912, 55 | amusement and casinos, sports, lodging | Resort city |
+| aerodrome | Aerodrome | 51, 313 | airlines, aircraft | Air hub |
+| government_plaza | Government plaza | O | | Government town |
+| aqueduct | Aqueduct & dam | D | | Power town |
+| granary | Granary | farm workers (`kosis_farm`) | | Farming town |
 
-* **Rule** (also in `rule.text`): a district appears when its summed LQ ≥ 1.25 and it has ≥ 1,000 jobs or ≥ 1% of the
-  metro's jobs (`via: "broad"`), or when one of its specialities has LQ ≥ 3 with ≥ 1,000 jobs (`via: "specialty"`, e.g.
-  Houston's oil and gas inside an average-sized Industrial zone: `lq` is then below 1.25). Districts are ranked by
-  `strength` (jobs above the national norm, the larger of the district's and its qualifying speciality's), so a small,
-  extreme speciality does not outrank what most of a city does; up to 5. Harbor needs a footprint hex that is water or
-  next to water, or that a world.json river crosses.
-* **Badge** = the strongest district's `badge`, unless a listed district has LQ ≥ `badge_lq` (6) and ≥ `badge_share`
-  (3%) of the metro's jobs, in which case the strongest such district (Huntsville, Alamogordo: Military town). So
-  `badge.district` is one of the city's `districts`, not always the first. The label is the speciality's nickname
-  (`labels[sub]`) when that speciality has LQ ≥ 3, else the district's generic nickname — one vocabulary of nicknames:
-  Knowledge city, Finance city, Factory town, Port city, Arts city, Resort city, Air hub, Government town, Military
-  town, Utility town. A Government plaza in the national capital (cities.json `capital`) is "Capital city".
-  `basis: "ipeds"`: when no Campus district passes because BLS withheld some of a member county's Campus rows, and R1
-  universities' IPEDS 12-month enrolment is ≥ `college_share` (15%) of the metro's population, the badge is
-  "College town" (`district: "campus"`, `withheld: true`; the campus is *not* in `districts`; State College, Ithaca,
-  Champaign, Ames …). null when no district passes and no such rule applies ("diversified").
-* Suppressed county rows (`disclosure_code` N, published as 0) are left out of the sums: `suppressed` = how many member
-  counties had a withheld part of that value, `lower_bound` = suppressed > 0 (the UI shows "≥"). A value with no
-  disclosed county at all is null, never 0. Big single employers are often withheld (e.g. the University of Michigan in
-  Ann Arbor, Penn State), so Campus undercounts some college towns.
-* Encampment here is QCEW NAICS 928110 (civilian DoD staff and state Guard employees). Uniformed troops come from
-  military.json `cities`: the City View shows an Encampment when either file has one, with military.json's tier label.
-* QCEW leaves out the self-employed, most farm workers, railroads and uniformed military; jobs are counted where the
-  employer's establishment is, not where workers live.
+* **Rule** (also in `rule.text`): a district appears when its LQ ≥ `min_lq` and it has ≥ 500 jobs or ≥ 1% of the
+  place's jobs (`via: "broad"`), or when one of its specialities has LQ ≥ 3 with ≥ 2,000 jobs or ≥ 0.5% of the jobs,
+  and never under 500 (`via: "specialty"`). Ranked by `strength`; up to 5. A Harbor needs a footprint hex that is sea
+  or next to sea.
+* **Government plaza** needs LQ ≥ 2.5: every 군 has a county office, police and fire station, and the census does not
+  tell central from local government.
+* **Granary** is measured in people, not establishment jobs: farm-household members whose main work is farming,
+  forestry or fishing (농림어업총조사 2025), with LQ = their share of (jobs + those people) against the same national
+  share. The farm census is 2025, the jobs 2020.
+* **Badge** = the strongest district's, unless a listed district has LQ ≥ 6 and ≥ 3% of the jobs (then the strongest
+  such district). The label is the speciality's nickname when that speciality has LQ ≥ 3, else the district's generic
+  one. A Government plaza in the national capital (cities.json `capital`) is "Capital city". No badge comes from a
+  hand-made list of places. null when no district passes ("diversified").
+* Shipyards are read from division 31 (ships, rolling stock, aircraft): the census withholds group 311 where one or
+  two yards dominate (거제).
+* A cell the census withholds is left out of a district's sum (`suppressed`, `lower_bound`); a place with no jobs row
+  is null. A file may have no `counties` entry for a unit, or an empty list: the front end shows blanks, never zeros.
+* Not carried over from usaciv: pay and yearly change per industry, ownership codes, the state-capital table, the
+  IPEDS college rule, the Encampment district (military.json may still add one in the City View).
 
 ### infrastructure.json (eager)
 
