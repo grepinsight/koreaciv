@@ -42,7 +42,7 @@ to [Semantic Versioning](https://semver.org).
 - The doctors lens no longer reads as good or bad: doctors are counted where they work, so hospital districts lead because patients travel there.
 - The first screen reads on a phone: controls wrap, the top bar names each national number, and 20 city plates show at the home view.
 - Money reads in 조 and 억 in Korean and in trillions and billions in English.
-- A lens's values load when the lens is first opened. The first screen fetches a 121 kB index of the 36 lenses in place of 785 kB, and the files loaded before the first frame come to 1.65 MB in place of 2.30 MB.
+- A lens's values load when the lens is first opened. The first screen fetches a 121 kB index of the 36 lenses in place of 785 kB, and the seven files the page starts from come to 1.65 MB in place of 2.30 MB.
 - The legend says whether a hex shows its own figure or the figure of its 시군구, as the data now states for each lens, and a unit printed after a number is a unit: subway distance reads 6.1 km.
 - The starting point about 신안 names what the place does, quarrying and salt, without loading the district file.
 
@@ -53,7 +53,7 @@ to [Semantic Versioning](https://semver.org).
 - 의사 수 렌즈는 더 이상 좋고 나쁨을 나타내지 않습니다. 의사는 일하는 곳 기준으로 세므로 환자가 찾아오는 병원 밀집 지역이 높게 나옵니다.
 - 첫 화면을 휴대전화에서도 읽을 수 있습니다. 조작 버튼이 줄바꿈되고, 상단 표시줄의 전국 수치마다 이름이 붙으며, 기본 화면에 도시 이름표 20개가 보입니다.
 - 금액은 한국어에서 조와 억으로, 영어에서 trillion과 billion으로 표시합니다.
-- 렌즈 값은 그 렌즈를 처음 열 때 불러옵니다. 첫 화면은 785 kB 대신 렌즈 36개의 121 kB 색인만 받고, 첫 화면 전에 받는 파일은 2.30 MB에서 1.65 MB로 줄었습니다.
+- 렌즈 값은 그 렌즈를 처음 열 때 불러옵니다. 첫 화면은 785 kB 대신 렌즈 36개의 121 kB 색인만 받고, 페이지가 처음 받는 파일 일곱 개는 2.30 MB에서 1.65 MB로 줄었습니다.
 - 범례는 육각형이 자기 값을 보여 주는지 속한 시군구의 값을 보여 주는지 알려 주며, 이제 자료가 렌즈마다 이를 밝힙니다. 숫자 뒤에 붙는 단위는 단위만 적습니다. 지하철역까지 거리는 6.1 km로 읽힙니다.
 - 신안 출발점은 특수지구 파일을 받지 않고도 그곳이 하는 일(채석, 소금)을 이름으로 보여 줍니다.
 
