@@ -128,13 +128,6 @@ export function localize(tree) {
   return tree;
 }
 
-/** "서울 (Seoul)" in English when the place has an English name and there is room for it; the Korean name otherwise. */
-export function placeName(place, { both = true } = {}) {
-  const name = place?.name ?? "";
-  const en = place?.name_en;
-  return both && lang === "en" && en && en !== name ? `${name} (${en})` : name;
-}
-
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** "2025년 12월" or "Dec 2025". `month` is 1 to 12; without it, "2025년" or "2025". */
 export function yearMonth(year, month) {

@@ -17,6 +17,7 @@ import { mapCard } from "../../ui/mapCard.js";
 import { compact, int, esc } from "../../format.js";
 import { SANS } from "../../fonts.js";
 import { t, getLang } from "../../i18n.js";
+import { placeName, stateShort } from "../../place.js";
 
 export const MIGRATION_DEFAULT = false;
 
@@ -64,7 +65,7 @@ export function installFlows(app, { on, only = () => {} }) {
   const isHome = (scale = app.cam.scale) => scale <= app.cam.fitScale * HOME_ZOOM;
   const stateName = (code) => {
     const st = states.find((x) => x.fips === code);
-    return getLang() === "en" ? st?.name_en || st?.abbr || code : st?.abbr || code;
+    return st ? stateShort(st) : code;
   };
   const ringNames = (story) => ({ from: stateName(story.from), to: story.to.map(stateName).join(", ") });
 
@@ -99,7 +100,7 @@ export function installFlows(app, { on, only = () => {} }) {
   app.registerStaticLayer(layer);
 
   function showArc(f, at = null) {
-    mapCard(app).show(arcCard(flows, f, byId), { at, label: `${byId.get(f.from).name} → ${byId.get(f.to).name}`, address: `flow.${f.from}-${f.to}` });
+    mapCard(app).show(arcCard(flows, f, byId), { at, label: `${placeName(byId.get(f.from))} → ${placeName(byId.get(f.to))}`, address: `flow.${f.from}-${f.to}` });
   }
   mapCard(app).resolve("flow", async (pair) => {
     await load();
@@ -264,7 +265,7 @@ export function installFlows(app, { on, only = () => {} }) {
         if (inside(sx, sy)) at = [sx, sy, k === 0];
       }
       if (!at) continue;
-      const text = `${a.from === id ? "→ " : "← "}${getLang() === "en" && city.name_en ? city.name_en : city.name} ${compact(a.count)}`;
+      const text = `${a.from === id ? "→ " : "← "}${placeName(city)} ${compact(a.count)}`;
       const w = ctx.measureText(text).width + 10, h = 17;
       const x0 = Math.max(a0.x0 + 4, Math.min(a0.x1 - w - 4, at[0] - w / 2));
       const y0 = at[2] ? at[1] + grid.R * s * 0.55 + 4 : at[1] - h / 2;

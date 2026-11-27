@@ -8,6 +8,7 @@
 // the same largest-remainder method), a caption ("each figure ≈ 72K workers"), a read-out line that a hovered or
 // focused figure fills ("1 in 3 workers in 서울 is a manager or professional (KR: 1 in 4)"), and a thin national bar
 // for comparison. A row the tables do not cover is said so, never drawn as zeros.
+import { placeName } from "../../place.js";
 import { esc, int, pct } from "../../format.js";
 import { compact } from "./fmt.js";
 import { CATEGORY_COLOR, figureCanvas, loadPainter } from "./figures.js";
@@ -88,7 +89,7 @@ export function citizensHtml(m, data) {
   if (!data || !data.cities) return `<p class="muted cv-note">${t("city.cz_unavailable")}</p>`;
   const row0 = data.cities[c.id];
   if (!row0) {
-    return `<p class="muted cv-note">${t("city.cz_no_row", { city: esc(c.name) })}</p>`;
+    return `<p class="muted cv-note">${t("city.cz_no_row", { city: esc(placeName(c)) })}</p>`;
   }
   const nat = data.national || {};
   const groups = data.groups || {};
@@ -112,7 +113,7 @@ export function citizensHtml(m, data) {
     const head = `<div class="cv-cz-h"><b>${rowTitle(rd.id)}</b><span>${t(`city.cz_sub_${rd.id}`)}</span></div>`;
     if (!row) {
       return `<div class="cv-cz-row missing" data-row="${rd.id}">${head}
-        <p class="muted cv-note">${t("city.cz_missing_row", { table: esc(data.rows?.[rd.id] || t("city.cz_this_table")), city: esc(c.name) })}</p></div>`;
+        <p class="muted cv-note">${t("city.cz_missing_row", { table: esc(data.rows?.[rd.id] || t("city.cz_this_table")), city: esc(placeName(c)) })}</p></div>`;
     }
     const { keys, n, figs, natFigs } = rowModel(rd, row, nat[rd.id], groups, data.figures || {});
     if (!figs) return `<div class="cv-cz-row missing" data-row="${rd.id}">${head}<p class="muted cv-note">${t("city.cz_no_counts")}</p></div>`;
@@ -216,7 +217,7 @@ export function mountCitizens(host, m, data) {
         us != null ? t("city.cz_in_nation", { share: pct(us, 1) }) : "",
         row.counts?.[k] != null ? t("city.cz_about_people", { n: compact(row.counts[k]) }) : "",
       ].filter(Boolean).join(", ");
-      out.innerHTML = `${esc(sentence(rid, k, sh, us, m.city.name))}<small>${facts}</small>`;
+      out.innerHTML = `${esc(sentence(rid, k, sh, us, placeName(m.city)))}<small>${facts}</small>`;
       out.classList.add("on");
     };
     let pinned = null;

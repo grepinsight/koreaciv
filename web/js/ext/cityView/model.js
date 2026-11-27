@@ -182,7 +182,7 @@ export function buildModel(app, city) {
   const peers = (city.peers || []).map((id) => app.cityById.get(id)).filter(Boolean);
   const states = (city.states || []).map((abbr) => {
     const i = w.raw.states.findIndex((s) => s.abbr === abbr);
-    return { abbr, index: i, name: i >= 0 ? (app.data.states?.[i]?.name || w.raw.states[i].name) : abbr };
+    return { abbr, index: i, place: i >= 0 ? w.raw.states[i] : { name: abbr, abbr } };
   });
   const residentsSum = tiles.reduce((a, t) => a + (t.residents || 0), 0);
 

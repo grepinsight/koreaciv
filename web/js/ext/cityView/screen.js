@@ -13,7 +13,8 @@ import { citizensHtml, mountCitizens } from "./citizens.js";
 import { badgeHtml, cityDistricts, districtsHtml } from "./districts.js";
 import { rankButton } from "../../ui/listing.js";
 import { sectionsFor } from "../../app/placeSections.js";
-import { t, placeName } from "../../i18n.js";
+import { t } from "../../i18n.js";
+import { cityFull, countyOf, placeAlt, placeHtml, placeName, stateOf, stateShort, statesShort } from "../../place.js";
 import { NATION, TERMS } from "../../locale.js";
 
 const vsNation = (value) => t("city.nation_value", { nation: NATION.abbr, value });
@@ -62,8 +63,8 @@ function header(m) {
   const cities = m.cityList;
   const col = css(m.stateRGB);
   const chips = m.states.map((s) => (s.index >= 0
-    ? `<button class="chip" data-state="${s.index}" title="${esc(t("panel.open_state", { name: s.name }))}">${esc(s.abbr)}</button>`
-    : `<span class="chip">${esc(s.abbr)}</span>`)).join("");
+    ? `<button class="chip" data-state="${s.index}" title="${esc(t("panel.open_state", { name: placeName(s.place) }))}">${esc(stateShort(s.place))}</button>`
+    : `<span class="chip">${esc(stateShort(s.place))}</span>`)).join("");
   const g = Number.isFinite(c.growth) ? c.growth : null;
   const yrs = Array.isArray(c.growth_years) ? c.growth_years : null;
   const growth = g == null ? "" : `<span class="cv-growth ${g >= 0 ? "good" : "bad"}" title="${yrs ? t("city.growth_title", { period: t("panel.growth_range", { from: yrs[0], to: yrs[1] }), nation: signed(n.growth) }) : t("city.growth_title_plain", { nation: signed(n.growth) })}">${g >= 0 ? "▲" : "▼"} ${Math.abs(g * 100).toFixed(1)}%${yrs ? ` <small>${t("panel.since", { year: yrs[0] })}</small>` : ""}</span>`;
@@ -79,8 +80,8 @@ function header(m) {
     <div class="cv-title">
       <div class="cv-crest" aria-hidden="true"><span>${esc(popShort(c.population))}</span></div>
       <div class="cv-tt">
-        <h2 class="cv-name" tabindex="-1" lang="ko">${isCapital(c) ? `<span class="cv-cap" title="${t("panel.capital")}">★</span> ` : ""}${esc(placeName(c))}</h2>
-        <div class="cv-full">${esc(c.full || "")}</div>
+        <h2 class="cv-name" tabindex="-1">${isCapital(c) ? `<span class="cv-cap" title="${t("panel.capital")}">★</span> ` : ""}${placeHtml(c)}</h2>
+        <div class="cv-full">${esc(cityFull(c))}${placeAlt(c) && c.full && c.full !== c.name ? ` <span class="alt-name" lang="ko">${esc(c.full)}</span>` : ""}</div>
         <div class="cv-typeslot" data-ctype></div>
         ${chips ? `<div class="chips">${chips}</div>` : ""}
       </div>
@@ -131,7 +132,7 @@ function citizens(m) {
     <div class="cv-card">
       <div class="cv-card-h"><span>${series.length ? t("city.pop_years", { from: series[0].year, to: series.at(-1).year }) : t("city.population")}</span>${
         ch != null ? `<span class="${ch >= 0 ? "good" : "bad"}">${signed(ch)}</span>` : ""}</div>
-      ${sparkline(series, { fmt: (v) => popShort(v), title: t("city.pop_chart_title", { city: c.name }) })}
+      ${sparkline(series, { fmt: (v) => popShort(v), title: t("city.pop_chart_title", { city: placeName(c) }) })}
       <p class="cv-note">${t("city.pop_note")}</p>
     </div>
     <div class="cv-stats">
@@ -162,7 +163,7 @@ export function countiesTable(m, data) {
   return `<div class="cv-ctable" role="table" aria-label="${t("city.members")}">
     <div class="cv-cr cv-cr-h" role="row"><span role="columnheader">${TERMS.county}</span><span role="columnheader">${t("city.th_people")}</span><span role="columnheader">/km²</span><span role="columnheader" title="${t("city.th_wage_title")}">${t("city.th_wage")}</span></div>
     ${show.map((r) => `<div class="cv-cr" role="row">
-      <span role="cell" class="cv-cn">${esc(r[col.name])} <small>${esc(r[col.state])}</small>${bar(r[col.population] / maxPop, "var(--sc, #c9a45c)")}</span>
+      <span role="cell" class="cv-cn">${placeHtml(countyOf(r[col.geoid]) || { name: r[col.name] })} <small>${esc(stateShort(stateOf(r[col.state]) || { abbr: r[col.state] }))}</small>${bar(r[col.population] / maxPop, "var(--sc, #c9a45c)")}</span>
       <span role="cell">${compact(r[col.population])}</span><span role="cell">${r[col.density] != null ? int(r[col.density]) : "–"}</span>
       <span role="cell">${money(r[col.income])}</span></div>`).join("")}
     ${rows.length > show.length ? `<p class="muted cv-note">${t("city.members_more", { n: rows.length - show.length })}</p>` : ""}
@@ -256,7 +257,7 @@ function resources(m) {
     const val = resourceValue(s.item, type, compact);
     return `<button type="button" class="cv-site" data-site="${k}" title="${esc(t("city.fly_to", { name: s.item.name }))}">
       <span class="cv-med" style="--bg:${esc(type?.color || "#3a4a5e")}">${glyph(type, 16)}</span>
-      <span class="cv-site-t"><b>${esc(s.item.name)}</b><small>${esc(type?.name || s.item.type)}${s.item.state ? `, ${esc(s.item.state)}` : ""}</small>
+      <span class="cv-site-t"><b>${esc(s.item.name)}</b><small>${esc(type?.name || s.item.type)}${s.item.state ? `, ${esc(stateShort(stateOf(s.item.state) || { abbr: s.item.state }))}` : ""}</small>
         ${s.item.detail ? `<small class="cv-site-d">${esc(s.item.detail)}</small>` : ""}</span>
       <span class="cv-site-v">${esc(val)}<i aria-hidden="true">›</i></span>
     </button>`;
@@ -298,10 +299,10 @@ export function compareTable(m, set = "size") {
   const rows = [m.city, ...m.peers];
   const cols = COMPARE[set] || COMPARE.size;
   const max = cols.map(([, f]) => Math.max(...rows.map((c) => Math.abs(f(c) ?? 0))) || 1);
-  return `<div class="cv-cmp" role="table" aria-label="${esc(t("city.cmp_label", { city: m.city.name }))}">
+  return `<div class="cv-cmp" role="table" aria-label="${esc(t("city.cmp_label", { city: placeName(m.city) }))}">
     <div class="cv-cmp-r cv-cmp-h" role="row"><span role="columnheader">${t("city.cmp_city")}</span>${cols.map(([l]) => `<span role="columnheader">${t(`city.${l}`)}</span>`).join("")}</div>
     ${rows.map((c, k) => `<div class="cv-cmp-r${k === 0 ? " me" : ""}" role="row">
-      <span role="cell">${k === 0 ? `<b class="cv-cmp-n">${esc(c.name)}</b>` : `<button type="button" class="cv-cmp-n" data-peer="${esc(c.id)}" title="${esc(t("city.cmp_open", { city: c.full || c.name }))}">${esc(c.name)}</button>`}<small>${esc((c.states || []).join("–"))}</small></span>
+      <span role="cell">${k === 0 ? `<b class="cv-cmp-n">${esc(placeName(c))}</b>` : `<button type="button" class="cv-cmp-n" data-peer="${esc(c.id)}" title="${esc(t("city.cmp_open", { city: cityFull(c) }))}">${esc(placeName(c))}</button>`}<small>${esc(statesShort(c.states))}</small></span>
       ${cols.map(([, f, fmt], j) => {
         const v = f(c);
         const col = v != null && v < 0 ? "#f08a6a" : k === 0 ? "#ecd08e" : "#8fa6bd";

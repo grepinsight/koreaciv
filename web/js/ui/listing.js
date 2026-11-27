@@ -7,7 +7,8 @@
 // point or a pair of cities instead of a place with a panel; "listing" and "listrow" events tell the map layers.
 import { esc, compact, money, popShort, yieldValue, int, count3 } from "../format.js";
 import { icon } from "./icon.js";
-import { t, L, getLang, onLangChange } from "../i18n.js";
+import { t, L, onLangChange } from "../i18n.js";
+import { areaLine, placeAlt, placeName } from "../place.js";
 import { parseListing, formatListing, buildListing, badgeListing, listingData } from "../app/listings.js";
 
 const RANK_LABEL = { population: "city.rank_population", gdp: "city.rank_gdp", gdp_per_capita: "city.rank_gdp_per", growth: "city.rank_growth" };
@@ -47,7 +48,14 @@ export function initListing(app) {
 
   const selected = () => !!app.state.selectedCity || app.state.selectedState != null;
   const inFront = () => !!address && !selected() && !app.mode;
-  const name = (r) => (getLang() === "en" && r.name_en && r.name_en !== r.name ? `${r.name} (${r.name_en})` : r.name);
+  // Under an English name: the Korean original (for a station with its 시군구, for a city with its 시도).
+  function second(r) {
+    const alt = placeAlt(r);
+    if (!alt) return r.sub && r.sub !== r.name ? esc(r.sub) : "";
+    const where = r.place === "station" ? areaLine({ county: r.county, state: r.state }) : "";
+    const ko = r.place === "city" && r.sub ? r.sub : alt;
+    return `<span lang="ko">${esc(ko)}</span>${where ? `, ${esc(where)}` : ""}`;
+  }
 
   function title(l) {
     const n = l.rows.length;
@@ -97,8 +105,8 @@ export function initListing(app) {
         const extra = l.format === "jobs" && r.lq != null ? ` <span class="muted">${esc(t("list.lq", { x: r.lq.toFixed(1) }))}</span>`
           : r.back != null && l.backKey ? ` <span class="muted">${esc(t(l.backKey, { n: int(r.back) }))}</span>` : "";
         return `${head}<li><button type="button" class="yr-row ls-row${r.here ? " here" : ""}" data-k="${k}" ${r.here ? `aria-current="true" title="${esc(t("list.here"))}"` : ""}
-          aria-label="${esc(t("list.row_label", { rank: r.rank, name: r.name, value: v }))}">
-          <span class="yr-rk">${int(r.rank)}</span><span class="yr-nm">${dots(r)}${esc(name(r))}${r.sub && r.sub !== r.name ? ` <span class="muted">${esc(r.sub)}</span>` : ""}</span>
+          aria-label="${esc(t("list.row_label", { rank: r.rank, name: placeName(r), value: v }))}">
+          <span class="yr-rk">${int(r.rank)}</span><span class="yr-nm">${dots(r)}${esc(placeName(r))}${second(r) ? ` <span class="muted">${second(r)}</span>` : ""}</span>
           <span class="yr-v">${esc(v)}${extra}</span>
           <span class="yr-track"><i style="width:${Math.max(1, ((Math.abs(r.value) || 0) / max) * 100).toFixed(1)}%"></i></span></button></li>`;
       }).join("")}</ol>`;

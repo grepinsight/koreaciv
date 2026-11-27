@@ -4,8 +4,8 @@
 // A query of bare consonants ("ㅅㅇ") matches by the first consonant of each syllable (초성 search).
 import { esc, popShort } from "../format.js";
 import { icon } from "../ui/icon.js";
-import { TERMS } from "../locale.js";
-import { t, onLangChange, placeName } from "../i18n.js";
+import { t, onLangChange } from "../i18n.js";
+import { cityFull, placeAlt, placeName } from "../place.js";
 import { searchEntries, searchRank } from "./searchText.js";
 
 const MAX = 8;
@@ -51,7 +51,7 @@ export function initSearch(opts) {
     box.innerHTML = results
       .map((e, i) => `<div class="sr-item ${i === sel ? "sel" : ""}" role="option" id="sr-${i}" aria-selected="${i === sel}" data-i="${i}">
         <span class="sr-ic">${e.kind === "state" ? icon("terrain", "🗺️", { size: 16 }) : icon("pop", "🏙️", { size: 16 })}</span>
-        <span class="sr-main"><b>${esc(title(e))}</b><span class="sr-sub">${esc(sub(e))}</span></span>
+        <span class="sr-main"><b>${esc(title(e))}</b><span class="sr-sub">${esc(kindLine(e))}${koreanLine(e) ? ` <span class="alt-name" lang="ko">${esc(koreanLine(e))}</span>` : ""}</span></span>
         <span class="sr-pop">${e.pop ? popShort(e.pop) : ""}</span></div>`)
       .join("");
     box.hidden = false;
@@ -62,12 +62,15 @@ export function initSearch(opts) {
   }
 
   // A 일반구 is named with its 시 ("분당구, 성남시"): 포항 and 창원 have a 남구 or a 북구 too.
-  const cityUnit = (c) => (c.full || c.name).split(" ").at(-1);
+  const cityUnit = (c) => (placeAlt(c) ? placeName(c) : (c.full || c.name).split(" ").at(-1));
   const title = (e) => (e.kind === "gu" ? t("search.gu_title", { gu: placeName(e.place), city: cityUnit(e.city) }) : placeName(e.place));
-  // Under the name: what kind of place it is, and for a 구 the city it belongs to.
-  const sub = (e) => (e.kind === "state" ? TERMS.state
-    : e.kind === "county" || e.kind === "gu" ? t("search.county_of", { city: placeName({ name: e.city.full || e.city.name, name_en: e.city.name_en }) })
-      : e.city.full || "");
+  // Under the name: what kind of place it is, and for a 구 the city it belongs to. In English the Korean name
+  // follows, for a visitor who goes on to search a Korean site.
+  const kindLine = (e) => (e.kind === "state" ? t("search.kind_state")
+    : e.kind === "county" || e.kind === "gu" ? t("search.county_of", { city: placeAlt(e.city) ? placeName(e.city) : e.city.full || e.city.name })
+      : cityFull(e.city));
+  const koreanLine = (e) => (!placeAlt(e.place) ? "" : e.kind === "city" ? e.city.full || e.city.name
+    : e.kind === "state" ? e.place.name : `${e.city.full || e.city.name} ${e.place.name}`);
 
   function choose(i) {
     const e = results[i];

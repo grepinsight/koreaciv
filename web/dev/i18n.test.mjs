@@ -1,6 +1,6 @@
 // The two-language layer: dictionaries, data text, language choice, Korean numbers. Run: node web/dev/i18n.test.mjs
 import assert from "node:assert/strict";
-import { AREAS, LANGS, L, t, detectLang, getLang, hasKey, isBilingual, localize, onLangChange, placeName, setLang, templateParams, withLang, yearMonth } from "../js/i18n.js";
+import { AREAS, LANGS, L, t, detectLang, getLang, hasKey, isBilingual, localize, onLangChange, setLang, templateParams, withLang, yearMonth } from "../js/i18n.js";
 import { compact, count3, int, money, parseAmount, pct, popShort } from "../js/format.js";
 
 const eq = (got, want, why) => assert.equal(got, want, why);
@@ -153,11 +153,7 @@ eq(file.notes[0], "하나");
 eq(file.nested.rule.text, "기준");
 eq(JSON.parse(JSON.stringify(file)).yields[0].label, "식량", "a copy holds the current language's string");
 
-eq(placeName({ name: "서울", name_en: "Seoul" }), "서울", "Korean shows the Korean name alone");
 setLang("en");
-eq(placeName({ name: "서울", name_en: "Seoul" }), "서울 (Seoul)");
-eq(placeName({ name: "서울", name_en: "Seoul" }, { both: false }), "서울", "no room: the Korean name");
-eq(placeName({ name: "서울" }), "서울", "no English name yet");
 
 // --- which language ------------------------------------------------------------------------------------------------
 eq(detectLang({ languages: ["ko-KR", "en-US"] }), "ko");

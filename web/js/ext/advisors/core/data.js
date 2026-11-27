@@ -9,6 +9,7 @@
 import { fin, ratio } from "./util.js";
 import { frameBox } from "./frame.js";
 import { tr } from "./words.js";
+import { countyOf, placeName, stateOf, stateShort, statesShort } from "../../../place.js";
 
 // 시군구 column → the lens of lenses.json that maps it.
 const COUNTY_LENS = {
@@ -175,9 +176,9 @@ export function buildData(app) {
 
   // --- states ---------------------------------------------------------------------------------------------------
   const stateRows = (Array.isArray(states) ? states : []).map((s, idx) => ({
-    key: s.abbr, name: s.name, sub: s.abbr, level: "states", ref: idx,
+    key: s.abbr, name: placeName(s), sub: stateShort(s), level: "states", ref: idx,
     v: {
-      name: s.name, abbr: s.abbr, ...econValues(s), ...rolled(roll.states, s.abbr),
+      name: placeName(s), abbr: stateShort(s), ...econValues(s), ...rolled(roll.states, s.abbr),
       ...Object.fromEntries(LAND_KEYS.map((k) => [`land_${k}`, s.land?.[k] ?? null])),
       energy_mw: s.energy ? s.energy.total : null,
     },
@@ -196,9 +197,9 @@ export function buildData(app) {
 
   // --- metros ---------------------------------------------------------------------------------------------------
   const metroRows = cities.map((c) => ({
-    key: c.id, name: c.name, sub: (c.states || []).join("–"), level: "metros", ref: c,
+    key: c.id, name: placeName(c), sub: statesShort(c.states), level: "metros", ref: c,
     v: {
-      name: c.name, states: (c.states || []).join("–"), kind: (c.counties || []).length > 1 ? tr("advisors.data_kind_metro") : c.metro === false ? "군" : "시",
+      name: placeName(c), states: statesShort(c.states), kind: tr((c.counties || []).length > 1 ? "advisors.data_kind_metro" : c.metro === false ? "advisors.data_kind_gun" : "advisors.data_kind_si"),
       ...econValues(c), ...rolled(roll.metros, c.id), energy_mw: mwByMetro.get(c.id) ?? 0,
     },
   }));
@@ -221,7 +222,7 @@ export function buildData(app) {
   let counties_ = null;
   if (counties) {
     const cols = counties.columns;
-    const cityName = new Map(cities.map((c) => [c.id, c.name]));
+    const cityName = new Map(cities.map((c) => [c.id, placeName(c)]));
     // counties.json carries the religion category id; tables and filters read better with its name.
     const tradName = new Map((app.lensById?.get("religion")?.categories || []).map((c) => [c.id, c.name]));
     const countyRows = cRows.map(({ r, i }) => {
@@ -229,6 +230,9 @@ export function buildData(app) {
       cols.forEach((k, j) => (v[k] = r[j]));
       v.metro = v.cbsa ? cityName.get(v.cbsa) || null : null;
       if (v.religion != null) v.religion = tradName.get(v.religion) || v.religion;
+      const place = countyOf(v.geoid) || { name: v.name };
+      v.name = placeName(place);
+      v.state = stateShort(stateOf(v.state) || { abbr: v.state });
       return { key: v.geoid, name: shortCounty(v.name), full: v.name, sub: v.state, level: "counties", ref: i, v };
     });
     // counties.json rows follow world.json counties; map by geoid anyway in case they ever diverge.

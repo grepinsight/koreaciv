@@ -179,7 +179,9 @@ export default {
     data_elders_65: "Elders 65+",
     data_managers_professionals: "Managers & professionals",
     data_built_up: "Built-up",
-    data_kind_metro: "특별시, 광역시",
+    data_kind_metro: "metropolitan city",
+    data_kind_si: "city (시)",
+    data_kind_gun: "county (군)",
     data_jobs_survey: "경제총조사 2020",
     // lenses: map lenses an advisor adds while it is open
     lenses_workers_as_a_share: "{sci} value added as a share of each city's GRDP.",
@@ -706,6 +708,8 @@ export default {
     data_managers_professionals: "관리자, 전문가",
     data_built_up: "시가지",
     data_kind_metro: "특별시, 광역시",
+    data_kind_si: "시",
+    data_kind_gun: "군",
     data_jobs_survey: "경제총조사 2020년",
     // lenses: map lenses an advisor adds while it is open
     lenses_workers_as_a_share: "도시별 지역내총생산 중 {sci} 부가가치 비율.",

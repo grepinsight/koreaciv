@@ -6,6 +6,8 @@ import { css, mix, shade, desaturate, rampColor, parseHex, STATE_PALETTE } from 
 import { SERIF } from "./fonts.js";
 import { CAPITAL_CITY_ID } from "./locale.js";
 import { lensScale, isNone } from "./lensData.js";
+import { getLang } from "./i18n.js";
+import { shortStateName } from "./place.js";
 
 export { lensScale };
 export const LENS_NO_DATA = "#55534d";
@@ -110,13 +112,14 @@ export function prepareWorld(world, cities, extras = {}) {
   const hexKm = grid.R / unitsPerKm;
   const prepared = {
     raw: world, version: v2 ? 2 : 1, grid, unitsPerKm, hexKm, hexAreaKm2: ((3 * Math.sqrt(3)) / 2) * hexKm * hexKm, water, relief, cover, pct, tables, shadeK, stateColor, bands,
-    stateLines, nationLines, coastLines, foreignCoast, cityByCell, coverRGB: null, stateLabels: null,
+    stateLines, nationLines, coastLines, foreignCoast, cityByCell, coverRGB: null,
     resources: null, terrainColors: null, colors: null, rgb: null, dim: null,
   };
   prepared.coverRGB = tables.cover.reduce((a, t) => ((a[t.id] = t.color ? parseHex(t.color) : null), a), []);
   prepared.waterRGB = tables.water.reduce((a, t) => ((a[t.id] = t.color ? parseHex(t.color) : null), a), []);
   prepared.terrainColors = terrainColors(prepared);
-  prepared.stateLabels = computeStateLabels(prepared);
+  const labels = computeStateLabels(prepared);
+  Object.defineProperty(prepared, "stateLabels", { get: () => labels[getLang()] ?? labels.ko, enumerable: true });
   prepared.resources = prepareResources(extras.resources);
   return prepared;
 }
@@ -265,7 +268,7 @@ function computeStateLabels(w) {
 
   const singleCity = new Set();
   for (const c of w.cityByCell.values()) if (c.metro && c.states?.length === 1 && c.states[0] === c.name) singleCity.add(c.name);
-  const labels = [];
+  const labels = { ko: [], en: [] };
   const seen = new Uint8Array(n);
   for (let s = 0; s < states.length; s++) {
     const a = best[s];
@@ -315,11 +318,15 @@ function computeStateLabels(w) {
     const abbr = states[s].abbr;
     const short = !!abbr;
     const level = (text) => ({ ...fitAlong(w, s, a, 0, text, Math.min(0.62 * across(0), 0.75 * depth, 150)), text, angle: 0 });
-    const pick = short ? level(abbr) : bestFit(name);
-    labels.push({
-      state: s, text: pick.text, x: pick.x, y: pick.y, angle: pick.angle, size: pick.size, depth: dist[a],
-      short, single: short && singleCity.has(abbr), em: labelEm(pick.text), spacing: labelSpacing(pick.text),
-    });
+    // English sets the short English name the same way (GYEONGGI); it is fitted on its own, being three times as long.
+    const en = states[s].name_en ? shortStateName(states[s].name_en).toUpperCase() : null;
+    for (const [lang, text] of [["ko", short ? abbr : null], ["en", en ?? (short ? abbr : null)]]) {
+      const pick = text ? level(text) : bestFit(name);
+      labels[lang].push({
+        state: s, text: pick.text, x: pick.x, y: pick.y, angle: pick.angle, size: pick.size, depth: dist[a],
+        short: !!text, single: short && singleCity.has(abbr), em: labelEm(pick.text), spacing: labelSpacing(pick.text),
+      });
+    }
   }
   return labels;
 }

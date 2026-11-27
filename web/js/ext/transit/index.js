@@ -14,6 +14,7 @@ import { stationTip, stationCard, lineTip, lineCard, placeSection, lineName } fr
 import { registerPlaceSection } from "../../app/placeSections.js";
 import { mapCard } from "../../ui/mapCard.js";
 import { t, getLang } from "../../i18n.js";
+import { placeName } from "../../place.js";
 
 /** Off until asked for: see the note on defaults in ext/layers/index.js. */
 export const SUBWAY_DEFAULT = false;
@@ -59,7 +60,7 @@ export function installTransit(app, { on, onData, only = () => {} }) {
     sig: () => `${focus ?? ""}|${getLang()}`,
     draw(ctx, vp, w, o) {
       ctx.globalAlpha = lens(o);
-      drawTransitStations(ctx, model, vp, o, { english: getLang() === "en", focus });
+      drawTransitStations(ctx, model, vp, o, { focus });
     },
     hit(x, y, Rpx) {
       const it = hitStation(model, x, y, Rpx, Rpx / grid.R);
@@ -76,7 +77,7 @@ export function installTransit(app, { on, onData, only = () => {} }) {
 
   function showStation(k, at = null) {
     const st = model?.data.stations[k];
-    if (st) mapCard(app).show(stationCard(model.data, st, k), { at, label: st.name, address: `station.s${k}` });
+    if (st) mapCard(app).show(stationCard(model.data, st, k), { at, label: placeName(st), address: `station.s${k}` });
   }
   function showLine(line, at = null) {
     mapCard(app).show(lineCard(model.data, line), { at, label: lineName(line), address: `line.${line.id}` });

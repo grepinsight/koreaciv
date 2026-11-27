@@ -6,6 +6,7 @@
 //   flows.count / flows.net     the pairs of cities in flows.json, by people moved or by the difference
 // Nothing here touches the DOM (web/dev/flows.test.mjs runs it with plain node).
 import { cityPartners } from "../ext/flows/model.js";
+import { placeLabel } from "../place.js";
 
 export const DATA = ["flows"];
 
@@ -25,7 +26,6 @@ export function format(s) {
 
 const cityRow = (c) => ({ place: "city", id: c.id, name: c.name, name_en: c.name_en, sub: c.full, cell: c.cell, footprint: c.footprint });
 const number = (rows) => rows.map((r, i) => ({ ...r, rank: i + 1 }));
-const named = (o) => ({ ko: o.name, en: o.name_en || o.name });
 
 export function build(spec, { flows, cities }) {
   if (!flows) return null;
@@ -42,7 +42,7 @@ export function build(spec, { flows, cities }) {
       .sort((a, b) => b.value - a.value);
     if (!rows.length) return null;
     return {
-      ...common, kind: "moves", ranked: false, label: named(city), title: out ? "flows.list_to" : "flows.list_from",
+      ...common, kind: "moves", ranked: false, label: placeLabel(city), title: out ? "flows.list_to" : "flows.list_from",
       note: out ? "flows.list_to_note" : "flows.list_from_note", kindLabel: "flows.kind_partners", format: "movers",
       backKey: out ? "flows.came_back" : "flows.went_back", select: spec.city, zoom: 5, rows: number(rows), origin: -1,
       sorts: [{ spec: format({ ...spec, dir: "to" }), label: "flows.tab_to", on: out }, { spec: format({ ...spec, dir: "from" }), label: "flows.tab_from", on: !out }],

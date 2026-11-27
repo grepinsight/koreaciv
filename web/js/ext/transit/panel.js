@@ -5,12 +5,13 @@ import { esc, int, count3 } from "../../format.js";
 import { t, getLang } from "../../i18n.js";
 import { icon } from "../../ui/icon.js";
 import { miniLine } from "../../ui/miniChart.js";
+import { areaLine, placeHtml, placeName } from "../../place.js";
 import { stationPeriods, lineSeries } from "./model.js";
 
 const muted = (s) => `<span class="muted">${s}</span>`;
-const english = () => getLang() === "en";
-export const lineName = (l) => (english() && l.name_en ? l.name_en : l.name);
-const stationName = (st) => `${esc(st.name)}${english() && st.name_en && st.name_en !== st.name ? ` ${muted(esc(st.name_en))}` : ""}`;
+export const lineName = placeName;
+const stationName = placeHtml;
+const stationPlace = (st) => areaLine({ county: st.county, state: st.state, fallback: st.place || "" });
 
 // Black or white text, whichever reads on the line's colour.
 function inkOn(hex) {
@@ -40,7 +41,7 @@ function stationLines(tr, st, open) {
 }
 
 export function stationTip(tr, st) {
-  return [`<b>${stationName(st)}</b> ${muted(esc(st.place || ""))}`, ...stationLines(tr, st, false)].join("<br>");
+  return [`<b>${stationName(st)}</b> ${muted(esc(stationPlace(st)))}`, ...stationLines(tr, st, false)].join("<br>");
 }
 
 /** The card: the tooltip's facts, the split by line where the figure has one, and the way to the ranking. */
@@ -49,7 +50,7 @@ export function stationCard(tr, st, k) {
     ? `<div class="tr-split">${st.by_line.map(([li, on, off]) => `<div><span>${lineChip(tr.lines[li])}</span><span>${t("transit.per_day", { n: int(on + off) })}</span></div>`).join("")}</div>` : "";
   const rank = st.riders == null ? null : tr.stations.filter((x) => x.riders != null && x.riders > st.riders).length + 1;
   const n = tr.stations.filter((x) => x.riders != null).length;
-  return `<h3 class="mc-title">${stationName(st)}</h3><p class="mc-sub">${esc(st.place || "")}</p>
+  return `<h3 class="mc-title">${stationName(st)}</h3><p class="mc-sub">${esc(stationPlace(st))}</p>
     ${stationLines(tr, st, true).map((l) => `<div class="mc-line">${l}</div>`).join("")}${split}
     <div class="mc-actions">${rank != null ? `<button type="button" class="chip" data-list="stations.s${k}">${esc(t("transit.rank_of", { rank, n }))}</button>` : ""}</div>
     <p class="mc-note">${esc(tr.rules?.ridership?.split(/(?<=[.。])\s/)[0] || "")}</p>`;
@@ -78,7 +79,7 @@ const spark = (tr, l) => {
 };
 
 export function lineTip(tr, l) {
-  return [`${lineChip(l)} ${muted(esc(tr.systems[l.system] ? (english() ? tr.systems[l.system].name_en : tr.systems[l.system].name) : ""))}`, ...lineFacts(tr, l)].join("<br>")
+  return [`${lineChip(l)} ${muted(esc(placeName(tr.systems[l.system])))}`, ...lineFacts(tr, l)].join("<br>")
     + spark(tr, l) + `<span class="muted">${esc(tr.vintage?.yearly || "")}</span>`;
 }
 
@@ -87,7 +88,7 @@ export function lineCard(tr, l) {
   return `<h3 class="mc-title">${lineChip(l)}</h3>
     ${lineFacts(tr, l).map((x) => `<div class="mc-line">${x}</div>`).join("")}${spark(tr, l)}
     <div class="mc-actions"><button type="button" class="chip" data-list="line.${esc(l.id)}">${esc(t("transit.stations_of", { line: lineName(l) }))}</button>
-      ${sys ? `<button type="button" class="chip" data-list="system.${esc(sys.id)}">${esc(t("transit.lines_of", { system: english() ? sys.name_en : sys.name }))}</button>` : ""}</div>
+      ${sys ? `<button type="button" class="chip" data-list="system.${esc(sys.id)}">${esc(t("transit.lines_of", { system: placeName(sys) }))}</button>` : ""}</div>
     <p class="mc-note">${esc(tr.vintage?.yearly || "")}</p>`;
 }
 
@@ -112,9 +113,9 @@ export function placeSection(tr, sum, { origin = null, sources = null } = {}) {
     ${row(t("transit.sec_lines"), `<b>${t("transit.n_lines", { n: lines.length })}</b>`, "layers")}
     ${sum.riders ? row(t("transit.sec_riders"), perDay(sum.riders), "pop") : ""}
     <div class="tr-chips tr-chips-wrap">${lines.map((l) => lineChip(l, { open: true })).join("")}</div>
-    <div class="tr-systems">${systems.map((s) => `<button type="button" class="chip" data-list="system.${esc(s.id)}">${esc(t("transit.lines_of", { system: english() ? s.name_en : s.name }))}</button>`).join("")}</div>
+    <div class="tr-systems">${systems.map((s) => `<button type="button" class="chip" data-list="system.${esc(s.id)}">${esc(t("transit.lines_of", { system: placeName(s) }))}</button>`).join("")}</div>
     ${top.length ? `<h4 class="mv-h4"><button type="button" class="mv-open" data-list="${esc(listSpec)}" title="${esc(t("transit.open_ranking"))}">${esc(t("transit.busiest"))}<span aria-hidden="true"> ›</span></button></h4>
-    <ol class="mv-list">${top.map(({ k, st }) => `<li><button type="button" class="mv-row" data-station="${k}" title="${esc(t("transit.go_station", { name: st.name }))}">
+    <ol class="mv-list">${top.map(({ k, st }) => `<li><button type="button" class="mv-row" data-station="${k}" title="${esc(t("transit.go_station", { name: placeName(st) }))}">
       <span class="mv-nm"><span class="ls-dots" aria-hidden="true">${st.lines.map((i) => `<i style="background:${esc(tr.lines[i].color)}"></i>`).join("")}</span>${stationName(st)}</span>
       <span class="mv-v">${t("transit.per_day", { n: int(st.riders) })}</span>
       <span class="mv-track"><i style="width:${((st.riders / max) * 100).toFixed(1)}%"></i></span></button></li>`).join("")}</ol>` : ""}

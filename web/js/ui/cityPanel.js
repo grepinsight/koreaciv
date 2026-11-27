@@ -1,7 +1,8 @@
 import { css } from "../color.js";
 import { esc } from "../format.js";
 import { isCapital } from "../world.js";
-import { t, placeName } from "../i18n.js";
+import { t } from "../i18n.js";
+import { cityFull, placeAlt, placeHtml, placeName, stateShort } from "../place.js";
 import { yieldGrid, amenities, economyRows, industries, gdpRow, popLine, growthSpan, sourceLine, showPanel, hidePanel } from "./infoPanel.js";
 
 /**
@@ -17,7 +18,7 @@ export function openCityPanel(city, ctx) {
   const states = (city.states || [])
     .map((abbr) => ({ abbr, i: w.raw.states.findIndex((s) => s.abbr === abbr) }))
     .map(({ abbr, i }) => (i >= 0 && ctx.onState
-      ? `<button class="chip" data-state="${i}" title="${esc(t("panel.open_state", { name: w.raw.states[i].name }))}">${esc(abbr)}</button>`
+      ? `<button class="chip" data-state="${i}" title="${esc(t("panel.open_state", { name: placeName(w.raw.states[i]) }))}">${esc(stateShort(w.raw.states[i]))}</button>`
       : `<span class="chip">${esc(abbr)}</span>`))
     .join("");
 
@@ -28,9 +29,9 @@ export function openCityPanel(city, ctx) {
     kind: "city",
     kindLabel: t(city.metro === false ? "panel.kind_gun" : "panel.kind_city"),
     stripe: col,
-    title: city.name,
-    titleHtml: `${isCapital(city) ? `<span class="cap" title="${t("panel.capital")}">★</span> ` : ""}${esc(placeName(city))}`,
-    sub: `${esc(city.full || "")}${states ? `<div class="chips">${states}</div>` : ""}`,
+    title: placeName(city),
+    titleHtml: `${isCapital(city) ? `<span class="cap" title="${t("panel.capital")}">★</span> ` : ""}${placeHtml(city)}`,
+    sub: `${esc(cityFull(city))}${placeAlt(city) && city.full && city.full !== city.name ? ` <span class="alt-name" lang="ko">${esc(city.full)}</span>` : ""}${states ? `<div class="chips">${states}</div>` : ""}`,
     headExtra: popLine(city, growth),
     sections: [
       { title: ranked ? t("panel.sec_yields_rank_city", { n: ranked }) : t("panel.sec_yields"), html: `<div class="yield-grid">${yieldGrid(nation, city.yields, city.ranks, ranked, { set: "city", origin: city.id })}</div>` },

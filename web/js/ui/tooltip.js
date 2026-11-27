@@ -2,7 +2,7 @@ import { esc, int, popShort, compact } from "../format.js";
 import { lensTipHtml } from "./lenses.js";
 import { glyph } from "./icon.js";
 import { FOREIGN } from "../world.js";
-import { placeLine } from "../locale.js";
+import { cityFull, placeLine, placeName } from "../place.js";
 import { t } from "../i18n.js";
 
 const el = () => document.getElementById("tooltip");
@@ -13,7 +13,7 @@ export function showCellTooltip(mx, my, w, i, lens, showResources = true, lensSt
   const raw = w.raw;
   const lines = [];
   const city = w.cityByCell.get(i);
-  if (city) lines.push(`<b>${esc(city.name)}</b> <span class="muted">${t("common.people", { n: popShort(city.population) })}</span>`);
+  if (city) lines.push(`<b>${esc(placeName(city))}</b> <span class="muted">${t("common.people", { n: popShort(city.population) })}</span>`);
 
   const wt = w.water[i];
   if (wt) {
@@ -27,9 +27,9 @@ export function showCellTooltip(mx, my, w, i, lens, showResources = true, lensSt
   }
   const o = raw.owner[i];
   if (o >= 0) {
-    const county = raw.county?.[i] >= 0 ? raw.counties?.[raw.county[i]]?.name : "";
-    lines.push(esc(placeLine(county, raw.states[o].name)));
-    if (lens) lines.push(`${glyph(lens, 13)} ${lensTipHtml(lens, lens.values?.[i], lensStats, county, raw.county?.[i] ?? -1)}`);
+    const county = raw.county?.[i] >= 0 ? raw.counties?.[raw.county[i]] : null;
+    lines.push(esc(placeLine(county, raw.states[o])));
+    if (lens) lines.push(`${glyph(lens, 13)} ${lensTipHtml(lens, lens.values?.[i], lensStats, county ? placeName(county) : "", raw.county?.[i] ?? -1)}`);
   } else if (o === FOREIGN) {
     lines.push(`<span class="muted">${t("map.tip_foreign")}</span>`);
   }
@@ -48,7 +48,7 @@ export function showCellTooltip(mx, my, w, i, lens, showResources = true, lensSt
     if (res.length > 4) lines.push(`<span class="muted">${t("map.tip_more", { n: res.length - 4 })}</span>`);
   }
   if (city) lines.push(`<span class="muted">${t("map.tip_open_city")}</span>`);
-  else if (o >= 0) lines.push(`<span class="muted">${t("map.tip_open_state", { name: esc(raw.states[o].name) })}</span>`);
+  else if (o >= 0) lines.push(`<span class="muted">${t("map.tip_open_state", { name: esc(placeName(raw.states[o])) })}</span>`);
   show(mx, my, lines.join("<br>"));
 }
 
@@ -63,7 +63,7 @@ export function showHtmlTooltip(mx, my, content) {
 }
 
 export function showCityTooltip(mx, my, city) {
-  show(mx, my, `<b>${esc(city.full)}</b><br><span class="muted">${t("map.tip_open_city")}</span>`);
+  show(mx, my, `<b>${esc(cityFull(city))}</b><br><span class="muted">${t("map.tip_open_city")}</span>`);
 }
 
 function show(mx, my, html) {

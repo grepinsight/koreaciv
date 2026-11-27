@@ -10,10 +10,11 @@
 //   prepareTransitArt(model)                      the paint order, once per data load
 //   drawTransitLines(ctx, model, vp, o, opts)     world transform; opts.focus = line index to bring out (or null);
 //                                                 o.moving (a render in mid-zoom) leaves out glow, sleepers and names
-//   drawTransitStations(ctx, model, vp, o, opts)  world transform, names in screen space; opts.english
+//   drawTransitStations(ctx, model, vp, o, opts)  world transform, names in screen space, in the interface language
 //   lineWidth(Rpx) → css px
 import { stationRadius, NAMES_MIN_RPX } from "../../ext/transit/model.js";
 import { SANS } from "../../fonts.js";
+import { placeName } from "../../place.js";
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const TAU = Math.PI * 2;
@@ -109,7 +110,7 @@ export function drawTransitLines(ctx, model, vp, o, { focus = null } = {}) {
 }
 
 /** The names fit when no two overlap: the busiest stations are placed first. Returns nothing; draws in css px. */
-function drawNames(ctx, list, vp, o, english) {
+function drawNames(ctx, list, vp, o) {
   o.screen();
   const fs = clamp(o.Rpx * 0.12, 10.5, 13);
   const placed = [];
@@ -120,12 +121,9 @@ function drawNames(ctx, list, vp, o, english) {
     const st = it.st;
     const [sx, sy] = o.toScreen(st.x, st.y);
     const r = it.r;
-    const en = english && st.name_en && st.name_en !== st.name ? st.name_en : "";
+    const name = placeName(st);
     ctx.font = `600 ${fs.toFixed(1)}px ${SANS}`;
-    const w1 = ctx.measureText(st.name).width;
-    ctx.font = `${(fs - 1.5).toFixed(1)}px ${SANS}`;
-    const w2 = en ? ctx.measureText(en).width + 4 : 0;
-    const w = w1 + w2, h = fs + 3;
+    const w = ctx.measureText(name).width, h = fs + 3;
     // right of the dot, else left, else below
     const spots = [[sx + r + 3, sy - h / 2], [sx - r - 3 - w, sy - h / 2], [sx - w / 2, sy + r + 2]];
     const box = spots.map(([x, y]) => [x - 1, y, x + w + 1, y + h]).find((b) => !placed.some((p) => b[0] < p[2] && p[0] < b[2] && b[1] < p[3] && p[1] < b[3]));
@@ -137,19 +135,13 @@ function drawNames(ctx, list, vp, o, english) {
     ctx.strokeStyle = "rgba(252,247,232,.92)";
     ctx.fillStyle = INK;
     ctx.font = `600 ${fs.toFixed(1)}px ${SANS}`;
-    ctx.strokeText(st.name, x, y);
-    ctx.fillText(st.name, x, y);
-    if (en) {
-      ctx.font = `${(fs - 1.5).toFixed(1)}px ${SANS}`;
-      ctx.strokeText(en, x + w1 + 4, y);
-      ctx.fillStyle = "#4a443c";
-      ctx.fillText(en, x + w1 + 4, y);
-    }
+    ctx.strokeText(name, x, y);
+    ctx.fillText(name, x, y);
   }
   o.world();
 }
 
-export function drawTransitStations(ctx, model, vp, o, { english = false, focus = null } = {}) {
+export function drawTransitStations(ctx, model, vp, o, { focus = null } = {}) {
   const s = vp.s, Rpx = o.Rpx;
   const pad = 20 / s;
   const shown = [];
@@ -188,5 +180,5 @@ export function drawTransitStations(ctx, model, vp, o, { english = false, focus 
   }
   ctx.globalAlpha = a0;
   // Names are laid out for the settled view only: a render in mid-zoom is replaced as soon as the camera rests.
-  if (Rpx >= NAMES_MIN_RPX && !o.moving) drawNames(ctx, shown.filter((it) => !it.dim), vp, o, english);
+  if (Rpx >= NAMES_MIN_RPX && !o.moving) drawNames(ctx, shown.filter((it) => !it.dim), vp, o);
 }

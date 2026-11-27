@@ -9,6 +9,7 @@ import { hasIcon } from "../icons.js";
 import { icon, glyph } from "./icon.js";
 import { DISTRICT_ICON } from "./infoPanel.js";
 import { t, getLang, onLangChange } from "../i18n.js";
+import { placeName, stateShort, statesShort } from "../place.js";
 
 export const METRO_MIN = 250000; // cities in growth / specialisation / per-person rankings
 export const BIG_METRO_MIN = 500000; // cities in the unemployment rankings
@@ -88,11 +89,11 @@ const industryIcon = (k) => (hasIcon(`i-${k}`) ? `i-${k}` : null);
 // Areas the leaderboards rank: 시도 (index into states.json = world.json states) and cities (a 군 is not ranked).
 function areas(states, cities) {
   const st = (Array.isArray(states) ? states : [])
-    .map((o, i) => (o ? { kind: "state", ref: i, name: o.name || o.abbr || "?", sub: o.abbr || "", o } : null))
+    .map((o, i) => (o ? { kind: "state", ref: i, name: placeName(o) || o.abbr || "?", sub: stateShort(o) === placeName(o) ? "" : stateShort(o), o } : null))
     .filter(Boolean);
   const metros = (Array.isArray(cities) ? cities : [])
     .filter((c) => c && c.metro !== false)
-    .map((c) => ({ kind: "city", ref: c.id, name: c.name, sub: (c.states || []).join("–"), o: c }));
+    .map((c) => ({ kind: "city", ref: c.id, name: placeName(c), sub: statesShort(c.states), o: c }));
   return { st, metros };
 }
 

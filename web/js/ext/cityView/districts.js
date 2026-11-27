@@ -6,6 +6,7 @@
 //   badgeOf(ddata, id) → {label, text, color, icon, district} | null | undefined   the city-type badge
 //   districtsHtml(m, ddata) → HTML               the section body
 //   badgeHtml(m, ddata) → HTML                   the header badge
+import { placeName } from "../../place.js";
 import { esc, int, pct } from "../../format.js";
 import { compact } from "./fmt.js";
 import { icon } from "../../ui/icon.js";
@@ -140,7 +141,7 @@ export function districtsHtml(m, ddata) {
   const b = badgeOf(ddata, id);
   let lead;
   if (!row) {
-    lead = `<p class="cv-lead">${t("city.dc_no_row", { city: esc(m.city.name) })}</p>`;
+    lead = `<p class="cv-lead">${t("city.dc_no_row", { city: esc(placeName(m.city)) })}</p>`;
   } else {
     lead = `<p class="cv-lead">${b?.district ? `<b class="cv-type-l" style="--tc:${esc(b.color)}">${esc(b.label)}</b>: ${esc(b.text || "")}. ` : ""}${
       row.farm != null ? t("city.dc_lead_farm", { n: int(row.emp), farm: int(row.farm) }) : t("city.dc_lead", { n: int(row.emp) })}</p>`;

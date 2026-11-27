@@ -2,7 +2,8 @@
 // panel. HTML strings; every data value is escaped. The caveat and the note on what koreaciv computed are
 // flows.json's own texts (rules.caveat, rules.derived).
 import { esc, int } from "../../format.js";
-import { t, placeName } from "../../i18n.js";
+import { t } from "../../i18n.js";
+import { placeHtml, placeName } from "../../place.js";
 import { icon } from "../../ui/icon.js";
 import { miniBars } from "../../ui/miniChart.js";
 import { netSeries, statePartners } from "./model.js";
@@ -18,21 +19,21 @@ const row = (label, value, ic) => `<div class="stat-row"><span class="sl">${icon
 export function arcTip(flows, a, byId) {
   const from = byId.get(a.from), to = byId.get(a.to);
   return [
-    `<b>${esc(placeName(from, { both: false }))} → ${esc(placeName(to, { both: false }))}</b> ${muted(String(flows.year))}`,
+    `<b>${esc(placeName(from))} → ${esc(placeName(to))}</b> ${muted(String(flows.year))}`,
     t("flows.tip_went", { n: `<b>${int(a.count)}</b>` }),
     t("flows.tip_back", { n: int(a.back) }),
-    t("flows.tip_net", { to: esc(to.name), n: int(a.net) }),
+    t("flows.tip_net", { to: esc(placeName(to)), n: int(a.net) }),
     muted(t("flows.tip_open")),
   ].join("<br>");
 }
 
 export function arcCard(flows, a, byId) {
   const from = byId.get(a.from), to = byId.get(a.to);
-  const btn = (c) => `<button type="button" class="chip" data-city="${esc(c.id)}">${esc(t("flows.open_city", { city: c.name }))}</button>`;
-  return `<h3 class="mc-title">${esc(from.name)} → ${esc(to.name)}</h3><p class="mc-sub">${esc(t("flows.year_moves", { year: flows.year }))}</p>
+  const btn = (c) => `<button type="button" class="chip" data-city="${esc(c.id)}">${esc(t("flows.open_city", { city: placeName(c) }))}</button>`;
+  return `<h3 class="mc-title">${esc(placeName(from))} → ${esc(placeName(to))}</h3><p class="mc-sub">${esc(t("flows.year_moves", { year: flows.year }))}</p>
     <div class="mc-line">${t("flows.tip_went", { n: `<b>${int(a.count)}</b>` })}</div>
     <div class="mc-line">${t("flows.tip_back", { n: int(a.back) })}</div>
-    <div class="mc-line">${t("flows.tip_net", { to: esc(to.name), n: int(a.net) })}</div>
+    <div class="mc-line">${t("flows.tip_net", { to: esc(placeName(to)), n: int(a.net) })}</div>
     <div class="mc-actions">${btn(from)}${btn(to)}<button type="button" class="chip" data-list="flows.count">${esc(t("flows.all_pairs"))}</button></div>
     <p class="mc-note">${esc(flows.rules?.caveat || "")}</p>`;
 }
@@ -41,8 +42,8 @@ function partnerList(rows, byId, dir, backKey) {
   const max = Math.max(1, ...rows.map((r) => r[1]));
   return `<ol class="mv-list">${rows.filter((r) => byId.has(r[0])).map(([id, n, back]) => {
     const c = byId.get(id);
-    return `<li><button type="button" class="mv-row" data-city="${esc(id)}" title="${esc(t("flows.open_city", { city: c.name }))}">
-      <span class="mv-nm">${esc(placeName(c))}</span>
+    return `<li><button type="button" class="mv-row" data-city="${esc(id)}" title="${esc(t("flows.open_city", { city: placeName(c) }))}">
+      <span class="mv-nm">${placeHtml(c)}</span>
       <span class="mv-v">${people(n)} ${muted(t(backKey, { n: int(back) }))}</span>
       <span class="mv-track mv-${dir}"><i style="width:${((n / max) * 100).toFixed(1)}%"></i></span></button></li>`;
   }).join("")}</ol>`;
@@ -67,7 +68,7 @@ export function citySection(flows, city, cities) {
     ${row(t("flows.net_rate"), `<b class="${tone(c.net)}">${signed(c.net_rate, (v) => v.toFixed(1))}</b>
       <button type="button" class="chip mv-rank" data-list="migration.rate.${esc(city.id)}" title="${esc(t("flows.open_rank"))}">${esc(t("flows.rank_of", { rank, n: all.length }))}</button>`, "pop")}
     ${row(t("flows.within"), `<b>${people(c.within)}</b>`, "l-developed")}
-    ${series.length > 1 ? `<div class="mv-chart">${miniBars(series, { fmt: (v) => peopleSigned(v), label: t("flows.series_label", { city: city.name, from: series[0].year, to: series.at(-1).year }) })}
+    ${series.length > 1 ? `<div class="mv-chart">${miniBars(series, { fmt: (v) => peopleSigned(v), label: t("flows.series_label", { city: placeName(city), from: series[0].year, to: series.at(-1).year }) })}
       <p class="mv-note">${esc(t("flows.series_note", { from: series[0].year, to: series.at(-1).year }))}</p></div>` : ""}
     ${head("flows.where_to", `moves.to.${city.id}`)}
     ${partnerList(c.to, byId, "out", "flows.came_back")}
@@ -90,8 +91,8 @@ export function stateSection(flows, info, states) {
     <h4 class="mv-h4">${esc(t("flows.state_partners"))}</h4>
     <ol class="mv-list">${s.partners.filter((p) => byCode.has(p.code)).map((p) => {
       const st = byCode.get(p.code);
-      return `<li><button type="button" class="mv-row" data-state-index="${st.index}" title="${esc(t("panel.open_state", { name: st.name }))}">
-        <span class="mv-nm">${esc(placeName(st))}</span>
+      return `<li><button type="button" class="mv-row" data-state-index="${st.index}" title="${esc(t("panel.open_state", { name: placeName(st) }))}">
+        <span class="mv-nm">${placeHtml(st)}</span>
         <span class="mv-v">${t("flows.out_in", { out: int(p.out), in: int(p.in) })}</span>
         <span class="mv-track mv-out"><i style="width:${((p.out / max) * 100).toFixed(1)}%"></i></span>
         <span class="mv-track mv-in"><i style="width:${((p.in / max) * 100).toFixed(1)}%"></i></span></button></li>`;

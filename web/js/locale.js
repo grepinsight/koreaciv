@@ -1,7 +1,8 @@
 // Which country this build draws, in one place: its names, the words for its administrative units, and how a place
 // line is ordered. The words themselves are in i18n/common.js; each property here reads the current language's.
-// Place names and unit names are Korean in both languages, because no English word fits them (서울특별시 is not a
-// province, a 구 is not a county).
+// The two unit words, 시도 and 시군구, are Korean in both languages, because no English word fits them (서울특별시 is
+// not a province, a 구 is not a county); English glosses each where a reader first meets it. Place names follow the
+// language (place.js).
 import { t } from "./i18n.js";
 
 export const PRODUCT = "koreaciv";
@@ -19,5 +20,3 @@ export const TERMS = words({ state: "common.term_state", states: "common.term_st
 /** The capital when cities.json does not flag one: 서울. */
 export const CAPITAL_CITY_ID = "11000";
 
-/** "경기도 수원시": the larger unit first, no comma. */
-export const placeLine = (county, state) => [state, county].filter(Boolean).join(" ");

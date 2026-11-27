@@ -10,6 +10,7 @@
 //   * Banners: zoomed in, the banners that show their yield row also carry the city-type badge (districts.json),
 //     handed to render/banners.js as app.state.cityBadges; districts.json loads the first time the map is zoomed in
 //     that far (or a City View opens).
+import { placeName, cityFull } from "../../place.js";
 import { buildModel, placeDistricts } from "./model.js";
 import { badgeOf } from "./districts.js";
 import { createMapLayer } from "./mapLayer.js";
@@ -58,7 +59,7 @@ export async function install(app) {
     b.type = "button";
     b.className = "cv-open";
     b.innerHTML = `<span class="cv-open-ic" aria-hidden="true">${icon("layers", "▦", { size: 15 })}</span><span>${t("city.open")}</span><span class="cv-open-go" aria-hidden="true">›</span>`;
-    b.title = t("city.open_title", { city: city.name });
+    b.title = t("city.open_title", { city: placeName(city) });
     b.onclick = () => openCityView(city);
     head.appendChild(b);
     addDistrictsLink(panel, city);
@@ -122,7 +123,7 @@ export async function install(app) {
     cv.pinned = -1;
     layer.focus(-1);
 
-    cv.dock = app.ui.dock("right", { width: dockWidth(), label: t("city.dock_label", { city: city.name }) });
+    cv.dock = app.ui.dock("right", { width: dockWidth(), label: t("city.dock_label", { city: placeName(city) }) });
     if (!same || force) {
       render(cv.dock, m, {
         onClose: () => leave(true),
@@ -211,9 +212,9 @@ export async function install(app) {
     }
     const col = `rgb(${m.stateRGB.map((v) => v | 0).join(",")})`;
     const n = m.footprint.length;
-    cv.legend.setAttribute("aria-label", t("city.key_label", { city: m.city.name }));
+    cv.legend.setAttribute("aria-label", t("city.key_label", { city: placeName(m.city) }));
     cv.legend.innerHTML = `
-      <div class="cv-ml-t"><i class="cv-ml-sw" style="--sc:${col}"></i><b title="${esc(m.city.full || m.city.name)}">${esc(m.city.name)}</b><span class="cv-ml-k">${t("city.key_hexes", { n })}</span><button type="button" class="cv-ml-i" aria-controls="cv-ml-body" title="${t("city.key_btn")}">i</button></div>
+      <div class="cv-ml-t"><i class="cv-ml-sw" style="--sc:${col}"></i><b title="${esc(cityFull(m.city))}">${esc(placeName(m.city))}</b><span class="cv-ml-k">${t("city.key_hexes", { n })}</span><button type="button" class="cv-ml-i" aria-controls="cv-ml-body" title="${t("city.key_btn")}">i</button></div>
       <div class="cv-ml-sch">${icon("layers", "▦", { size: 11 })}${t("city.key_schematic")}</div>
       <div class="cv-ml-body" id="cv-ml-body">
         <div class="cv-ml-r"><span class="cv-ml-pill">${icon("pop", "👥", { size: 11 })}</span>${t("city.key_residents")}</div>
@@ -441,7 +442,7 @@ export async function install(app) {
   addEventListener("resize", () => {
     clearTimeout(rz);
     rz = setTimeout(() => {
-      if (app.mode === MODE && cv.dock && !app.isMobile()) app.ui.dock("right", { width: dockWidth(), label: t("city.dock_label", { city: cv.city?.name || "" }) });
+      if (app.mode === MODE && cv.dock && !app.isMobile()) app.ui.dock("right", { width: dockWidth(), label: t("city.dock_label", { city: cv.city ? placeName(cv.city) : "" }) });
     }, 150);
   });
 

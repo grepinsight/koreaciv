@@ -25,6 +25,7 @@ import { initListing } from "./ui/listing.js";
 import { setCurrency, isMoney } from "./format.js";
 import { NATION, PRODUCT, TERMS } from "./locale.js";
 import { t, getLang, initLang, onLangChange, applyDom, localize } from "./i18n.js";
+import { cityFull, placeName, registerPlaces } from "./place.js";
 
 const chooseLang = initLang();
 applyDom(document);
@@ -105,6 +106,7 @@ async function main() {
   nation.nation ??= {};
   nation.yields ??= [];
   setCurrency(nation.yields.find((y) => isMoney(y.unit))?.unit);
+  registerPlaces(world);
   const w = prepareWorld(world, cities, { resources });
   const state = {
     cities, lens: null, band: null, hoverCell: -1, selectedCity: null, selectedState: null, showResources: !!w.resources,
@@ -653,11 +655,11 @@ async function main() {
     announceEl.textContent = "";
     setTimeout(() => (announceEl.textContent = text), 30);
   };
-  const stateName = (idx) => states?.[idx]?.name || w.raw.states[idx]?.name || TERMS.state;
+  const stateName = (idx) => placeName(w.raw.states[idx]) || TERMS.state;
 
   function describeCanvas() {
     const base = state.lens ? t("map.canvas_lens", { nation: NATION.name, lens: state.lens.name }) : t("map.canvas_terrain", { nation: NATION.name });
-    const selected = state.selectedCity?.name ?? (state.selectedState != null ? stateName(state.selectedState) : null);
+    const selected = (state.selectedCity && placeName(state.selectedCity)) ?? (state.selectedState != null ? stateName(state.selectedState) : null);
     canvas.setAttribute("aria-label", selected ? t("map.canvas_selected", { base, name: selected }) : base);
   }
 
@@ -675,7 +677,7 @@ async function main() {
     state.selectedState = null;
     app.panels.city(city, panelCtx());
     if (fly && city.cell != null) focusCity(city);
-    announce(t("map.announce_city", { name: city.name, full: city.full || "" }));
+    announce(t("map.announce_city", { name: placeName(city), full: cityFull(city) }));
     afterSelect();
   }
 
@@ -825,7 +827,6 @@ async function main() {
   // the camera frames the 구 itself, and its outline stays on the map until the selection changes. A 구 of a
   // metropolitan city has hexes of its own (world.json county); a 일반구 has the one hex world.json general_gu names.
   let countyHighlight = null;
-  const oneName = (p) => (getLang() === "en" && p.name_en ? p.name_en : p.name); // inside a sentence: one name, not both
   function countyCells(index) {
     const cells = new Set();
     const county = w.raw.county || [];
@@ -839,7 +840,7 @@ async function main() {
     state.highlight = countyHighlight;
     const b = highlightBounds(w, countyHighlight);
     if (b) fitBounds(b.x0, b.y0, b.x1, b.y1, { padLeft: 60, padRight: 60, padTop: 60, padBottom: 60, maxScale: Math.min(cam.maxScale, cam.fitScale * 9) });
-    const said = t("map.announce_county", { name: oneName(place), city: oneName(city) });
+    const said = t("map.announce_county", { name: placeName(place), city: placeName(city) });
     announce(said);
     toast(said, 3200);
   }
@@ -952,7 +953,7 @@ async function main() {
     lens: state.lens,
     // The legend's tick form: a long unit ("women 20-39 per resident 65+") is left off, or the two ends overprint.
     formatValue: (lens, at) => formatLensTick(lens, at),
-    selection: state.selectedCity ? { kind: "city", name: state.selectedCity.name }
+    selection: state.selectedCity ? { kind: "city", name: placeName(state.selectedCity) }
       : state.selectedState != null ? { kind: "state", name: stateName(state.selectedState) } : null,
     layers: mapToggles.list().filter((x) => x.on && CAPTIONED_LAYERS.includes(x.id)).map((x) => x.label),
   });

@@ -6,6 +6,7 @@
 // A line's stations follow the line (transit.json lines[].order: the trunk, then each branch from where it leaves);
 // a file without that order lists them by riders.
 // Nothing here touches the DOM (web/dev/transit.test.mjs runs it with plain node).
+import { placeLabel } from "../place.js";
 
 export const DATA = ["transit"];
 
@@ -23,9 +24,8 @@ export function format(s) {
   return "";
 }
 
-const named = (o) => ({ ko: o.name, en: o.name_en || o.name });
 const stationRow = (tr, st, k, value) => ({
-  place: "station", id: `s${k}`, index: k, name: st.name, name_en: st.name_en, sub: st.place, value,
+  place: "station", id: `s${k}`, index: k, name: st.name, name_en: st.name_en, sub: st.place, county: st.county, state: st.state, value,
   cell: st.cell, x: st.x, y: st.y, colors: (st.lines || []).map((i) => tr.lines[i]?.color).filter(Boolean),
 });
 // Stations with a figure by that figure, then the ones without, by name: a missing figure is never a zero.
@@ -87,13 +87,13 @@ export function build(spec, { transit: tr }) {
     const seq = lineSequence(line)?.filter((x) => tr.stations[x.index]?.lines.includes(k));
     // The order is trusted only when it names every station of the line; a partial one would drop stations.
     const along = seq && members.every((i) => seq.some((x) => x.index === i)) ? seq : null;
-    const stop = (i) => named(tr.stations[i]);
+    const stop = (i) => placeLabel(tr.stations[i]);
     const rows = along
       ? along.map((x, n) => ({ ...row(x.index), rank: n + 1, group: x.branch ? { key: "transit.list_branch", id: `${x.branch.from}-${x.branch.to}`, from: stop(x.branch.from), to: stop(x.branch.to) } : null }))
       : ranked(members.map(row));
     const xs = members.map((i) => tr.stations[i].x), ys = members.map((i) => tr.stations[i].y);
     return {
-      spec, kind: "line", ranked: false, label: named(line), text: null, rule: tr.rules?.ridership ?? null, vintage: null,
+      spec, kind: "line", ranked: false, label: placeLabel(line), text: null, rule: tr.rules?.ridership ?? null, vintage: null,
       title: "transit.list_line", kindLabel: "transit.kind_line",
       note: along ? (line.counted ? "transit.list_line_along" : "transit.list_line_along_uncounted") : line.counted ? "transit.list_line_note" : "transit.list_line_uncounted",
       noteParams: { period: tr.periods?.[tr.systems[line.system]?.period]?.label ?? "" },
@@ -127,7 +127,7 @@ export function build(spec, { transit: tr }) {
       };
     });
     return {
-      spec, kind: "system", ranked: false, label: named(sys), text: null, rule: tr.rules?.yearly ?? null, vintage: tr.vintage?.yearly ?? null,
+      spec, kind: "system", ranked: false, label: placeLabel(sys), text: null, rule: tr.rules?.yearly ?? null, vintage: tr.vintage?.yearly ?? null,
       title: "transit.list_system", note: "transit.list_system_note", noteParams: { year }, kindLabel: "transit.kind_system",
       format: "boardings", layer: "subway", zoom: 6, rows: ranked(rows), origin: -1,
     };
