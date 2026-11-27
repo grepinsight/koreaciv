@@ -29,7 +29,7 @@ PAUSE_S = 20  # between the two queries: the public servers ask for one request 
 DOT = chr(0xB7)  # OpenStreetMap writes 경의중앙 and 수인분당 with a middle dot between the halves
 _SERVICE = (
     'relation["route"~"^(subway|light_rail|monorail)$"](area.kr);'
-    f'relation["route"="train"]["network"~"수도권 전철|부산 도시철도"](area.kr);'
+    'relation["route"="train"]["network"~"수도권 전철|부산 도시철도"](area.kr);'
     'relation["route"="train"]["service"~"^commute"](area.kr);'
     'relation["route"="train"]["name"~"대경선|공항철도"](area.kr);'
 )

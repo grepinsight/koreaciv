@@ -20,7 +20,6 @@ from ..build import residents as residents_builder
 from ..build.lenses import land_km2
 from ..core.geo import MapProjection
 from ..core.hexgrid import HexGrid
-from ..core.paths import WEB_DATA
 from ..core.store import load_interim
 
 SHOWN = ["31", "47730", "11680", "11110", "51150"]  # 울산 (a 시도), 의성군, 강남구, 종로구, 강릉시

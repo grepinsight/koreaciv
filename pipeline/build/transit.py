@@ -26,7 +26,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from ..core.geo import MapProjection, haversine_km, km, units
+from ..core.geo import haversine_km, km, units
 from ..core.hexgrid import HexGrid
 from ..core.romanize import romanize
 from ..core.store import load_interim, load_interim_payload, save_interim, write_web
