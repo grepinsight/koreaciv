@@ -63,7 +63,7 @@ function lineFacts(tr, l) {
     `${esc(kind)}${l.opened ? `, ${t("transit.opened", { year: l.opened })}` : ""}, ${t("transit.km", { km: l.km.toFixed(1) })}, ${t("transit.n_stations", { n: l.stations })}`,
     muted(esc(l.operator || "")),
   ];
-  if (latest != null) out.push(t("transit.yearly", { year, n: `<b>${count3(latest)}</b>` }));
+  if (latest != null) out.push(`<b>${t("transit.yearly", { year, n: count3(latest) })}</b>`);
   else out.push(muted(t("transit.no_yearly")));
   if (l.riders != null) out.push(`${perDay(l.riders)} ${muted(t("transit.at_stations"))}`);
   else out.push(muted(t("transit.line_no_figure")));
