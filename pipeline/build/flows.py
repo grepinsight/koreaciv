@@ -61,7 +61,7 @@ def rules(year: int, n_flows: int, first_year: int) -> dict:
             "시군구 of one city (서울 강남구 to 송파구), counts as moved within the city and is never an arc. Net is arrivals minus "
             f"departures; the rate is net per {PER_1000:,} registered residents of {_MONTH}.",
             "전입과 전출은 도시 사이의 이동만 셉니다. 한 시군구 안의 이동이나 한 도시에 속한 두 시군구 사이의 "
-            "이동(서울 강남구에서 송파구)은 도시 안 이동으로 세고 호선으로 그리지 않습니다. 순이동은 전입에서 전출을 뺀 "
+            "이동(서울 강남구에서 송파구)은 도시 안 이동으로 세고 곡선으로 그리지 않습니다. 순이동은 전입에서 전출을 뺀 "
             f"값이고, 순이동률은 {_MONTH} 주민등록인구 {PER_1000:,}명당 순이동입니다."),
         "series": bi(
             f"Net migration (arrivals minus departures) of each city and each 시군구 for every year from "

@@ -159,7 +159,7 @@ class KosisEconomicCensus(Source):
             f"20개(공공 행정 포함)와 그 아래 중분류, 소분류 {len(DETAIL)}개를 담고 있습니다. 가족농은 사업체가 아니어서 "
             "농업은 거의 잡히지 않습니다. 조사는 5년마다 하며 2025년 결과는 아직 공표되지 않았습니다."),
         used_for=[bi("Workers by industry in city and 시도 panels", "도시와 시도 패널의 산업별 종사자 수"),
-                  bi("City View districts and city types", "도시 보기의 특수지구와 도시 유형"),
+                  bi("City View districts and city types", "도시 화면의 특수지구와 도시 유형"),
                   bi("Industry specialisation in the Economy advisor", "경제 조언자의 산업 특화도")],
     )
 

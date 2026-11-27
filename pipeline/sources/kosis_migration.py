@@ -189,7 +189,7 @@ class KosisMigration(Source):
             f"읍면동 경계를 넘어 전입신고한 사람을 전출 시군구와 전입 시군구별로 센 통계입니다. {YEAR}년은 전체 행렬을, "
             f"{FIRST_YEAR}년부터는 해마다 시군구별 전입자와 전출자 수를 씁니다. 한 해 동안 신고된 이동이며 출생지나 "
             "거주 인구를 센 것이 아닙니다. 국외 이동과 전입신고 없이 옮긴 사람은 들어 있지 않습니다."),
-        used_for=[bi("Migration arcs between cities", "도시 간 인구이동 호선"),
+        used_for=[bi("Migration arcs between cities", "도시 간 인구이동 곡선"),
                   bi("Net migration lens and Explorer columns", "순이동 렌즈와 탐색기 열"),
                   bi("Net migration by year", "연도별 순이동")],
     )

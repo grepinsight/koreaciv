@@ -184,6 +184,29 @@ class BuiltDataTest(unittest.TestCase):
         self.assertEqual(bad, [])
 
 
+class VocabularyTest(unittest.TestCase):
+    """One Korean vocabulary in the data and the interface: the forms the interface dropped do not come back."""
+
+    RETIRED = {
+        "도시 보기": "도시 화면", "신앙": "종교", "(?<!스)타일": "육각형 (N칸)", "인구 이동": "인구이동", "인구증감": "인구 증감",
+        "인구 변화": "인구 증감", "자가용 통근": "승용차 통근",
+    }
+    ARC_AS_LINE = re.compile(r"(?<![0-9가-힣A-Za-z])호선")  # 호선 is a numbered line (1호선); a migration arc is 곡선
+
+    @unittest.skipUnless((WEB_DATA / "nation.json").exists(), "web/data is not built")
+    def test_no_retired_form_is_in_the_built_data(self):
+        bad = [f"{name} {where}: {word!r} (write {now})" for name, where, text in built_texts()
+               for word, now in self.RETIRED.items() if re.search(word, text["ko"])]
+        bad += [f"{name} {where}: 호선 for an arc (write 곡선)" for name, where, text in built_texts()
+                if self.ARC_AS_LINE.search(text["ko"])]
+        self.assertEqual(bad, [])
+
+    def test_the_groups_the_interface_names_are_named_the_same_here(self):
+        from pipeline.build import lenses
+        names = {g["id"]: g["name"]["ko"] for g in lenses.GROUPS}
+        self.assertEqual((names["prosperity"], names["faith"]), ("번영", "종교"))
+
+
 class RomanizeTest(unittest.TestCase):
     # Official English names (each council's own site and 행정안전부's English map), typed by hand.
     OFFICIAL = {
