@@ -441,7 +441,7 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
             n_badge += 1
             if not dl or b.get("district") not in {d.get("id") for d in dl}:
                 bad(f"city {cid}: badge does not name one of its districts")
-        elif dl:
+        elif badge_district(dl) is not None:
             bad(f"city {cid}: districts but no badge")
     for geoid, row in (doc["counties"] or {}).items():
         if not isinstance(row, dict) or not isinstance(row.get("districts"), list):
