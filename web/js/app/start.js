@@ -1,7 +1,8 @@
 // The starting points: a small strip on the first screen with one line per comparison found in the data
 // (app/stories.js). A line flies the camera to the place it names and opens the lens or the panel that shows it.
 // The strip can be closed, stays closed on later visits (localStorage), and comes back from the help sheet. On a
-// wide screen it is a card over the map's top left corner, so once a line is picked it folds to its title.
+// wide screen it is a card over the map's top left corner, so once a line is picked it folds to its title. A line
+// hands back the lens or the layer the line before it switched on, unless the visitor has changed it since.
 import { esc, compact, int } from "../format.js";
 import { icon, glyph } from "../ui/icon.js";
 import { formatLensValue } from "../ui/lenses.js";
@@ -33,6 +34,9 @@ export function initStart(app, { linked = false } = {}) {
   let open = false;
   let marked = null; // the highlight a lens story put on the map...
   let markedLens = null; // ...and the lens it belongs to
+  // What the last line switched on, to switch off when the next line is about something else: a lens story's lens
+  // must not colour the map under the line about a national park, nor the arcs stay over the line about an election.
+  const lent = { lens: null, migration: false };
 
   const stateOf = (c) => (states || world.states || []).find((s) => s.fips === c.state_fips);
   // "대구 군위군" in Korean; the romanized name in English, with its 시도 when several 시군구 share the name (six
@@ -99,12 +103,21 @@ export function initStart(app, { linked = false } = {}) {
     if (marked && app.state.highlight === marked) app.setHighlight(null);
     marked = markedLens = null;
   }
+  function handBack(s) {
+    const lensStory = s.kind === "lens" || s.kind === "rate";
+    if (lent.lens && !lensStory && app.state.lens?.id === lent.lens) app.setLens(null);
+    if (!lensStory) lent.lens = null;
+    if (lent.migration && s.kind !== "flow") app.ui.setMapToggle?.("migration", false);
+    if (s.kind !== "flow") lent.migration = false;
+  }
   function go(s) {
     unmark();
+    handBack(s);
     const fit = app.cam.fitScale;
     if (s.kind === "lens" || s.kind === "rate") {
       app.clearSelection();
       app.setLens(s.lens.id);
+      lent.lens = s.lens.id;
       const first = cellsOf(s.a.county);
       marked = { cells: new Set([...first, ...(s.b ? cellsOf(s.b.county) : [])]) };
       markedLens = s.lens;
@@ -117,6 +130,7 @@ export function initStart(app, { linked = false } = {}) {
     } else if (s.kind === "flow") {
       // The arcs between the two cities: the migration layer on, both ends in view.
       app.clearSelection();
+      if (!app.ui.mapToggles?.().find((x) => x.id === "migration")?.on) lent.migration = true;
       app.ui.setMapToggle?.("migration", true);
       const b = app.highlightBounds({ cells: new Set([s.a.cell, s.b.cell]) });
       if (b) app.fitBounds(b.x0, b.y0, b.x1, b.y1, { padLeft: 140, padRight: 140, padTop: 160, padBottom: 160, maxScale: fit * 6 });
