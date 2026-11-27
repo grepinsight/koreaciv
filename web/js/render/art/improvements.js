@@ -10,6 +10,7 @@
 //
 // Exports
 //   prepareNetwork(w, infra) → net                     once per data load
+//   prepareRail(w, net, rail) → tiles                  the rail pieces for a subset of infra.rail
 //   drawRoads(ctx, net, vp, o) / drawRail(ctx, net, vp, o)   world transform (km), o = the static-layer options
 //   ROAD_MIN_RPX, MAJOR_MIN_RPX                          zoom thresholds (hex radius in css px)
 //   portTier(port), drawPort(ctx, x, y, sizeKm, opts), drawAirport(ctx, x, y, sizeKm, opts)   (any transform)
@@ -103,6 +104,15 @@ export function prepareNetwork(w, infra) {
     roadLinks,
     counts: { roads: roads.length, rail: rail.length },
   };
+}
+
+/**
+ * The rail pieces for some of infra.rail's rows, with prepareNetwork's geometry: what the railway layer draws while
+ * the subway layer stands in for the links that carry only subway track.
+ */
+export function prepareRail(w, net, rail) {
+  const R = w.grid.R;
+  return buildPieces(w, rail, [1, 0], (a, b) => (net.roadLinks.has(a < b ? `${a},${b}` : `${b},${a}`) ? 0.2 * R : 0));
 }
 
 function visibleTiles(tiles, vp, pad) {

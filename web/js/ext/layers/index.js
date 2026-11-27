@@ -9,7 +9,20 @@
 import { createModel } from "./model.js";
 import { makeLayers } from "./layers.js";
 import { tips } from "./tips.js";
+import { installTransit } from "../transit/index.js";
+import { installFlows } from "../flows/index.js";
+import { installPanelSections } from "../../app/placeSections.js";
 import { t } from "../../i18n.js";
+
+const CSS_HREF = new URL("../../../css/moves.css", import.meta.url).href;
+function injectCss() {
+  if (document.getElementById("moves-css")) return;
+  const l = document.createElement("link");
+  l.id = "moves-css";
+  l.rel = "stylesheet";
+  l.href = CSS_HREF;
+  document.head.appendChild(l);
+}
 
 const TOGGLES = [
   { id: "roads", data: "infrastructure", icon: "t-road", def: true },
@@ -54,6 +67,13 @@ export function install(app) {
   app.on("camera", whenZoomed);
   whenZoomed();
 
+  // The subway and the migration arcs: their own files, switches, tooltips and panel sections. Both start off: at
+  // the home view the subway is a knot in 수도권 and the arcs cover the map they explain, so each is a choice.
+  injectCss();
+  const transit = installTransit(app, { on, onData: (d) => apply("transit", d) });
+  const flows = installFlows(app, { on });
+  installPanelSections(app);
+
   // For debugging and the gallery: the model and switches.
-  app.mapArt = { model, on, layers };
+  app.mapArt = { model, on, layers, transit, flows };
 }

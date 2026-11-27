@@ -1,7 +1,7 @@
 // Static map layers for the map art, as factories over a model (model.js) and a switch state, so the app
 // (index.js) and the art gallery (web/dev/gallery.js) draw exactly the same thing.
 //
-//   makeLayers(model, on, {tips}) → [layer, …]   on = {roads, rail, hubs, wonders} (booleans, read live)
+//   makeLayers(model, on, {tips}) → [layer, …]   on = {roads, rail, hubs, wonders, subway} (booleans, read live)
 //
 // z slots (render/map.js Z): roads 55 and rail 56 (above rivers and borders, under city tiles), protected land 57
 // (hatching on hexes), ports & airports 65, wonders 67 (above city tiles, under the fog), name plates 68 (clear of
@@ -52,10 +52,11 @@ export function makeLayers(model, on, { tips = {}, app = null } = {}) {
   const rail = {
     id: "rail", z: 56, minRpx: ROAD_MIN_RPX,
     visible: () => !!on.rail && !!m.net,
-    sig: ver,
+    // While the subway layer is on it draws the links that carry only subway track, so the railway leaves them out.
+    sig: () => `${ver()}|${on.subway && m.railOpen ? "open" : "all"}`,
     draw(ctx, vp, w, o) {
       ctx.globalAlpha = lensAlpha(o);
-      drawRail(ctx, m.net, vp, o);
+      drawRail(ctx, on.subway && m.railOpen ? { ...m.net, rail: m.railOpen } : m.net, vp, o);
     },
   };
   const protectedLand = {

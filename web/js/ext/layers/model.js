@@ -3,7 +3,8 @@
 // or on each other.
 //
 //   createModel(w) → model; model.setData(name, data) (re-runs the placement); model.version (bumps on change)
-//   model fields: net, ports, airports, parks (cell sets), wonders, data
+//   model fields: net, ports, airports, parks (cell sets), wonders, data, railOpen (the rail pieces left when the
+//                 links that carry only subway track are skipped; null until both files are in)
 //   each site item: {kind, data, cell, x, y (km, where it is drawn), size(Rpx) → css px, minRpx, prio}
 //   visibleSites(model, layerId, Rpx) → items drawn at this zoom (decluttered, cached per zoom bucket)
 //   wonderMotif(wonder) → the sprite motif for a wonders.json row (WONDER_MOTIF_BY_ID, else a generic one by kind)
@@ -11,7 +12,8 @@
 // Sites whose true hex is a city tile (or a big metro's spill tile, or the hexes its banner covers) are drawn on the
 // nearest free hex one ring out, leaning toward their true point; item.cell stays the true hex and item.drawCell is
 // where the glyph stands (item.nudged = true). Tooltips always describe the true site.
-import { prepareNetwork, portTier, airportTier } from "../../render/art/improvements.js";
+import { prepareNetwork, prepareRail, portTier, airportTier } from "../../render/art/improvements.js";
+import { coveredLinks, uncoveredRail } from "../transit/model.js";
 import { prepareCellSet } from "../../render/art/sites.js";
 import { metroSpill } from "../../render/art/city.js";
 
@@ -64,8 +66,12 @@ export const SITE_RULES = {
 export function createModel(w) {
   const m = {
     w, version: 0, data: {},
-    net: null, ports: [], airports: [], parks: [], wonders: [],
+    net: null, ports: [], airports: [], parks: [], wonders: [], railOpen: null,
     _vis: new Map(),
+  };
+  const openRail = () => {
+    const infra = m.data.infrastructure, transit = m.data.transit;
+    m.railOpen = m.net && transit ? prepareRail(w, m.net, uncoveredRail(infra.rail, coveredLinks(transit))) : null;
   };
   m.setData = (name, data) => {
     m.data[name] = data || null;
@@ -79,6 +85,11 @@ export function createModel(w) {
         const tier = airportTier(a);
         return { kind: "airport", data: a, cell: a.cell, tier, prio: 400 + tier * 1000 + k, minRpx: SITE_RULES.airport.minRpx(tier), pref: towards(w, a, 30) };
       });
+      openRail();
+    } else if (name === "transit") {
+      openRail();
+      m.version++;
+      return;
     } else if (name === "wonders") {
       m.wonders = (data?.wonders || []).filter(okCell(w)).map((x, k) => ({
         kind: "wonder", data: x, cell: x.cell, wkind: x.kind, prio: (x.rank || 99) * 4 + k * 0.01, minRpx: SITE_RULES.wonder.minRpx(),

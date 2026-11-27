@@ -1,0 +1,66 @@
+/* The subway and migration layers: the map card, the panel sections, and their marks in the listing view.
+   Loaded by web/js/ext/layers/index.js. */
+
+/* --- map card: what a click or a tap on a station, a line or an arc opens --- */
+.map-card { position: fixed; z-index: 30; width: 300px; max-width: calc(100vw - 16px); max-height: min(70vh, 520px); overflow-y: auto; padding: 12px 14px 10px; font-size: 13px; line-height: 1.5; }
+.map-card .mc-close { position: absolute; top: 8px; right: 8px; }
+.mc-title { margin: 0 28px 2px 0; font: 600 17px var(--serif); color: var(--gold-bright); }
+.mc-sub { margin: 0 0 6px; font-size: 12px; color: var(--ink-dim); }
+.mc-line { margin: 2px 0; }
+.mc-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 4px; }
+.mc-actions .chip { padding: 4px 10px; font-size: 12px; letter-spacing: 0; }
+.mc-note { margin: 8px 0 0; font-size: 11px; line-height: 1.45; color: var(--ink-dim); }
+@media (max-width: 700px) {
+  .map-card { left: 0 !important; right: 0; top: auto !important; bottom: 0; width: auto; max-width: none; max-height: 52vh; border-radius: 12px 12px 0 0; padding: 14px 16px calc(14px + env(safe-area-inset-bottom)); z-index: 40; }
+  .map-card .mc-close { top: 10px; right: 10px; width: 32px; height: 32px; }
+}
+
+/* --- line chips, in a line's own colour --- */
+.tr-chip { display: inline-block; border: 0; border-radius: 10px; padding: 1px 8px; font: 600 11.5px var(--sans); line-height: 17px; white-space: nowrap; box-shadow: 0 0 0 1px rgba(0,0,0,.45); }
+button.tr-chip { cursor: pointer; }
+button.tr-chip:hover, button.tr-chip:focus-visible { box-shadow: 0 0 0 2px var(--gold-bright); }
+.tr-chips { display: inline-flex; flex-wrap: wrap; gap: 4px; vertical-align: middle; }
+.tr-chips-wrap { display: flex; margin: 8px 0 6px; }
+.tr-systems { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 4px; }
+.tr-warn { color: #f0b46a; }
+.tr-split { margin: 6px 0 0; display: grid; gap: 3px; font-size: 12px; }
+.tr-split > div { display: flex; justify-content: space-between; gap: 8px; }
+.tr-spark { display: flex; align-items: center; gap: 8px; margin: 4px 0 2px; font-size: 11px; }
+.tooltip .tr-chip { line-height: 16px; }
+.tooltip .tr-chips { margin: 2px 0; }
+
+/* --- small charts --- */
+.mini-chart { display: block; flex: none; }
+.mini-bars { width: 100%; height: auto; }
+.mini-zero { stroke: rgba(201,164,92,.5); stroke-width: 1; }
+.mini-ax { font: 9.5px var(--sans); fill: var(--ink-dim); }
+
+/* --- panel sections --- */
+.mv-sec h3 svg { color: var(--gold); margin-right: 6px; vertical-align: -2px; }
+.mv-h4 { margin: 12px 0 5px; font: 600 12px var(--sans); letter-spacing: .04em; color: var(--ink-dim); }
+.mv-open { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; letter-spacing: inherit; color: var(--gold-bright); }
+.mv-open:hover, .mv-open:focus-visible { text-decoration: underline; }
+.mv-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.mv-row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; align-items: baseline; width: 100%; text-align: left; cursor: pointer;
+  background: rgba(0,0,0,.18); border: 1px solid rgba(201,164,92,.22); border-radius: 4px; padding: 4px 8px 6px; font-size: 12.5px; }
+.mv-row:hover, .mv-row:focus-visible { border-color: var(--gold); background: rgba(201,164,92,.12); }
+.mv-nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mv-v { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mv-v .muted { font-size: 11px; margin-left: 4px; }
+.mv-track { grid-column: 1 / -1; height: 3px; border-radius: 2px; background: rgba(255,255,255,.07); overflow: hidden; }
+.mv-track i { display: block; height: 100%; background: var(--gold); border-radius: 2px; }
+.mv-track.mv-out i { background: #f08a24; }
+.mv-track.mv-in i { background: #3fa9f5; }
+.mv-note { margin: 8px 0 4px; font-size: 11px; line-height: 1.45; color: var(--ink-dim); }
+.mv-chart { margin: 8px 0 0; }
+.mv-chart .mv-note { margin-top: 2px; }
+.mv-gain { color: #6cc0ff; }
+.mv-loss { color: #f5a04a; }
+.mv-rank { margin-left: 6px; }
+.mv-sec .stat-row .chip { font-size: 10.5px; letter-spacing: 0; }
+
+/* --- the listing view: line colours beside a name, and the sort chips --- */
+.ls-dots { display: inline-flex; gap: 2px; margin-right: 6px; vertical-align: 1px; }
+.ls-dots i { width: 8px; height: 8px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0,0,0,.5); }
+.ls-sorts { margin: 0 0 8px; padding: 0 14px; }
+.ls-sort[aria-pressed="true"] { background: rgba(201,164,92,.28); color: var(--gold-bright); border-color: var(--gold); }
