@@ -71,14 +71,14 @@ class StateLandTest(unittest.TestCase):
 
 
 class CountyFieldsTest(unittest.TestCase):
-    def test_fields_cover_requested_metrics(self):
+    def test_fields_cover_the_explorer_columns(self):
         keys = [f["key"] for f in counties.fields()]
-        for k in ("geoid", "name", "state", "population", "land_km2", "density", "bachelors", "median_age", "poverty",
-                  "broadband", "commute", "foreign_born", "homeownership", "uninsured", "income", "home_value",
-                  "forest", "crop", "pasture", "developed", "cbsa"):
+        for k in ("geoid", "name", "state", "population", "land_km2", "density", "growth", "elderly", "extinction_risk",
+                  "fertility", "foreign", "gdp", "gdp_per_capita", "income", "bachelors", "professionals", "transit",
+                  "long_commute", "religious", "vote_margin", "turnout", "forest", "farmland", "developed", "cbsa", "cell"):
             self.assertIn(k, keys)
         self.assertEqual(len(keys), len(set(keys)))
-        # Only the land shares and the map-hex column are about hexes; lens descriptions are reworded for a county.
+        # A column describes one 시군구: only the land shares and the map-hex column are about hexes.
         self.assertTrue(all("hex" not in f["description"].lower() or f["key"] in counties.LAND or f["key"] == "cell" for f in counties.fields()))
 
 

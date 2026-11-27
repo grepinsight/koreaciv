@@ -1,159 +1,182 @@
-"""County lenses: Faith (USRC 2020), Amenities (CDC PLACES), Disasters (OpenFEMA, NOAA), Veterans (ACS)."""
+"""The 시군구 columns (counties.py) and the lenses spread from them (lenses.py), on small synthetic inputs."""
 
-import json
-import tempfile
 import unittest
-from pathlib import Path
 
-from pipeline.build import disasters, lenses
-from pipeline.sources import noaa_billion, openfema
+from pipeline.build import counties, lenses
+from pipeline.core.hexgrid import HexGrid
+from pipeline.sources import mois_population
 
-
-class FaithTest(unittest.TestCase):
-    def rec(self, **kw):
-        base = {"pop": 1000, "adherents": 600, "evangelical": 100, "mainline": 50, "black_protestant": 0,
-                "catholic": 150, "orthodox": 0, "other": 300, "lds": 280}
-        return {**base, **kw}
-
-    def test_rate_is_computed_from_counts(self):
-        f = lenses.faith_county(self.rec())
-        self.assertAlmostEqual(f["faith"], 60.0)
-
-    def test_lds_is_split_out_of_other(self):
-        f = lenses.faith_county(self.rec())
-        self.assertEqual(f["trad"]["other"], 20)
-        self.assertEqual(f["trad"]["lds"], 280)
-        cats = [c["id"] for c in lenses.FAITH_CATEGORIES]
-        self.assertEqual(cats[lenses.dominant_tradition(f["trad"])], "lds")
-
-    def test_blank_total_is_null_not_zero(self):
-        self.assertIsNone(lenses.faith_county(self.rec(adherents=None)))
-        self.assertIsNone(lenses.faith_county(None))
-
-    def test_no_adherents_has_no_dominant_tradition(self):
-        zero = {c["id"]: 0 for c in lenses.FAITH_CATEGORIES}
-        self.assertIsNone(lenses.dominant_tradition(zero))
-
-    def test_categories_match_the_contract(self):
-        self.assertEqual([c["id"] for c in lenses.FAITH_CATEGORIES],
-                         ["evangelical", "mainline", "black_protestant", "catholic", "orthodox", "lds", "other"])
+BANDS = mois_population.FINE_BANDS
 
 
-class AmenitiesTest(unittest.TestCase):
-    def test_index_centres_on_100_and_never_imputes(self):
-        places = {
-            "a": {"mhlth": 10, "depression": 20, "ghlth": 10, "lpa": 20},
-            "b": {"mhlth": 20, "depression": 30, "ghlth": 20, "lpa": 30},
-            "c": {"mhlth": None, "depression": 30, "ghlth": 20, "lpa": 30},
-        }
-        idx, stats = lenses.amenities_by_county(places, ["a", "b", "c", "d"])
-        self.assertAlmostEqual(idx["a"], 110.0)  # one SD better on all four measures
-        self.assertAlmostEqual(idx["b"], 90.0)
-        self.assertIsNone(idx["c"])  # a measure missing (e.g. Kentucky in PLACES 2025)
-        self.assertIsNone(idx["d"])  # no PLACES row
-        self.assertAlmostEqual(stats["mhlth"][0], 15.0)
-
-
-class DeclarationsTest(unittest.TestCase):
-    fema = {
-        "disasters": {
-            "1": {"state": "AL", "type": "Hurricane", "date": "2005-08-29", "counties": ["01001", "01003"], "statewide": False},
-            "2": {"state": "AL", "type": "Tornado", "date": "2011-04-28", "counties": ["01001"], "statewide": True},
-            "3": {"state": "CT", "type": "Snowstorm", "date": "2013-02-08", "counties": ["09001"], "statewide": False},
-            "4": {"state": "AK", "type": "Earthquake", "date": "2018-11-30", "counties": ["02020"], "statewide": False},
-        },
-        "ct_crosswalk": {"09001": ["09120", "09190"]},
+def raw(**over):
+    """Units.raw() of a unit with every table present; `over` replaces parts of it."""
+    base = {
+        "population": 1000, "elders": 250, "young_women": 100, "children": 90, "growth": -0.04,
+        "grdp": 50_000_000_000, "income": {"earners": 400, "pay": 16_000_000_000},
+        "education": {"total": 800, "none": 20, "primary": 80, "middle": 100, "high": 300, "college": 100,
+                      "university": 150, "masters": 40, "doctorate": 10},
+        "commute_mode": {"total": 500, "walk": 50, "bicycle": 10, "car": 250, "truck": 20, "bus": 60, "shuttle": 10,
+                         "coach": 5, "subway": 40, "rail": 5, "taxi": 5, "scooter": 5, "other": 0, "mixed": 40},
+        "commute_time": {"total": 500, "under_15": 150, "15_29": 150, "30_44": 100, "45_59": 50, "60_89": 30,
+                         "90_119": 15, "120_plus": 5},
+        "religion": {"total": 900, "religious": 300, "buddhist": 120, "protestant": 130, "catholic": 40, "none": 600},
+        "occupation": {"total": 500, "professional": 100, "office": 90, "service_sales": 110, "farming": 50,
+                       "craft": 90, "labourer": 60},
+        "fertility": 0.81, "foreign": {"population": 1100, "foreign": 55},
+        "election": {"electors": 800, "cast": 640, "invalid": 10,
+                     "votes": {"lee_jm": 300, "kim_ms": 250, "lee_js": 60, "kwon_yg": 15, "song_jh": 5}},
     }
-
-    def test_counts_types_and_last_date(self):
-        per = disasters.county_declarations(self.fema, ["01001", "01003", "09120", "09190", "09110"])
-        self.assertEqual(per["01001"]["total"], 2)
-        self.assertEqual(per["01001"]["hurricane"], 1)
-        self.assertEqual(per["01001"]["severe_storm"], 1)  # Tornado → severe storms & tornadoes
-        self.assertEqual(per["01001"]["last_date"], "2011-04-28")
-        self.assertEqual(per["01003"]["total"], 1)
-        for g in ("09120", "09190"):  # old Fairfield County → the planning regions overlapping it
-            self.assertEqual(per[g]["winter"], 1)
-        self.assertEqual(per["09110"]["total"], 0)
-        self.assertIsNone(per["09110"]["last_date"])
-        for rec in per.values():
-            self.assertEqual(sum(rec[t] for t in disasters.TYPE_IDS), rec["total"])
-
-    def test_unknown_incident_type_is_other(self):
-        self.assertEqual(disasters.incident_type("Volcanic Eruption"), "other")
-        self.assertEqual(disasters.incident_type("Severe Ice Storm"), "winter")
-
-    def test_page_url_filters_dr_without_biological(self):
-        url = openfema.page_url(20000)
-        self.assertIn("declarationType%20eq%20'DR'", url)
-        self.assertIn("incidentType%20ne%20'Biological'", url)
-        self.assertIn("$skip=20000", url)
-        self.assertIn("$orderby=id", url)
+    return {**base, **over}
 
 
-class NoaaTest(unittest.TestCase):
-    def test_title_lines_are_skipped(self):
-        text = "1980-2024 Billion-Dollar Disasters Cost (in $Millions)\nstate,\"drought\"\nTX,12.5\n"
-        self.assertEqual(noaa_billion._table(text, "state"), [{"state": "TX", "drought": "12.5"}])
+class ExtinctionRiskTest(unittest.TestCase):
+    def test_index_is_young_women_over_elders(self):
+        self.assertEqual(counties.extinction_risk(100, 250), 0.4)
+        self.assertEqual(counties.extinction_risk(300, 200), 1.5)
+        self.assertIsNone(counties.extinction_risk(100, 0))
+        self.assertIsNone(counties.extinction_risk(None, 250))
+
+    def test_bands_are_taken_whole(self):
+        self.assertEqual([BANDS[k] for k in counties.band_range(BANDS, 20, 39)], ["20-24", "25-29", "30-34", "35-39"])
+        elders = counties.band_range(BANDS, 65, None)
+        self.assertEqual(BANDS[elders[0]], "65-69")
+        self.assertEqual(BANDS[elders[-1]], "100+")
+        self.assertEqual([BANDS[k] for k in counties.band_range(BANDS, 0, 14)], ["0-4", "5-9", "10-14"])
+
+    def test_a_band_cut_by_the_edge_is_refused(self):
+        with self.assertRaises(ValueError):
+            counties.band_range(mois_population.AGE_BANDS, 65, None)  # ten-year bands: 60-69 straddles 65
+
+    def test_column_from_five_year_bands(self):
+        women = [0] * len(BANDS)
+        people = [0] * len(BANDS)
+        for band, n in (("20-24", 10), ("35-39", 30), ("40-44", 99)):
+            women[BANDS.index(band)] = n
+        for band, n in (("60-64", 99), ("65-69", 50), ("100+", 30)):
+            people[BANDS.index(band)] = n
+        units = counties.Units.__new__(counties.Units)
+        units._elder = counties.band_range(BANDS, counties.ELDER_FROM, None)
+        units._women = counties.band_range(BANDS, *counties.YOUNG_WOMEN)
+        units._child = counties.band_range(BANDS, 0, counties.CHILD_UNDER - 1)
+        got = units.age_counts({"age": people, "age_female": women})
+        self.assertEqual((got["young_women"], got["elders"]), (40, 80))
+        self.assertEqual(counties.extinction_risk(got["young_women"], got["elders"]), 0.5)
+        self.assertEqual(units.age_counts(None), {"elders": None, "young_women": None, "children": None})
 
 
-class ChecksTest(unittest.TestCase):
-    def test_missing_outputs_are_notes(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            self.assertEqual({lv for lv, _ in disasters.check(tmp)}, {"NOTE"})
-            self.assertEqual({lv for lv, _ in lenses.check(tmp)}, {"NOTE"})
-            (Path(tmp) / "lenses.json").write_text(json.dumps({"vintage": "x", "groups": [], "lenses": []}))
-            self.assertEqual({lv for lv, _ in lenses.check(tmp)}, {"NOTE"})
+class ColumnsTest(unittest.TestCase):
+    def test_values_of_one_unit(self):
+        v = counties.unit_values(raw())
+        self.assertEqual(v["elderly"], 0.25)
+        self.assertEqual(v["extinction_risk"], 0.4)
+        self.assertEqual(v["income"], 40_000_000)            # pay ÷ employees, whole won
+        self.assertEqual(v["gdp_per_capita"], 50_000_000)
+        self.assertEqual(v["bachelors"], 0.25)               # (150 + 40 + 10) / 800
+        self.assertEqual(v["transit"], 0.3)                  # bus, coach, subway, rail and mixed
+        self.assertEqual(v["car"], 0.54)
+        self.assertEqual(v["long_commute"], 0.1)             # 60 minutes and over
+        self.assertEqual(v["professionals"], 0.2)
+        self.assertEqual(v["foreign"], 0.05)
+        self.assertEqual(v["religion"], "protestant")
+        self.assertEqual(v["turnout"], 0.8)
+        self.assertAlmostEqual(v["vote_lee_jm"], 300 / 630, places=4)   # of valid votes, not of ballots cast
+        self.assertAlmostEqual(v["vote_margin"], 50 / 630, places=4)
 
-    def doc(self):
-        cols = ["geoid", "total", *disasters.TYPE_IDS, "last_date"]
+    def test_margin_is_negative_when_the_second_candidate_leads(self):
+        e = {"electors": 10, "cast": 10, "invalid": 0, "votes": {"lee_jm": 3, "kim_ms": 6, "lee_js": 1, "kwon_yg": 0, "song_jh": 0}}
+        self.assertEqual(counties.unit_values(raw(election=e))["vote_margin"], -0.3)
+
+    def test_a_missing_table_is_null_not_zero(self):
+        v = counties.unit_values(raw(income=None, election=None, religion=None, foreign=None, fertility=None))
+        for key in ("income", "vote_margin", "turnout", "religious", "religion", "foreign", "fertility"):
+            self.assertIsNone(v[key], key)
+
+    def test_a_withheld_part_is_null(self):
+        mode = dict(raw()["commute_mode"], rail=None)
+        self.assertIsNone(counties.unit_values(raw(commute_mode=mode))["transit"])
+
+    def test_fields_describe_the_korean_tables(self):
+        fs = counties.fields()
+        keys = [f["key"] for f in fs]
+        self.assertEqual(len(keys), len(set(keys)))
+        for k in ("geoid", "name", "state", "population", "land_km2", "density", "growth", "elderly", "extinction_risk",
+                  "fertility", "gdp", "gdp_per_capita", "income", "bachelors", "transit", "long_commute", "forest",
+                  "farmland", "developed", "cbsa", "cell"):
+            self.assertIn(k, keys)
+        by = {f["key"]: f for f in fs}
+        self.assertEqual({by[k]["format"] for k in ("gdp", "gdp_per_capita", "income")}, {"krw"})
+        self.assertIn("DT_133001N_4215", by["income"]["description"])
+        self.assertIn("65 and over", by["extinction_risk"]["description"])
+        text = " ".join(f["description"] for f in fs)
+        for word in ("ACS", "FIPS", "Gazetteer", "NLCD", "county"):
+            self.assertNotIn(word, text)
+
+
+class SpreadTest(unittest.TestCase):
+    def world(self):
+        # 2×2 grid; unit 0 covers cells 0 and 1 (10 and 4 of its 14 samples), unit 1 cell 2, unit 2 is hit by no sample.
         return {
-            "version": 1, "vintage": {}, "sources": ["fema_declarations", "noaa_billions"],
-            "fema": {"window": ["2000-01-01", "2026-01-01"], "types": disasters.FEMA_TYPES,
-                     "counties": {"columns": cols, "rows": [["01001", 2, 1, 0, 0, 1, 0, 0, "2011-04-28"]]},
-                     "states": {"AL": {"total": 2, "statewide": 1, "by_type": {"hurricane": 1, "severe_storm": 1}}},
-                     "recent": [{"date": "2026-01-01"}, {"date": "2025-06-01"}]},
-            "noaa": {"years": [1980, 2024], "final": True, "states": {"AL": {}},
-                     "national": {"events": 3, "cost_usd": 1e10, "by_year": [{"year": 1980, "events": 3, "cost_usd": 1e10}]}},
+            "grid": {"radius": 25.0, "cols": 2, "rows": 2}, "owner": [0, 0, 0, -1], "states": ["11"],
+            "counties": ["11001", "11002", "11003"],
+            "county_samples": [[0] * 7, [0, 0, 0, 0, 0, 0, 0], [1] * 7, []],
         }
 
-    def run_check(self, doc):
-        with tempfile.TemporaryDirectory() as tmp:
-            (Path(tmp) / "disasters.json").write_text(json.dumps(doc))
-            (Path(tmp) / "world.json").write_text(json.dumps({"counties": [{"geoid": "01001", "name": "Autauga County"}]}))
-            return disasters.check(tmp)
+    def test_everyone_is_counted_once_and_the_unsampled_unit_is_placed_by_its_point(self):
+        world = self.world()
+        grid = HexGrid(**world["grid"])
+        x, y = grid.center(*grid.col_row(2))
+        points = {"11003": {"x": x, "y": y, "name": "작은구"}}
+        weights, unsampled, moved, lost = lenses.spread(world, grid, [1400, 700, 300], points)
+        self.assertEqual(unsampled, [2])
+        self.assertEqual((moved, lost), ([], []))
+        self.assertEqual(sum(p for parts in weights for _, p in parts), 2400)
+        self.assertEqual(dict(weights[2]), {1: 700, 2: 300})
+        self.assertEqual(weights[3], [])
 
-    def test_good_file_passes(self):
-        lines = self.run_check(self.doc())
-        self.assertFalse([m for lv, m in lines if lv == "FAIL"], lines)
+    def test_an_unsampled_unit_without_a_point_is_reported_lost(self):
+        world = self.world()
+        _, _, _, lost = lenses.spread(world, HexGrid(**world["grid"]), [1400, 700, 300], {})
+        self.assertEqual(lost, ["11003"])
 
-    def test_types_not_summing_to_total_fail(self):
-        doc = self.doc()
-        doc["fema"]["counties"]["rows"][0][1] = 5
-        self.assertTrue(any(lv == "FAIL" for lv, _ in self.run_check(doc)))
-
-    def test_wrong_county_order_fails(self):
-        doc = self.doc()
-        doc["fema"]["counties"]["rows"][0][0] = "01003"
-        self.assertTrue(any(lv == "FAIL" for lv, _ in self.run_check(doc)))
+    def test_weighted_mean_ignores_units_without_a_value(self):
+        weights = [[(0, 300.0), (1, 100.0)], [(1, 50.0)], []]
+        self.assertEqual(lenses.weighted_mean(weights, [0.2, 0.6], 4), [0.3, 0.6, None])
+        self.assertEqual(lenses.weighted_mean(weights, [0.2, None], 4), [0.2, None, None])
 
 
-class ContractTest(unittest.TestCase):
-    """The faith, wellbeing, disaster and veteran lenses in the built file (skipped when web/data has not been built with them)."""
+class LensShapeTest(unittest.TestCase):
+    def test_every_lens_is_a_column_with_its_metadata(self):
+        self.assertGreaterEqual(len(lenses.COUNTY_LENSES) + 1 + len(lenses.LAND_LENSES), 12)
+        groups = {g["id"] for g in lenses.GROUPS}
+        ids = [spec["id"] for spec in lenses.COUNTY_LENSES]
+        self.assertEqual(len(ids), len(set(ids)))
+        for spec in lenses.COUNTY_LENSES:
+            f = counties.BY_KEY[spec["key"]]
+            self.assertIn(spec["group"], groups)
+            self.assertTrue(f.unit and f.description and f.source, spec["id"])
+            self.assertIn(spec["scale"], ("linear", "log"))
+            self.assertGreaterEqual(len(spec["ramp"]), 2)
+        money = [spec["id"] for spec in lenses.COUNTY_LENSES if counties.BY_KEY[spec["key"]].format == "krw"]
+        self.assertEqual(money, ["income", "gdp_per_capita"])
 
-    def test_built_lenses(self):
-        path = Path(__file__).resolve().parents[1] / "web" / "data" / "lenses.json"
-        if not path.exists():
-            self.skipTest("web/data/lenses.json not built")
-        by_id = {l["id"]: l for l in json.loads(path.read_text())["lenses"]}
-        if "faith" not in by_id:
-            self.skipTest("faith/wellbeing/disaster/veteran lenses not built yet")
-        self.assertEqual(by_id["faith"]["domain"], [0, 100])
-        self.assertEqual(by_id["faith_tradition"]["format"], "category")
-        for lid in ("faith", "faith_tradition", "amenities", "disasters"):
-            self.assertTrue(by_id[lid].get("note"), lid)
-        self.assertTrue(all(v is None or 0 <= v <= 1 for v in by_id["veterans"]["values"]))
-        self.assertTrue(all(v is None or isinstance(v, int) for v in by_id["disasters"]["values"]))
+    def test_domains(self):
+        self.assertEqual(lenses.symmetric_domain([-0.04] * 50 + [None] + [0.1] * 50), [-0.1, 0.1])
+        self.assertIsNone(lenses.symmetric_domain([None]))
+        lo, hi = lenses.percentile_domain(list(range(1, 101)), False)
+        self.assertEqual((lo, hi), (2, 98))
+        self.assertEqual(lenses.percentile_domain([0, 0, 5, 50], True)[0], 5)  # a log scale starts above zero
+
+    def test_largest_religion_adds_followers_over_the_units_in_a_hex(self):
+        raws = [{"religion": {"buddhist": 500, "protestant": 100, "catholic": 50}},
+                {"religion": {"buddhist": 100, "protestant": 300, "catholic": 50}},
+                {"religion": None}]
+        pops = [1000, 1000, 1000]
+        lens = lenses.religion_lens([[(0, 1000.0), (1, 1000.0)], [(1, 500.0)], [(2, 10.0)], []], raws, pops)
+        cats = [c["id"] for c in lens["categories"]]
+        self.assertEqual([cats[v] if v is not None else None for v in lens["values"]], ["buddhist", "protestant", None, None])
+        self.assertEqual(lens["domain"], [0, len(cats) - 1])
+        self.assertEqual(lens["ramp"], [c["color"] for c in lens["categories"]])
 
 
 if __name__ == "__main__":
