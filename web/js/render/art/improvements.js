@@ -195,7 +195,7 @@ export function drawRail(ctx, net, vp, o) {
   const near = Rpx >= 16;
 
   // Sized to stay under an expressway (roadWidths().inter plus its kerb) and well over a river line.
-  const tie = clamp(Rpx * 0.13, 3.4, 8); // sleeper length (css px)
+  const tie = clamp(Rpx * 0.13, 3.4, 6.5); // sleeper length (css px)
   const steel = clamp(Rpx * 0.05, 1.2, 2.6);
   // ballast bed: a pale casing, so the line reads on dark forest as well as on pale plains
   ctx.lineCap = "round";
