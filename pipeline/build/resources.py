@@ -238,14 +238,14 @@ def wri_plants(wri: list[dict], year: int, korean: dict[str, str] | None = None)
 
 
 def _site_name(names: list[str]) -> str:
-    names = list(dict.fromkeys(names))
     if len(names) <= 2:
-        return " + ".join(names)
+        return " + ".join(dict.fromkeys(names))
     return f"{names[0]} (+{len(names) - 1})"
 
 
 def site_name(names: list[Bi]) -> Bi:
     """Name of a hex's site from its plants' names, largest first: 'A', 'A + B', 'A (+2)'."""
+    names = [Bi(en, ko) for en, ko in dict.fromkeys((n.en, n.ko) for n in names)]  # one entry per plant name
     return bi(_site_name([n.en for n in names]), _site_name([n.ko for n in names]))
 
 

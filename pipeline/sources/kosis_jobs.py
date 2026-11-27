@@ -108,12 +108,12 @@ class KosisJobs(Source):
             "establishment is: for the 153 시 and 군 of the nine 도, and for each 특별시, 광역시 and 세종 as a whole. Public "
             "administration (section O) and households as employers are outside the survey, and family farms are not "
             "establishments, so farming is almost absent from it. The survey counts about three quarters of the workers "
-            "in the full 전국사업체조사 (19.2 of 25.6 million in 2024); education, trade and transport are counted well "
+            "in the full 전국사업체조사 (19.2 million of 25.6 million in 2024); education, trade and transport are counted well "
             "below the census.",
             f"{YEAR}년 사업체 종사자 수를 KSIC 대분류(18개)별로 나눈 표이며 사업체 소재지 기준입니다. 아홉 개 도의 "
             "153개 시와 군, 그리고 특별시, 광역시, 세종 각각의 전체 값을 담고 있습니다. 공공 행정(대분류 O)과 가구 내 "
             "고용은 조사 대상이 아니고 가족농은 사업체가 아니어서 농업은 거의 잡히지 않습니다. 이 조사는 전국사업체조사 "
-            "종사자의 약 4분의 3을 집계합니다(2024년 25.6백만 명 가운데 19.2백만 명). 교육, "
+            "종사자의 약 4분의 3을 집계합니다(2024년 2,560만 명 가운데 1,920만 명). 교육, "
             "도소매, 운수 분야는 전국사업체조사보다 훨씬 적게 잡힙니다."),
         used_for=[bi("Production, Science and Culture yields", "생산력, 과학, 문화 산출량"),
                   bi("Workers by industry in city and 시도 panels", "도시와 시도 패널의 산업별 종사자 수")],

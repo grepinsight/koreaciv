@@ -12,6 +12,57 @@ is one unit). `fips` holds the 2-digit 행정안전부 시도 code, `geoid` the 
 (see cities.json). `nlcd` in the cover table is the internal land-cover group code. Money is in won; a yield in won
 has `unit: "krw"`.
 
+## Text in two languages
+
+The interface is offered in English and Korean, and much of what it shows is written by the pipeline. One rule
+covers every string in every data file:
+
+* A **text** field holds copy the interface shows (a name of a lens or district, a description, a rule, a caveat, a
+  licence line). Its value is `{"en": "...", "ko": "..."}`, both sides non-empty, or `null` where the field is optional.
+* A **neutral** field holds a code, id, colour, URL, date or symbol, or a name in its own language: Korean place,
+  route, port and school names, a publisher's name. Its value is a plain string.
+* Every string sits at a path on exactly one of the two lists below (`pipeline/text_fields.py`, which `pipeline check`
+  enforces and a test keeps in step with this table). A string at a path on neither list fails the check, so a new
+  field cannot be added without deciding which it is. Paths join keys with `.`, write `[]` for each list level and
+  `*` for any key of an id-keyed object; a file whose top level is a list starts with `[]`.
+
+| file | text: `{en, ko}` | neutral: plain string |
+|---|---|---|
+| `build.json` | `changelog[].sections[].title`, `changelog[].sections[].items[]` | `name`, `version`, `commit`, `tag`, `built`, `built_at`, `label`, `changelog[].version`, `changelog[].date` |
+| `cities.json` | none | `[].id`, `[].name`, `[].name_en`, `[].full`, `[].states[]`, `[].counties[]`, `[].peers[]` |
+| `citizens.json` | `groups.*[].label`, `groups.*[].lines`, `rows.*`, `rule.text`, `vintage.*` | `sources[]`, `row_sources.*`, `groups.*[].key`, `groups.*[].icon`, `cities.*.specialists[].row`, `cities.*.specialists[].key` |
+| `counties.json` | `fields[].label`, `fields[].unit`, `fields[].description`, `vintage` | `columns[]`, `fields[].key`, `fields[].format`, `fields[].higher_is`, `fields[].source`, `rows[][]` |
+| `districts.json` | `catalog[].name`, `catalog[].description`, `catalog[].caveat`, `catalog[].sub.*`, `catalog[].badge.label`, `catalog[].badge.labels.*`, `cities.*.badge.label`, `cities.*.badge.text`, `industries.*.title`, `rule.text`, `rule.county_note`, `vintage` | `sources[]`, `catalog[].id`, `catalog[].icon`, `catalog[].color`, `catalog[].ksic[]`, `catalog[].basis`, `catalog[].badge.id`, `cities.*.badge.id`, `cities.*.badge.district`, `cities.*.badge.basis`, `cities.*.districts[].id`, `cities.*.districts[].sub`, `cities.*.districts[].via`, `cities.*.top[].ksic`, `counties.*.districts[][]` |
+| `infrastructure.json` | `road_classes[].name`, `rail_classes[].name`, `port_tiers[].name`, `airport_tiers[].name`, `rules.*`, `vintage.*` | `sources[]`, `names[]`, `road_classes[].id`, `rail_classes[].id`, `port_tiers[].id`, `airport_tiers[].id`, `ports[].id`, `ports[].name`, `ports[].located_by`, `ports[].ref`, `ports[].county`, `ports[].cbsa`, `ports[].state`, `ports[].place`, `airports[].id`, `airports[].name`, `airports[].short`, `airports[].ref`, `airports[].county`, `airports[].cbsa`, `airports[].state`, `airports[].place`, `unplaced.ports[].name`, `unplaced.airports[].name` |
+| `lenses.json` | `groups[].name`, `lenses[].name`, `lenses[].unit`, `lenses[].description`, `lenses[].note`, `lenses[].categories[].name`, `lenses[].categories[].description`, `vintage` | `groups[].id`, `lenses[].id`, `lenses[].group`, `lenses[].icon`, `lenses[].emoji`, `lenses[].format`, `lenses[].scale`, `lenses[].higher_is`, `lenses[].source`, `lenses[].ramp[]`, `lenses[].categories[].id`, `lenses[].categories[].color` |
+| `nation.json` | `vintage`, `gdp_vintage`, `jobs_vintage`, `farm_vintage`, `yields[].label`, `yields[].description`, `industries.*`, `gdp_industries.*`, `rules.*` | `yields[].key`, `yields[].icon`, `yields[].emoji`, `yields[].color`, `yields[].unit`, `yields[].per`, `yields[].industries[]`, `yields[].gdp_industries[]` |
+| `resources.json` | `notes`, `summary.note`, `types[].name`, `types[].description`, `items[].name`, `items[].detail`, `items[].source_note`, `vintage.*` | `sources[]`, `types[].id`, `types[].category`, `types[].emoji`, `types[].icon`, `types[].color`, `types[].unit`, `types[].source`, `items[].type`, `items[].county`, `items[].cbsa`, `items[].state`, `items[].place`, `summary.national.*.unit`, `summary.states.*.*.unit` |
+| `sources.json` | `[].title`, `[].license`, `[].description`, `[].used_for[]`, `[].vintage` | `[].id`, `[].publisher`, `[].homepage`, `[].files[].file`, `[].files[].url`, `[].files[].retrieved`, `[].files[].sha256`, `[].files[].partial` |
+| `states.json` | `[].energy.note` | `[].fips`, `[].abbr`, `[].name`, `[].name_en`, `[].energy.unit` |
+| `wonders.json` | `notes`, `rules[].name`, `rules[].text`, `vintage.*` | `sources[]`, `rules[].id`, `rules[].kind`, `wonders[].id`, `wonders[].name`, `wonders[].short`, `wonders[].name_en`, `wonders[].kind`, `wonders[].rule`, `wonders[].ref`, `wonders[].county`, `wonders[].cbsa`, `wonders[].state`, `wonders[].place`, `wonders[].metrics.school_kind`, `unplaced.*[].name`, `capped.*[]` |
+| `world.json` | `tables.water[].name`, `tables.water[].rule`, `tables.relief[].name`, `tables.relief[].rule`, `tables.cover[].name`, `tables.cover[].rule`, `tables.notes.*` | `states[].fips`, `states[].abbr`, `states[].name`, `states[].name_en`, `counties[].geoid`, `counties[].name`, `counties[].name_en`, `counties[].state_fips`, `rivers[].name`, `tables.water[].color`, `tables.cover[].key`, `tables.cover[].color` |
+
+Rules for the copy itself:
+
+* Builders and sources make every text with `bi(en, ko)` (`pipeline/core/text.py`), which refuses an empty side, the
+  middle dot (U+00B7) and the spaced em dash. A sentence with a number in it is one f-string per language, never an
+  English sentence with a translated fragment inside. `join([...])` adds sentences language by language; `same(text)`
+  is for a text that reads the same in both (a publisher's own table title, `km²`).
+* Every number and every table id (`DT_...`, `TX_...`) the English states is in the Korean too
+  (`tests/test_text.py`). The Korean may add one where it writes a number the English spells out (4분의 3).
+* A figure koreaciv computes (a share, a ratio, a per-resident value, a location quotient, 소멸위험지수) says so in its
+  description, in both languages: the KOSIS terms of use ask that derived figures are not presented as the agency's.
+* The JSON examples in this document show the English side of a text field as a bare string, to keep them readable.
+* **`name_en`** (neutral, never null): the English name of a 시도, 시군구 or city, beside the Korean `name`, on
+  world.json `states[]` and `counties[]`, states.json rows and cities.json rows. The 17 시도 use their official English
+  names from a table (`Seoul`, `Gyeonggi-do`, `Gangwon State`, `Jeonbuk State`, `Jeju`). 시군구 are romanised by the
+  Revised Romanization rules with the unit suffix after a hyphen (`Jongno-gu`, `Pyeongchang-gun`, `Yeosu-si`;
+  `pipeline/core/romanize.py`), and a city's `name_en` is its name without the suffix (`Suwon`, `Pyeongchang`).
+* **build.json `changelog`**: `CHANGELOG.md` stays one file in English. A section headed `### <제목> (한국어)` is the
+  Korean rendering of the section before it, bullet for bullet, and the stamp pairs the two into
+  `sections[].title` and `sections[].items[]` as `{en, ko}`. A section without one keeps English on both sides and
+  is counted in the release's `untranslated`.
+
 ## Pipeline conventions
 
 * **Sources** (`pipeline/sources/*.py`) are discovered automatically: any `Source` subclass with `info = SourceInfo(...)`.
@@ -101,8 +152,8 @@ has `unit: "krw"`.
                 "nlcd": [41], "igbp": [3, 4], "rule": "..."}, ...],
     "notes":  {"water": "...", "relief": "...", "cover": "..."}
   },
-  "states":   [{"fips": "11", "abbr": "서울", "name": "서울특별시"}],                 // 17, sorted by fips
-  "counties": [{"geoid": "11110", "name": "종로구", "state_fips": "11"}],             // 229, sorted by geoid
+  "states":   [{"fips": "11", "abbr": "서울", "name": "서울특별시", "name_en": "Seoul"}],          // 17, sorted by fips
+  "counties": [{"geoid": "11110", "name": "종로구", "name_en": "Jongno-gu", "state_fips": "11"}], // 229, sorted by geoid
   "rivers":   [{"name": "낙동강", "rank": 2, "pts": [x0, y0, x1, y1, ...]}]          // clipped to the map
 }
 ```
@@ -155,6 +206,7 @@ populations, GRDP and farm workers add up to the national figures (`pipeline che
 {
   "id": "11000",                  // 시도 code + "000", or the unit's geoid ("41110" 수원시)
   "name": "서울",                 // without the suffix (서울, 수원, 평창). NOT unique: two 고성, two 광주
+  "name_en": "Seoul",             // the same in English (Seoul, Suwon, Pyeongchang); see "Text in two languages"
   "full": "서울특별시",           // "경기도 수원시", "강원특별자치도 고성군": tells same-named cities apart
   "states": ["서울"],             // the 시도 abbr, always one
   "metro": true,                  // true for a 시 or a metropolitan city, false for a 군
@@ -229,7 +281,7 @@ have a rate today. `check` fails if a 시도 or the nation has none while `growt
 
 A list in the same order as world.json `states` (the 17 시도), each with the same economic fields as a city
 (`population`, `employed`, `yields`, `jobs`, `farm`, `gdp`, `gdp_year`, `gdp_by_industry`, `gdp_taxes`,
-`gdp_undisclosed`) plus `fips`, `abbr`, `name`, `growth`/`growth_years` (as above), `ranks: {yieldKey: 1..17}`
+`gdp_undisclosed`) plus `fips`, `abbr`, `name`, `name_en`, `growth`/`growth_years` (as above), `ranks: {yieldKey: 1..17}`
 (1 = largest), and `label: {x, y, angle, size}` (null for a 시도 without hexes; none today). `label` is an optional
 suggested anchor for the big 시도 name: `angle` in degrees clockwise, `size` a suggested font height in map units,
 clamped to 14..110 and sized for one em per Hangul syllable. The minimum can exceed a small 시도, so the frontend should
@@ -349,7 +401,8 @@ only: mines, steel mills, fabs and shipyards have no key-free point data with a 
   "notes": "Mines, steel mills … are not shown …",
   "types": [{"id": "nuclear", "name": "Nuclear plant", "category": "energy", "emoji": "☢️", "icon": "r-nuclear",
              "color": "#e8d44d", "unit": "MW", "description": "… the rule and the floor …", "source": "nssc_nuclear"}],
-  "items": [{"type": "nuclear", "name": "한울", "value": 8700, "detail": "8 reactors in operation (1988 to 2024), …",
+  "items": [{"type": "nuclear", "name": {"en": "Hanul", "ko": "한울"}, "value": 8700,
+             "detail": "8 reactors in operation (1988 to 2024), …",   // null when the source says nothing about the plant
              "plants": 1, "source_note": "…", "x": 3012.5, "y": 1790.4, "cell": 8123,
              "county": "47930", "cbsa": "47930", "state": "경북", "place": "경북 울진군"}]
 }
@@ -358,7 +411,10 @@ only: mines, steel mills, fabs and shipyards have no key-free point data with a 
 * Type ids, in rank order: `nuclear`, `coal_plant`, `gas_plant`, `oil_plant`, `pumped_storage`, `hydro`, `tidal`, `wind`,
   `solar`, `biomass`, `waste` (only types with an item are listed). Every unit is MW.
 * **One item per hex and type**: plants of one type in one hex are summed (`plants` = how many; `name` is `A`, `A + B`
-  or `A (+n)`, largest first). A hex is shown when its total reaches the type's floor (`MIN_MW`: coal 300, gas 500,
+  or `A (+n)`, largest first). A plant's `name` is a text: `en` is WRI's romanised name (KHNP's English name for a
+  nuclear site), `ko` the OpenStreetMap Korean name (the regulator's for a nuclear site); a plant with no Korean
+  name shows WRI's on both sides. `NO_KOREAN_NAME` in the builder lists plants whose nearest OpenStreetMap plant is
+  known to be a different one (Saemangeum Ocise). A hex is shown when its total reaches the type's floor (`MIN_MW`: coal 300, gas 500,
   oil 250, hydro 100, wind 20, solar 10, biomass 100, waste 50; nuclear, pumped storage and tidal have none). The floors
   are stated in each type's `description`.
 * Nuclear sites are the regulator's units grouped by site (신고리 on 고리, 신월성 on 월성, 신한울 on 한울; 새울 its own),
@@ -454,7 +510,7 @@ a `check(web_dir)` (see Pipeline conventions). Shared rules:
 
 Per city, the citizen mix for the City View's person icons, built by `pipeline/build/citizens.py`. A city's row adds
 up its member 시군구 (a 특별시 or 광역시 is the sum of its 구 and 군). Figures are computed in the pipeline with
-**largest-remainder rounding**. About 270 kB: load on demand.
+**largest-remainder rounding**. About 290 kB: load on demand.
 
 ```jsonc
 {
@@ -504,7 +560,7 @@ Industry specialisation as strategy-game districts, built by `pipeline/build/dis
 census (`kosis_economic_census`, KOSIS 101/DT_2KI2010): workers at establishments by KSIC section, division and group,
 for every 시군구 including the 구 of the metropolitan cities, public administration included. A 시 or 군 uses its own
 row; a 특별시 or 광역시 uses its 시도 row. LQ = (jobs in the district's KSIC codes ÷ all jobs in the place) ÷ (the same
-national ratio). About 190 kB: load on demand.
+national ratio). About 225 kB: load on demand.
 
 ```jsonc
 {
@@ -625,7 +681,7 @@ Tile improvements: roads and rail rasterised onto hex links (no polylines), plus
 
 ### wonders.json (eager)
 
-Built by `pipeline/build/wonders.py` from `knps_visitors`, `academyinfo` and `wikidata_points`. About 21 kB, 44 wonders.
+Built by `pipeline/build/wonders.py` from `knps_visitors`, `academyinfo` and `wikidata_points`. About 25 kB, 44 wonders.
 Three families, each picked by a rule published in `rules`; nothing is hand-picked (`notes` says why there is no
 landmark family).
 
@@ -634,9 +690,10 @@ landmark family).
   "version": 1,
   "vintage": {"parks": "2025 (KOSIS 355/TX_35501_A042)", "universities": "대학알리미 2026 공시 …", "points": "Wikidata …"},
   "sources": ["knps_visitors", "academyinfo", "wikidata_points"],
-  "rules": [{"id": "national_park", "kind": "natural", "year": 2025, "text": "The 12 national parks …"},
-            {"id": "world_heritage", "kind": "landmark", "text": "Every UNESCO World Heritage site …"},
-            {"id": "university", "kind": "university", "year": 2026, "text": "The 15 universities …"}],
+  "rules": [{"id": "national_park", "kind": "natural", "year": 2025, "name": "National parks", "text": "The 12 national parks …"},
+            {"id": "world_heritage", "kind": "landmark", "name": "World Heritage sites", "text": "Every UNESCO World Heritage site …"},
+            {"id": "university", "kind": "university", "year": 2026, "name": "Universities", "text": "The 15 universities …"}],
+            // `name` is the family's name for headings; `kind` stays a code the front end labels itself
   "notes": "No landmark family: …",
   "national": {"park_visits": 43310477, "park_visits_year": 2025, "world_heritage_sites": 17, "campus_universities": 195},
   "wonders": [{"id": "park-Q707067", "name": "북한산국립공원", "short": "북한산", "name_en": "Bukhansan National Park",
@@ -664,6 +721,9 @@ landmark family).
 ## sources.json
 
 A list of `{id, title, publisher, homepage, license, description, used_for, vintage, files: [{file, url, retrieved, sha256, bytes}]}`.
+`title`, `license`, `description`, each `used_for` entry and `vintage` are texts; `publisher` is neutral (the agency's
+own name, with its English name in brackets where it has one). `license` records what the publisher's page states:
+KOSIS tables carry the KOSIS terms of use (통계정보 이용지침), not a KOGL type.
 `files` lists only files the latest `process()` used (`_files`), or every manifest entry if the source didn't say. A file
 saved by `download_prefix()` has a `partial` note in the manifest, and its `sha256`/`bytes` describe the saved part.
 
