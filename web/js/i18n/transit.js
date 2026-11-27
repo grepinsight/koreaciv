@@ -75,7 +75,7 @@ export default {
     go_station: "{name} 위치로 이동",
     sec_stations: "역",
     sec_lines: "노선",
-    sec_riders: "하루 승하차",
+    sec_riders: "승하차",
     source: "역별 수치: {files}. 노선과 역: {lines}.",
     kind_line: "노선",
     kind_system: "권역",
