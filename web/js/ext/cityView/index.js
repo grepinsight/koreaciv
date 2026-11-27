@@ -5,7 +5,7 @@
 //   * URL: #city=<id>&view=city round-trips (the "view" hash key); Back leaves the view.
 //   * Map: the metro footprint is outlined in its state colour with a glow, the rest is dimmed; each hex shows
 //     estimated residents and its main land use; the metro's resource sites are labelled; its real districts
-//     (districts.json, BLS QCEW, plus military.json's Encampment) stand on nearby hexes at schematic positions.
+//     (districts.json, the economic census, plus military.json's Encampment when that file exists) stand on nearby hexes at schematic positions.
 //   * Screen: a right-hand dock (a bottom sheet on phones), see screen.js.
 //   * Banners: zoomed in, the banners that show their yield row also carry the city-type badge (districts.json),
 //     handed to render/banners.js as app.state.cityBadges; districts.json loads the first time the map is zoomed in
@@ -63,14 +63,14 @@ export async function install(app) {
     addDistrictsLink(panel, city);
   }
 
-  // The quick panel's industry list (ACS C24030: where residents work) is not the City View's Districts (BLS QCEW:
-  // industries concentrated in the metro's own jobs). A line under it says so and opens the Districts tab.
+  // The quick panel's industry list (the yearly establishment survey, 18 sections) is not the City View's Districts
+  // (the economic census: industries concentrated in the city's jobs). A line under it says so and opens the tab.
   function addDistrictsLink(panel, city) {
     const sec = [...panel.querySelectorAll(".cp-section")].find((s) => /where (people|residents) work/i.test(s.querySelector("h3")?.textContent || ""));
     if (!sec || sec.querySelector(".cv-plink")) return;
     const p = document.createElement("p");
     p.className = "cv-plink";
-    p.innerHTML = `These are residents' industries. The city's specialised districts, from jobs counted at employers, are in the City View. <button type="button">Districts ›</button>`;
+    p.innerHTML = `These are the yearly survey's workers by section. What the city specialises in, measured against the nation on the economic census, is in the City View. <button type="button">Districts ›</button>`;
     p.querySelector("button").onclick = () => openCityView(city, { section: "districts" });
     sec.appendChild(p);
   }

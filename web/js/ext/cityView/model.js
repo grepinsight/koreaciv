@@ -37,7 +37,7 @@ export const LAND = [
 
 const sum = (o) => Object.values(o || {}).reduce((a, v) => a + (Number.isFinite(v) ? v : 0), 0);
 
-/** Industries by jobs (ACS C24030, where residents work) with location quotients vs the nation. */
+/** Industries by jobs (workers at establishments, by KSIC section) with location quotients vs the nation. */
 export function jobIndustries(city, nation) {
   const n = nation.nation;
   const total = city.employed || sum(city.jobs) || 1;
@@ -56,7 +56,7 @@ export function jobIndustries(city, nation) {
     .sort((a, b) => b.jobs - a.jobs);
 }
 
-/** GDP by industry (BEA CAGDP2) with shares and location quotients vs U.S. GDP shares. */
+/** GRDP by industry with shares and location quotients vs the national GRDP shares. */
 export function gdpIndustries(city, nation) {
   const g = city.gdp_by_industry;
   const ng = nation.nation.gdp_by_industry || {};
@@ -77,14 +77,14 @@ export function gdpIndustries(city, nation) {
       };
     })
     .sort((a, b) => b.value - a.value);
-  // What BEA still withholds after recovery, as its own grey row.
+  // What the GRDP tables leave blank, as its own grey row.
   const und = Number.isFinite(city.gdp_undisclosed) ? city.gdp_undisclosed
     : Object.values(g).some((v) => v == null) && Number.isFinite(city.gdp) ? Math.max(0, city.gdp - sum(g)) : 0;
   if (und > 0) {
     const missing = Object.entries(g).filter(([, v]) => v == null).map(([k]) => k);
     rows.push({
       key: "undisclosed", value: und, share: und / total, natShare: 0, lq: null, undisclosed: true, missing,
-      label: "Undisclosed by BEA", short: "Undisclosed", color: "#4a5260", icon: "lock",
+      label: "Not broken down", short: "Undisclosed", color: "#4a5260", icon: "lock",
     });
   }
   return rows;
@@ -150,8 +150,8 @@ export function buildModel(app, city) {
     };
   });
 
-  // Industries (ACS) and GDP by industry (BEA). The map's districts are the real ones from districts.json (BLS
-  // QCEW), placed by placeDistricts() once that file arrives; until then there are none.
+  // Industries and GRDP by industry. The map's districts are the real ones from districts.json (the economic
+  // census), placed by placeDistricts() once that file arrives; until then there are none.
   const inds = jobIndustries(city, nation);
   const gdpInds = gdpIndustries(city, nation);
   // District plaques go on footprint hexes near the centre that have no resource site and no other city; the rest

@@ -8,7 +8,7 @@
 //
 //   loadPainter() → Promise<void>          try render/art/people.js once
 //   figureCanvas(row, key, cssH, dpr) → canvas   a cached canvas of one figure, cssH css px tall, 2:3 aspect
-//   CATEGORY_COLOR[row][key]                the colour a category uses in legends and the U.S. bar
+//   CATEGORY_COLOR[row][key]                the colour a category uses in legends and the national bar
 
 let external = null; // render/art/people.js's drawCitizen, once loaded
 let tried = null;
@@ -30,17 +30,34 @@ export function loadPainter() {
 // Category colours (clothing / vehicle body). Picked to stay apart within a row and readable on the dark dock.
 export const CATEGORY_COLOR = {
   workforce: {
-    executive: "#3d4f86", engineer: "#2f8fc4", scholar: "#8a5bc4", healer: "#d8dde4", service: "#d07a3a",
-    clerk: "#c9a23a", farmer: "#6c9a3a", builder: "#e0b020", maker: "#8a5a3a",
+    professional: "#3d4f86", office: "#c9a23a", service_sales: "#d07a3a", farming: "#6c9a3a", craft: "#8a5a3a",
+    labourer: "#e0b020",
   },
   age: { child: "#7cc4e8", young: "#5fae6a", midlife: "#c08a4a", elder: "#a8a4b8" },
+  commute: { car: "#c0503a", transit: "#3a8ad0", mixed: "#3fb6b0", walk: "#5fae6a", shuttle: "#d0a040", other: "#9a6ac4" },
+  education: { lower: "#7a7f88", high: "#a88a5a", college: "#5f9ac4", university: "#3a6ad0", graduate: "#7a3ac4" },
+  religion: { none: "#7a7f88", protestant: "#4f7cc0", buddhist: "#d9a13a", catholic: "#a15bc4", other: "#5f9a7a" },
+};
+
+// The drawing each citizens.json category uses: [row, key] of a figure the painters know. "own" keeps the
+// drawing to this module's painter, which takes the category colour (two categories then never look alike).
+const DRAWING = {
+  workforce: {
+    professional: ["workforce", "executive"], office: ["workforce", "clerk"], service_sales: ["workforce", "service"],
+    farming: ["workforce", "farmer"], craft: ["workforce", "maker"], labourer: ["workforce", "builder"],
+  },
   commute: {
-    drove_alone: "#c0503a", carpool: "#d0a040", transit: "#3a8ad0", walk: "#5fae6a", other: "#9a6ac4", home: "#c9a45c",
+    car: ["commute", "drove_alone"], transit: ["commute", "transit"], mixed: ["commute", "transit", "own"],
+    walk: ["commute", "walk"], shuttle: ["commute", "carpool"], other: ["commute", "other"],
   },
   education: {
-    less_than_hs: "#7a7f88", high_school: "#a88a5a", some_college: "#5f9ac4", bachelors: "#3a6ad0", graduate: "#7a3ac4",
+    lower: ["education", "less_than_hs"], high: ["education", "high_school"], college: ["education", "some_college"],
+    university: ["education", "bachelors"], graduate: ["education", "graduate"],
   },
-  nativity: { born_in_state: "#c9a45c", other_state: "#5f9a7a", native_abroad: "#5a8ac0", foreign_born: "#c45a7a" },
+  religion: {
+    none: ["age", "midlife", "own"], protestant: ["age", "midlife", "own"], buddhist: ["age", "midlife", "own"],
+    catholic: ["age", "midlife", "own"], other: ["age", "midlife", "own"],
+  },
 };
 
 const SKIN = "#e9cfa4"; // one parchment tone for every figure: the rows show occupations, ages and journeys, not race
@@ -60,9 +77,11 @@ export function figureCanvas(row, key, cssH, dpr = 1) {
   const ctx = cv.getContext("2d");
   ctx.scale(dpr, dpr);
   let done = false;
-  if (external) {
+  const color = CATEGORY_COLOR[row]?.[key];
+  const [drawRow, drawKey, own] = DRAWING[row]?.[key] || [row, key];
+  if (external && !own) {
     try {
-      done = external(ctx, key, cssW / 2, cssH / 2, cssH, { row, color: CATEGORY_COLOR[row]?.[key] }) !== false;
+      done = external(ctx, drawKey, cssW / 2, cssH / 2, cssH, { row: drawRow, color }) !== false;
     } catch (e) {
       console.warn("people.js drawCitizen failed; using the City View's own figures", e);
       external = null;
@@ -72,7 +91,7 @@ export function figureCanvas(row, key, cssH, dpr = 1) {
     // Art units: the box is 2 × 3 units (x 0..2, y 0..3), feet at y ≈ 2.9.
     const u = cssH / 3;
     ctx.scale(u, u);
-    paint(ctx, row, key, CATEGORY_COLOR[row]?.[key] || "#8a8a8a");
+    paint(ctx, drawRow, drawKey, color || "#8a8a8a");
   }
   cache.set(k, cv);
   return cv;
