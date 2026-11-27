@@ -19,9 +19,13 @@ A cell the census withholds (one or two establishments) is null, never zero.
 
 from __future__ import annotations
 
+import re
+
 from ..core import kosis
 from ..core.source import Source, SourceInfo
 from ..core.store import load_interim
+from ..core.text import Bi, bi
+from ._licences import KOSIS_GUIDE
 from . import _units
 
 YEAR = 2020
@@ -89,6 +93,17 @@ INDUSTRIES = {
     "911": ("스포츠 서비스업", "Sports facilities"),
     "912": ("유원지 및 기타 오락관련 서비스업", "Amusement parks, casinos & other recreation"),
 }
+_RANGE = re.compile(r"\s*\(\d+(\s*~\s*\d+)?\)$")
+_KO_NOTE = {"A": " (법인과 조합)"}  # the same caveat the English title of the section carries
+
+
+def title(code: str) -> Bi:
+    """An industry's name in both languages: the English title, and the table's own KSIC label without its
+    code range (the label's ㆍ, a dot the writing rules ban, becomes a comma)."""
+    label, english = INDUSTRIES[code]
+    return bi(english, _RANGE.sub("", label).replace("ㆍ", ", ") + _KO_NOTE.get(code, ""))
+
+
 SECTIONS = [c for c in INDUSTRIES if c != TOTAL and c.isalpha()]
 DETAIL = [c for c in INDUSTRIES if c.isdigit()]
 CODE_OF = {kosis.squash(label): code for code, (label, _) in INDUSTRIES.items()}
@@ -131,15 +146,21 @@ class KosisEconomicCensus(Source):
     needs = ("kr_boundaries",)
     info = SourceInfo(
         id="kosis_economic_census",
-        title=f"경제총조사 (economic census), {YEAR}: workers by industry and 시군구",
-        publisher=f"Statistics Korea; KOSIS {ORG}/{TABLE}",
+        title=bi(f"경제총조사 (economic census), {YEAR}: workers by industry and 시군구",
+                 f"경제총조사 {YEAR}년: 시군구별, 산업별 종사자 수"),
+        publisher=f"통계청 (Statistics Korea); KOSIS {ORG}/{TABLE}",
         homepage="https://kosis.kr/",
-        license="KOGL type 1 (공공누리 제1유형, attribution)",
-        description=f"People working at establishments in {YEAR}, counted where the establishment is, for every 시군구 "
-        "including the 구 of the metropolitan cities: the 20 KSIC sections (public administration included) and "
-        f"{len(DETAIL)} divisions and groups inside them. Family farms are not establishments, so farming is almost "
-        "absent. The census is taken every five years; the 2025 one is not published yet.",
-        used_for=["City View districts and city types", "Industry specialisation in the Economy advisor"],
+        license=KOSIS_GUIDE,
+        description=bi(
+            f"People working at establishments in {YEAR}, counted where the establishment is, for every 시군구 "
+            "including the 구 of the metropolitan cities: the 20 KSIC sections (public administration included) and "
+            f"{len(DETAIL)} divisions and groups inside them. Family farms are not establishments, so farming is almost "
+            "absent. The census is taken every five years; the 2025 one is not published yet.",
+            f"{YEAR}년 사업체 종사자 수이며 사업체 소재지 기준입니다. 광역시의 구를 포함한 모든 시군구에 대해 KSIC 대분류 "
+            f"20개(공공 행정 포함)와 그 아래 중분류, 소분류 {len(DETAIL)}개를 담고 있습니다. 가족농은 사업체가 아니어서 "
+            "농업은 거의 잡히지 않습니다. 조사는 5년마다 하며 2025년 결과는 아직 공표되지 않았습니다."),
+        used_for=[bi("City View districts and city types", "도시 보기의 특수지구와 도시 유형"),
+                  bi("Industry specialisation in the Economy advisor", "경제 조언자의 산업 특화도")],
     )
 
     def fetch(self, force=False):
@@ -180,10 +201,10 @@ class KosisEconomicCensus(Source):
         print(f"    Σ units {parts:,} workers vs the national row {nation[TOTAL]:,} ({(parts / nation[TOTAL] - 1) * 100:+.2f}%); "
               f"{withheld:,} of {len(counties) * len(INDUSTRIES):,} unit cells withheld")
         return {
-            "vintage": f"경제총조사 {YEAR} (KOSIS {ORG}/{TABLE})",
+            "vintage": bi(f"경제총조사 {YEAR} (KOSIS {ORG}/{TABLE})", f"경제총조사 {YEAR}년 (KOSIS {ORG}/{TABLE})"),
             "_files": [NATION_FILE] + [file_of(f) for f in kosis.KOSTAT_SIDO],
             "year": YEAR,
-            "industries": {code: title for code, (_, title) in INDUSTRIES.items()},
+            "industries": {code: title(code) for code in INDUSTRIES},
             "sections": SECTIONS,
             "detail": DETAIL,
             "counties": counties,

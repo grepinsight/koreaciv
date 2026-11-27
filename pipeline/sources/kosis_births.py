@@ -9,6 +9,8 @@ from __future__ import annotations
 from ..core import kosis
 from ..core.source import Source, SourceInfo
 from ..core.store import load_interim
+from ..core.text import bi
+from ._licences import KOSIS_GUIDE
 from . import _units
 
 YEAR = 2025
@@ -22,13 +24,17 @@ class KosisBirths(Source):
     needs = ("kr_boundaries",)
     info = SourceInfo(
         id="kosis_births",
-        title=f"인구동향조사 (vital statistics), {YEAR}: total fertility rate by 시군구",
-        publisher=f"Statistics Korea; KOSIS {ORG}/{TABLE}",
+        title=bi(f"인구동향조사 (vital statistics), {YEAR}: total fertility rate by 시군구",
+                 f"인구동향조사 {YEAR}년: 시군구별 합계출산율"),
+        publisher=f"통계청 (Statistics Korea); KOSIS {ORG}/{TABLE}",
         homepage="https://kosis.kr/",
-        license="KOGL type 1 (공공누리 제1유형, attribution)",
-        description=f"Total fertility rate in {YEAR}: the children a woman would have over her life at the year's "
-        "age-specific birth rates, by the 시군구 where the mother lives. In a small 군 a few dozen births move the rate.",
-        used_for=["Fertility lens and Explorer column", "People advisor"],
+        license=KOSIS_GUIDE,
+        description=bi(
+            f"Total fertility rate in {YEAR}: the children a woman would have over her life at the year's "
+            "age-specific birth rates, by the 시군구 where the mother lives. In a small 군 a few dozen births move the rate.",
+            f"{YEAR}년 합계출산율입니다. 여성 한 명이 그해의 연령별 출산율대로 평생 낳을 것으로 기대되는 자녀 수이며 "
+            "어머니가 사는 시군구 기준입니다. 작은 군에서는 출생아 수십 명 차이로도 값이 달라집니다."),
+        used_for=[bi("Fertility lens and Explorer column", "합계출산율 렌즈와 탐색기 열"), bi("People advisor", "인구 조언자")],
     )
 
     def fetch(self, force=False):
@@ -44,7 +50,7 @@ class KosisBirths(Source):
         placed = _units.place(f"{ORG}/{TABLE}", _units.below_parent(rows, lambda r: r[0], bounds), bounds)
         print(f"    {placed.report()}")
         return {
-            "vintage": f"인구동향조사 {YEAR} (KOSIS {ORG}/{TABLE})",
+            "vintage": bi(f"인구동향조사 {YEAR} (KOSIS {ORG}/{TABLE})", f"인구동향조사 {YEAR}년 (KOSIS {ORG}/{TABLE})"),
             "_files": [FILE],
             "year": YEAR,
             "counties": {g: r[1] for g, r in placed.counties.items() if r[1] is not None},

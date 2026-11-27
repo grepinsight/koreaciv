@@ -19,6 +19,7 @@ from collections import Counter
 from ..core import geo
 from ..core.hexgrid import HexGrid
 from ..core.store import load_interim, load_interim_payload, write_web
+from ..core.text import bi, join
 from . import counties as county_table
 from .cities import nearest_land
 
@@ -27,19 +28,25 @@ REQUIRES = ["_world", "_county_points", "mois_population", "kosis_grdp", "nts_in
 PRODUCES = ["lenses.json"]
 
 GROUPS = [
-    {"id": "people", "name": "People"},
-    {"id": "prosperity", "name": "Prosperity"},
-    {"id": "knowledge", "name": "Knowledge"},
-    {"id": "life", "name": "Daily life"},
-    {"id": "faith", "name": "Faith"},
-    {"id": "politics", "name": "Politics"},
-    {"id": "land", "name": "Land"},
+    {"id": "people", "name": bi("People", "인구")},
+    {"id": "prosperity", "name": bi("Prosperity", "번영")},
+    {"id": "knowledge", "name": bi("Knowledge", "지식")},
+    {"id": "life", "name": bi("Daily life", "일상")},
+    {"id": "faith", "name": bi("Faith", "신앙")},
+    {"id": "politics", "name": bi("Politics", "정치")},
+    {"id": "land", "name": bi("Land", "국토")},
 ]
 PERCENTILES = (0.02, 0.98)
-DOMAIN_NOTE = " Colours span the 2nd to 98th percentile of hexes; values beyond are drawn at the end colours."
-SYMMETRIC_NOTE = " Colours are centred on zero and reach the 98th percentile of hexes on either side."
-SAMPLE_NOTE = "A 20% census sample: a small 군's figure carries sampling error."
-THOUSANDS_NOTE = "Published in thousands of workers: coarse in a small 군."
+DOMAIN_NOTE = bi("Colours span the 2nd to 98th percentile of hexes; values beyond are drawn at the end colours.",
+                 "색상 범위는 육각형 값의 2~98 백분위입니다. 범위를 벗어난 값은 양 끝 색으로 칠합니다.")
+SYMMETRIC_NOTE = bi("Colours are centred on zero and reach the 98th percentile of hexes on either side.",
+                    "색상은 0을 가운데 두고 양쪽으로 육각형 값의 98 백분위까지 펼칩니다.")
+HEX_MEAN = bi("A hex shows the mean of the 시군구 in it, weighted by the residents of each that the hex holds.",
+              "육각형 값은 그 안에 든 시군구의 평균이며, 육각형에 든 각 시군구 주민 수로 가중해 koreaciv가 계산합니다.")
+SAMPLE_NOTE = bi("A 20% census sample: a small 군's figure carries sampling error.",
+                 "총조사 20% 표본 결과라서 작은 군의 값에는 표본오차가 있습니다.")
+THOUSANDS_NOTE = bi("Published in thousands of workers: coarse in a small 군.",
+                    "천 명 단위로 공표되어 작은 군에서는 값이 거칩니다.")
 # Diverging ramps read from one dark end through a pale middle to the other dark end.
 SHRINK_GROW = ["#7a1f2b", "#c2463d", "#e8a07a", "#efe6d2", "#8fcbb8", "#2e9c8a", "#0f5e57"]
 RISK = ["#5c0f1e", "#b0362f", "#e58a5a", "#f1e3c4", "#8cc7b4", "#2f9486", "#0f5e57"]
@@ -74,45 +81,56 @@ def symmetric_domain(values: list) -> list[float] | None:
     return [-m, m]
 
 
-def _lens(key, group, name, icon, emoji, scale, ramp, *, lens_id=None, domain=None, note=None, how=""):
+def _lens(key, group, name, icon, emoji, scale, ramp, *, lens_id=None, domain=None, note=None, how=None):
     """A lens over one counties.py column. `domain`: None (percentiles), "symmetric", or a fixed [lo, hi]."""
     return {"key": key, "id": lens_id or key, "group": group, "name": name, "icon": icon, "emoji": emoji,
             "scale": scale, "ramp": ramp, "domain": domain, "note": note, "how": how}
 
 
 COUNTY_LENSES = [
-    _lens("elderly", "people", "Aged 65+", "l-age", "🎂", "linear",
+    _lens("elderly", "people", bi("Aged 65+", "65세 이상"), "l-age", "🎂", "linear",
           ["#00224e", "#35456c", "#666970", "#948e77", "#c8b866", "#fee838"]),
-    _lens("extinction_risk", "people", "Extinction risk", "l-extinction", "🕯️", "linear", RISK, domain=[0.0, 1.0],
-          note="Under 0.5: at risk of extinction (소멸위험지역). Under 0.2: at high risk. The scale stops at 1.",
-          how=" Red hexes are below the 0.5 line, green ones above it."),
-    _lens("growth", "people", "Population change", "l-growth", "📈", "linear", SHRINK_GROW, domain="symmetric"),
-    _lens("fertility", "people", "Fertility", "l-fertility", "👶", "linear",
+    _lens("extinction_risk", "people", bi("Extinction risk", "소멸위험"), "l-extinction", "🕯️", "linear", RISK,
+          domain=[0.0, 1.0],
+          note=bi("Under 0.5: at risk of extinction (소멸위험지역). Under 0.2: at high risk. The scale stops at 1.",
+                  "0.5 미만은 소멸위험지역, 0.2 미만은 소멸고위험지역입니다. 색상 범위는 1까지입니다."),
+          how=bi("Red hexes are below the 0.5 line, green ones above it.",
+                 "붉은 육각형은 0.5 아래, 초록 육각형은 0.5 위입니다.")),
+    _lens("growth", "people", bi("Population change", "인구 증감"), "l-growth", "📈", "linear", SHRINK_GROW,
+          domain="symmetric"),
+    _lens("fertility", "people", bi("Fertility", "합계출산율"), "l-fertility", "👶", "linear",
           ["#2b0b1e", "#5e1742", "#93275f", "#c84f7c", "#ea8fa8", "#fbd9e1"],
-          note="2.1 children per woman keeps a population level. The national rate is under 0.8."),
-    _lens("foreign", "people", "Foreign residents", "l-foreign-born", "🌍", "linear",
+          note=bi("2.1 children per woman keeps a population level. The national rate is under 0.8.",
+                  "인구가 유지되려면 여성 한 명당 2.1명이 필요합니다. 전국 합계출산율은 0.8에 못 미칩니다.")),
+    _lens("foreign", "people", bi("Foreign residents", "외국인주민"), "l-foreign-born", "🌍", "linear",
           ["#0b0405", "#382a54", "#395d9c", "#3497a9", "#60ceac", "#def5e5"]),
-    _lens("income", "prosperity", "Wage income", "l-income", "💵", "linear",
+    _lens("income", "prosperity", bi("Wage income", "근로소득"), "l-income", "💵", "linear",
           ["#3a1c0b", "#7a4413", "#b8781f", "#e3b23c", "#f6e27f", "#fffbe0"],
-          note="Average pay of employees, by where they live. Not household income."),
-    _lens("gdp_per_capita", "prosperity", "GRDP per resident", "l-gdp", "🏦", "log",
+          note=bi("Average pay of employees, by where they live. Not household income.",
+                  "주소지 기준 근로자 평균 급여입니다. 가구소득이 아닙니다.")),
+    _lens("gdp_per_capita", "prosperity", bi("GRDP per resident", "1인당 지역내총생산"), "l-gdp", "🏦", "log",
           ["#0b2a2e", "#165a5c", "#2f8f83", "#7cc29a", "#d4ecb0", "#ffffe0"],
-          note="Output is counted where people work, residents where they live: office and factory districts read high."),
-    _lens("bachelors", "knowledge", "Degrees", "l-degrees", "🎓", "linear",
+          note=bi("Output is counted where people work, residents where they live: office and factory districts read high.",
+                  "생산은 일터 기준, 인구는 거주지 기준이어서 사무실과 공장이 몰린 곳이 높게 나옵니다.")),
+    _lens("bachelors", "knowledge", bi("Degrees", "대졸 이상"), "l-degrees", "🎓", "linear",
           ["#08203e", "#0f4c81", "#2a7fc1", "#5fa8e0", "#a6d1f2", "#eaf5ff"], note=SAMPLE_NOTE),
-    _lens("professionals", "knowledge", "Professionals", "l-professionals", "💼", "linear",
+    _lens("professionals", "knowledge", bi("Professionals", "관리자, 전문가"), "l-professionals", "💼", "linear",
           ["#1a0a2e", "#3f1d6b", "#6a3fa0", "#9a72c9", "#c9a9e6", "#f3e8ff"], note=THOUSANDS_NOTE),
-    _lens("long_commute", "life", "Long commute", "l-commute", "🚇", "linear",
+    _lens("long_commute", "life", bi("Long commute", "장거리 통근"), "l-commute", "🚇", "linear",
           ["#2b0b1e", "#5e1742", "#93275f", "#c84f7c", "#ea8fa8", "#fbd9e1"], note=SAMPLE_NOTE),
-    _lens("transit", "life", "Public transport", "l-transit", "🚌", "linear",
+    _lens("transit", "life", bi("Public transport", "대중교통"), "l-transit", "🚌", "linear",
           ["#05201c", "#0e4a41", "#1b7a68", "#3fae8e", "#8fd8b8", "#e2f7ea"], note=SAMPLE_NOTE),
-    _lens("religious", "faith", "Religious", "l-faith", "🛕", "linear",
+    _lens("religious", "faith", bi("Religious", "종교 인구"), "l-faith", "🛕", "linear",
           ["#1a1033", "#3d2466", "#6b3d8f", "#a5649c", "#d99a8f", "#f7dca0"],
-          note="What people told the census, not membership rolls. " + SAMPLE_NOTE),
-    _lens("vote_margin", "politics", "Presidential vote", "l-vote", "🗳️", "linear", RED_BLUE, domain="symmetric",
-          note="Blue: Lee Jae-myung led. Red: Kim Moon-soo led. Share of valid votes, 2025-06-03.",
-          how=" A hex shows the lead among the people living in it, not among its land."),
-    _lens("turnout", "politics", "Turnout", "l-turnout", "✅", "linear",
+          note=join([bi("What people told the census, not membership rolls.",
+                        "총조사에서 본인이 답한 종교이며 종단의 신자 명부가 아닙니다."), SAMPLE_NOTE])),
+    _lens("vote_margin", "politics", bi("Presidential vote", "대통령선거 득표"), "l-vote", "🗳️", "linear", RED_BLUE,
+          domain="symmetric",
+          note=bi("Blue: Lee Jae-myung led. Red: Kim Moon-soo led. Share of valid votes, 2025-06-03.",
+                  "파랑은 이재명 후보가, 빨강은 김문수 후보가 앞선 곳입니다. 유효투표 대비 득표율, 2025-06-03."),
+          how=bi("A hex shows the lead among the people living in it, not among its land.",
+                 "육각형은 땅 넓이가 아니라 그 안에 사는 사람들 사이의 득표율 차를 보여 줍니다.")),
+    _lens("turnout", "politics", bi("Turnout", "투표율"), "l-turnout", "✅", "linear",
           ["#14161f", "#2e2a4a", "#5b3466", "#93405f", "#cf6a4a", "#f4b860"]),
 ]
 
@@ -121,26 +139,33 @@ LAND_LENSES = {
     "forest": (
         ["forest"],
         {
-            "name": "Forest", "icon": "l-forest", "emoji": "🌲",
+            "name": bi("Forest", "산림"), "icon": "l-forest", "emoji": "🌲",
             "ramp": ["#0b1f0f", "#14401c", "#1f6b2b", "#3a9443", "#7fc07a", "#d5efcd"],
-            "description": "Share of the hex's land covered by forest (the MODIS IGBP forest classes, 500 m).",
+            "description": bi(
+                "Share of the hex's land covered by forest (the MODIS IGBP forest classes, 500 m). Computed by koreaciv.",
+                "육각형 육지 가운데 산림의 비율입니다(MODIS IGBP 산림 분류, 500 m). koreaciv가 계산한 값입니다."),
         },
     ),
     "farmland": (
         ["crop", "pasture"],
         {
-            "name": "Farmland", "icon": "l-farmland", "emoji": "🚜",
+            "name": bi("Farmland", "농경지"), "icon": "l-farmland", "emoji": "🚜",
             "ramp": ["#141d05", "#2f4510", "#557019", "#84a02a", "#b8cf55", "#eef7b8"],
-            "description": "Share of the hex's land in cropland or pasture (MODIS IGBP, 500 m). Rice paddy is not "
-            "told apart from other cropland.",
+            "description": bi(
+                "Share of the hex's land in cropland or pasture (MODIS IGBP, 500 m). Computed by koreaciv. Rice paddy "
+                "is not told apart from other cropland.",
+                "육각형 육지 가운데 농경지나 목초지의 비율입니다(MODIS IGBP, 500 m). koreaciv가 계산한 값입니다. 논과 "
+                "밭은 구분하지 않습니다."),
         },
     ),
     "developed": (
         ["developed"],
         {
-            "name": "Built-up", "icon": "l-developed", "emoji": "🏙️",
+            "name": bi("Built-up", "시가지"), "icon": "l-developed", "emoji": "🏙️",
             "ramp": ["#121218", "#2c2c3c", "#4b4b66", "#727294", "#a3a3c2", "#e2e2f0"],
-            "description": "Share of the hex's land that is urban and built-up (MODIS IGBP class 13, 500 m).",
+            "description": bi(
+                "Share of the hex's land that is urban and built-up (MODIS IGBP class 13, 500 m). Computed by koreaciv.",
+                "육각형 육지 가운데 시가화 건조지역의 비율입니다(MODIS IGBP 분류 13, 500 m). koreaciv가 계산한 값입니다."),
         },
     ),
 }
@@ -206,8 +231,10 @@ def digits_for(fmt: str, values: list) -> int:
 
 def religion_lens(weights, raws: list, pops: list) -> dict:
     """The largest of the three big religions per hex: followers summed over the hex's 시군구 parts."""
-    cats = [{"id": key, "name": county_table.RELIGION_NAMES[key], "color": RELIGION_COLORS[key],
-             "description": f"More {county_table.RELIGION_NAMES[key]} followers than either of the other two."}
+    names = county_table.RELIGION_NAMES
+    cats = [{"id": key, "name": names[key], "color": RELIGION_COLORS[key],
+             "description": bi(f"More {names[key].en} followers than either of the other two.",
+                               f"{names[key].ko} 신자가 다른 두 종교보다 많은 곳입니다.")}
             for key in county_table.MAJOR_RELIGIONS]
     values = []
     for parts in weights:
@@ -221,13 +248,16 @@ def religion_lens(weights, raws: list, pops: list) -> dict:
         values.append(county_table.MAJOR_RELIGIONS.index(best) if best and tot[best] > 0 else None)
     f = county_table.BY_KEY["religion"]
     return {
-        "id": "religion", "group": "faith", "name": "Largest religion", "icon": "l-faith-tradition", "emoji": "⛪",
-        "unit": "largest of Buddhist, Protestant and Catholic", "format": "category", "scale": "linear",
+        "id": "religion", "group": "faith", "name": bi("Largest religion", "최대 종교"), "icon": "l-faith-tradition", "emoji": "⛪",
+        "unit": bi("largest of Buddhist, Protestant and Catholic", "불교, 개신교, 천주교 가운데 최대"), "format": "category", "scale": "linear",
         "higher_is": "neutral", "source": f.source, "categories": cats, "ramp": [c["color"] for c in cats],
         "domain": [0, len(cats) - 1],
-        "note": "Largest of the three, not a majority: people without a religion outnumber all three in most places.",
-        "description": f.description + " A hex adds up each religion's followers over the 시군구 in it, in proportion "
-        "to how much of each 시군구 the hex holds.",
+        "note": bi("Largest of the three, not a majority: people without a religion outnumber all three in most places.",
+                   "셋 가운데 가장 많다는 뜻이며 과반이 아닙니다. 대부분 지역에서 종교가 없는 사람이 셋을 합친 것보다 많습니다."),
+        "description": join([f.description, bi(
+            "A hex adds up each religion's followers over the 시군구 in it, in proportion to how much of each 시군구 "
+            "the hex holds.",
+            "육각형에 든 시군구별 신자 수를 그 시군구가 육각형에 걸친 비율만큼 koreaciv가 더해 비교합니다.")]),
         "values": values,
     }
 
@@ -270,12 +300,15 @@ def build() -> None:
     pop_field = county_table.BY_KEY["population"]
     lenses = [
         {
-            "id": "density", "group": "people", "name": "Population", "icon": "l-people", "emoji": "👥",
-            "unit": "people / km²", "format": "int", "scale": "log",
+            "id": "density", "group": "people", "name": bi("Population", "인구"), "icon": "l-people", "emoji": "👥",
+            "unit": bi("people / km²", "명/km²"), "format": "int", "scale": "log",
             "ramp": ["#1b1035", "#4b2377", "#9a3b8a", "#e0645e", "#f9b24a", "#fff3a8"], "higher_is": "neutral",
             "source": pop_field.source,
-            "description": "Registered residents per km² of land. Each 시군구's residents are spread over its hexes in "
-            f"proportion to how much of it each hex covers. {pop_field.description}",
+            "description": join([bi(
+                "Registered residents per km² of land, computed by koreaciv. Each 시군구's residents are spread over "
+                "its hexes in proportion to how much of it each hex covers.",
+                "육지 1 km²당 주민등록인구이며 koreaciv가 계산한 값입니다. 시군구의 주민을 각 육각형이 그 시군구를 덮는 "
+                "비율대로 육각형에 나누었습니다."), pop_field.description]),
             "values": density,
         }
     ]
@@ -287,15 +320,14 @@ def build() -> None:
             "id": spec["id"], "group": spec["group"], "name": spec["name"], "icon": spec["icon"], "emoji": spec["emoji"],
             "unit": f.unit, "format": f.format, "scale": spec["scale"], "ramp": spec["ramp"], "higher_is": f.higher_is,
             "source": f.source,
-            "description": f.description + " A hex shows the mean of the 시군구 in it, weighted by the residents of each "
-            "that the hex holds." + spec["how"],
+            "description": join([f.description, HEX_MEAN, spec["how"]]),
             "values": values,
         }
         if spec["note"]:
             lens["note"] = spec["note"]
         if spec["domain"] == "symmetric":
             lens["domain"] = symmetric_domain(values)
-            lens["description"] += SYMMETRIC_NOTE
+            lens["description"] = join([lens["description"], SYMMETRIC_NOTE])
         elif spec["domain"]:
             lens["domain"] = list(spec["domain"])
         lenses.append(lens)
@@ -312,7 +344,7 @@ def build() -> None:
             ]
             lenses.append(
                 {
-                    "id": lid, "group": "land", **meta, "unit": "share of land", "format": "pct",
+                    "id": lid, "group": "land", **meta, "unit": bi("share of land", "육지 대비 비율"), "format": "pct",
                     "scale": "linear", "higher_is": "neutral", "source": "modis_landcover", "values": values,
                 }
             )
@@ -323,7 +355,7 @@ def build() -> None:
         if "domain" in lens:  # fixed by the lens itself (categorical, symmetric, or a named threshold)
             continue
         lens["domain"] = percentile_domain(lens["values"], lens["scale"] == "log")
-        lens["description"] += DOMAIN_NOTE
+        lens["description"] = join([lens["description"], DOMAIN_NOTE])
 
     groups = [g for g in GROUPS if any(l["group"] == g["id"] for l in lenses)]
     write_web("lenses.json", {"vintage": pop_payload["vintage"], "groups": groups, "lenses": lenses})

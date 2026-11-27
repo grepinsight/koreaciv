@@ -12,16 +12,20 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from ..core.text import bi
 from ..sources.kr_boundaries import METRO
 
 CAPITAL_SIDO = "11"  # 서울특별시
 WHOLE_SIDO_SUFFIX = "000"  # a city that is a whole 시도 has the 시도 code + 000 as its id (서울 "11000")
 # Longest first: "세종특별자치시" must lose "특별자치시", not "시".
 NAME_SUFFIXES = ("특별자치시", "특별시", "광역시", "시", "군")
-CITY_RULE = (
+CITY_RULE = bi(
     "Each 특별시, 광역시 and 특별자치시 is one city made of all its 구 and 군. Every other 시 and every 군 is a city of "
     "its own (a 시 with 일반구, such as 수원시, is one city). Korea publishes no metro-area definition, so a city's "
-    "numbers stop at its administrative border. Names drop the suffix (서울, 수원, 평창)."
+    "numbers stop at its administrative border. Names drop the suffix (서울, 수원, 평창).",
+    "특별시, 광역시, 특별자치시는 소속 구와 군을 모두 합쳐 도시 하나로 봅니다. 그 밖의 시와 군은 각각 도시 하나입니다"
+    "(수원시처럼 일반구가 있는 시도 도시 하나입니다). 한국에는 공식 대도시권 정의가 없어서 도시의 수치는 행정구역 경계까지만 "
+    "집계합니다. 이름에서는 행정구역 접미사를 뺍니다(서울, 수원, 평창).",
 )
 
 

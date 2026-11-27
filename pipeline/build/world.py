@@ -16,6 +16,8 @@ from ..core.admin import AdminIndex
 from ..core.geo import DATA_WINDOW, HEX_RADIUS_KM, HEX_RADIUS_UNITS, Albers, MapProjection, Shape, ShapeIndex, units
 from ..core.hexgrid import SQRT3, HexGrid
 from ..core.store import load_interim, save_interim, write_web
+from ..core.romanize import unit_name_en
+from ..core.text import bi, join
 
 REQUIRES = ["kr_boundaries", "natural_earth", "etopo", "modis_landcover", "osm_rivers"]
 PRODUCES = ["_world", "world.json"]
@@ -35,10 +37,25 @@ TIDAL_SEA_SHARE = 0.5  # share of ETOPO samples below 0 m that keeps a sea-centr
 COAST_DEPTH_M = -200
 LAKE_WATER_SHARE = 0.5  # share of a hex's land-cover points that are open water for it to be a lake
 WATER_TABLE = [
-    {"id": LAND, "name": "Land", "rule": "At least 4 of the hex's 7 sample points (centre + 6) fall inside a 행정동 outline or a Natural Earth country outline, unless the centre is sea and the ETOPO 2022 mean is at or below sea level, or at least half its ETOPO samples are (tidal bays and flats such as 아산만 and 강화 stay water)."},
-    {"id": OCEAN, "name": "Ocean", "color": "#1b4266", "rule": "Sea deeper than 200 m and not next to land."},
-    {"id": COAST, "name": "Coast", "color": "#2d6d97", "rule": "Sea next to a land hex, or shallower than 200 m (ETOPO 2022 mean). The Yellow Sea and the Korea Strait are coast throughout; the East Sea drops to ocean within a few hexes."},
-    {"id": LAKE, "name": "Lake", "color": "#3a80b0", "rule": "South Korean hex with no sea hex beside it where at least half of the MODIS land-cover points are open water: reservoirs and sea-dike lakes wide enough to fill a hex."},
+    {"id": LAND, "name": bi("Land", "육지"), "rule": bi(
+        "At least 4 of the hex's 7 sample points (centre + 6) fall inside a 행정동 outline or a Natural Earth country "
+        "outline, unless the centre is sea and the ETOPO 2022 mean is at or below sea level, or at least half its ETOPO "
+        "samples are (tidal bays and flats such as 아산만 and 강화 stay water).",
+        "육각형의 표본점 7개(중심과 둘레 6개) 가운데 4개 이상이 행정동 경계나 Natural Earth 국가 경계 안에 들면 "
+        "육지입니다. 다만 중심이 바다이면서 ETOPO 2022 평균이 해수면 이하이거나 ETOPO 표본의 절반 이상이 해수면 이하이면 "
+        "물로 둡니다(아산만, 강화 같은 조수 만과 갯벌).")},
+    {"id": OCEAN, "name": bi("Ocean", "대양"), "color": "#1b4266", "rule": bi(
+        "Sea deeper than 200 m and not next to land.", "수심이 200 m보다 깊고 육지와 맞닿지 않은 바다입니다.")},
+    {"id": COAST, "name": bi("Coast", "해안"), "color": "#2d6d97", "rule": bi(
+        "Sea next to a land hex, or shallower than 200 m (ETOPO 2022 mean). The Yellow Sea and the Korea Strait are "
+        "coast throughout; the East Sea drops to ocean within a few hexes.",
+        "육지 육각형과 맞닿았거나 수심이 200 m보다 얕은 바다입니다(ETOPO 2022 평균). 황해와 대한해협은 전부 해안이고 "
+        "동해는 육각형 몇 칸만 나가면 대양이 됩니다.")},
+    {"id": LAKE, "name": bi("Lake", "호수"), "color": "#3a80b0", "rule": bi(
+        "South Korean hex with no sea hex beside it where at least half of the MODIS land-cover points are open water: "
+        "reservoirs and sea-dike lakes wide enough to fill a hex.",
+        "옆에 바다 육각형이 없는 국내 육각형 가운데 MODIS 토지피복 점의 절반 이상이 수면인 곳입니다. 육각형 하나를 채울 "
+        "만큼 넓은 저수지와 방조제 호수가 여기에 듭니다.")},
 ]
 
 # Islands that the sampling rule leaves as sea and that the map shows anyway, each as ONE land hex. A short
@@ -47,63 +64,115 @@ WATER_TABLE = [
 NAMED_ISLANDS = [
     {"name": "독도", "lon": 131.8697, "lat": 37.2404, "area_km2": 0.19},  # 동도, the eastern of its two islets
 ]
-NAMED_ISLAND_RULE = (
+NAMED_ISLAND_RULE = bi(
     "Exception, by name: " + ", ".join(f"{i['name']} ({i['area_km2']} km²)" for i in NAMED_ISLANDS) + " is given the one "
     "hex it stands in, as land of its own 시군구 and 시도, although it fills under 1% of that hex. The hex is drawn as "
-    "barren rock and its elevation is the mean of its ETOPO samples above sea level."
+    "barren rock and its elevation is the mean of its ETOPO samples above sea level.",
+    "이름을 정해 둔 예외가 있습니다. " + ", ".join(f"{i['name']}({i['area_km2']} km²)" for i in NAMED_ISLANDS) + "는 "
+    "육각형의 1%도 채우지 못하지만 섬이 놓인 육각형 한 칸을 소속 시군구와 시도의 육지로 둡니다. 이 육각형은 나지 "
+    "암석으로 그리고 고도는 해수면보다 높은 ETOPO 표본의 평균으로 정합니다.",
 )
 NAMED_ISLAND_COVER = 10  # barren
 
-WATER_NOTE = (
-    "South Korea's coast is the outline of its 행정동 (2025-12-31); the North and Japan come from Natural Earth 1:10m. "
-    "The two don't meet exactly along the DMZ: a sea hex whose ETOPO 2022 mean is above sea level (and under half of its "
-    "samples below it) becomes land when at least 4 of its 6 neighbours are land, or when it touches both South Korean "
-    "and foreign land; it takes the neighbours' majority owner. Islands smaller than about half a hex (12 km²) have no "
-    "land hex of their own. " + NAMED_ISLAND_RULE + " Tidal bays and flats stay water when the hex centre is sea and its ETOPO "
-    "mean is at or below sea level or at least half of its samples are. A sea hex's elevation is the mean of its ETOPO "
-    "samples below sea level (its water depth)."
-)
+WATER_NOTE = join([
+    bi("South Korea's coast is the outline of its 행정동 (2025-12-31); the North and Japan come from Natural Earth 1:10m. "
+       "The two don't meet exactly along the DMZ: a sea hex whose ETOPO 2022 mean is above sea level (and under half of its "
+       "samples below it) becomes land when at least 4 of its 6 neighbours are land, or when it touches both South Korean "
+       "and foreign land; it takes the neighbours' majority owner. Islands smaller than about half a hex (12 km²) have no "
+       "land hex of their own.",
+       "한국의 해안선은 행정동 경계(2025-12-31)이고 북한과 일본은 Natural Earth 1:10m에서 가져왔습니다. 두 자료는 "
+       "비무장지대에서 정확히 맞물리지 않습니다. 그래서 ETOPO 2022 평균이 해수면보다 높고 해수면 아래 표본이 절반에 못 "
+       "미치는 바다 육각형은, 이웃 6칸 가운데 4칸 이상이 육지이거나 한국 육지와 외국 육지에 모두 닿아 있으면 육지로 "
+       "바꾸고 이웃 가운데 다수인 쪽에 속하게 합니다. 육각형 절반(12 km²)보다 작은 섬은 자기 육지 육각형이 없습니다."),
+    NAMED_ISLAND_RULE,
+    bi("Tidal bays and flats stay water when the hex centre is sea and its ETOPO mean is at or below sea level or at "
+       "least half of its samples are. A sea hex's elevation is the mean of its ETOPO samples below sea level (its "
+       "water depth).",
+       "조수 만과 갯벌은 육각형 중심이 바다이고 ETOPO 평균이 해수면 이하이거나 표본의 절반 이상이 해수면 이하이면 물로 "
+       "둡니다. 바다 육각형의 고도는 해수면 아래 ETOPO 표본의 평균, 곧 수심입니다."),
+])
 
 FLAT, HILLS, MOUNTAINS, PEAKS = range(4)
 LAND_MIN_ALT_M = -100  # ETOPO samples below this inside a land hex are treated as sea floor
 HILLS_STD_M, MOUNTAINS_STD_M = 35, 110
 MOUNTAINS_MEAN_M, PEAKS_MAX_M = 800, 1400
 RELIEF_TABLE = [
-    {"id": FLAT, "name": "Flat", "rule": f"Elevation standard deviation inside the hex under {HILLS_STD_M} m."},
-    {"id": HILLS, "name": "Hills", "rule": f"Elevation standard deviation ≥ {HILLS_STD_M} m."},
-    {"id": MOUNTAINS, "name": "Mountains", "rule": f"Elevation standard deviation ≥ {MOUNTAINS_STD_M} m, or mean elevation ≥ {MOUNTAINS_MEAN_M} m."},
-    {"id": PEAKS, "name": "Peaks", "rule": f"Highest elevation sample ≥ {PEAKS_MAX_M:,} m: the summits of about 1,500 m and more (한라산, 지리산, 설악산, 덕유산, 태백산, 오대산, 가리왕산)."},
+    {"id": FLAT, "name": bi("Flat", "평지"), "rule": bi(
+        f"Elevation standard deviation inside the hex under {HILLS_STD_M} m.",
+        f"육각형 안 고도의 표준편차가 {HILLS_STD_M} m 미만입니다.")},
+    {"id": HILLS, "name": bi("Hills", "언덕"), "rule": bi(
+        f"Elevation standard deviation ≥ {HILLS_STD_M} m.", f"고도 표준편차가 {HILLS_STD_M} m 이상입니다.")},
+    {"id": MOUNTAINS, "name": bi("Mountains", "산"), "rule": bi(
+        f"Elevation standard deviation ≥ {MOUNTAINS_STD_M} m, or mean elevation ≥ {MOUNTAINS_MEAN_M} m.",
+        f"고도 표준편차가 {MOUNTAINS_STD_M} m 이상이거나 평균 고도가 {MOUNTAINS_MEAN_M} m 이상입니다.")},
+    {"id": PEAKS, "name": bi("Peaks", "고봉"), "rule": bi(
+        f"Highest elevation sample ≥ {PEAKS_MAX_M:,} m: the summits of about 1,500 m and more (한라산, 지리산, 설악산, "
+        "덕유산, 태백산, 오대산, 가리왕산).",
+        f"가장 높은 고도 표본이 {PEAKS_MAX_M:,} m 이상입니다. 해발 1,500 m 안팎을 넘는 봉우리(한라산, 지리산, 설악산, "
+        "덕유산, 태백산, 오대산, 가리왕산)가 해당합니다.")},
 ]
-RELIEF_NOTE = (
+RELIEF_NOTE = bi(
     "From ETOPO 2022 samples (30 arc-seconds apart, about 34 per hex) with altitude ≥ -100 m, so bays and sea floor "
     "don't count; all samples are used if none qualify. Thresholds are set for 3 km hexes: across South Korea's land "
     "hexes the median spread is 75 m. A hex whose lower 60% of samples is flat lowland (within 60 m, under 400 m) is "
     "eased one class, so basins such as 서울, 대구 and 춘천 read flat inside their rims. A sample every 30 arc-seconds "
-    "misses the summit itself: sampled maxima run 70 to 140 m under surveyed heights. Water hexes are always flat."
+    "misses the summit itself: sampled maxima run 70 to 140 m under surveyed heights. Water hexes are always flat.",
+    "ETOPO 2022 표본(30초 간격, 육각형당 약 34개) 가운데 고도가 -100 m 이상인 것만 써서 만과 해저는 빼고 계산합니다. "
+    "조건에 맞는 표본이 없으면 전부 씁니다. 기준값은 3 km 육각형에 맞춘 것이고 국내 육지 육각형의 표준편차 중앙값은 "
+    "75 m입니다. 낮은 쪽 표본 60%가 평탄한 저지대(고도 차 60 m 이내, 400 m 미만)인 육각형은 한 단계 낮춥니다. 그래서 "
+    "서울, 대구, 춘천 같은 분지는 둘레 산 안쪽이 평지로 나옵니다. 30초 간격 표본은 정상 자체를 놓치므로 표본 최고값은 "
+    "실측 높이보다 70~140 m 낮습니다. 물 육각형은 언제나 평지입니다.",
 )
 
 URBAN_MIN_PCT = 30
 # id, key, name, colour, NLCD codes, rule. Ids are fixed by docs/DATA_CONTRACTS.md. The land-cover source maps
 # IGBP classes onto NLCD codes (sources/modis_landcover.py CROSSWALK); numbers in the rules are IGBP classes.
 COVER = [
-    (1, "forest_deciduous", "Deciduous forest", "#4f7a35", [41], "Forest is the largest group and deciduous forest (IGBP 4 broadleaf, 3 needleleaf) its largest type."),
-    (2, "forest_evergreen", "Evergreen forest", "#2f5a3a", [42], "Forest is the largest group and evergreen forest (IGBP 1 needleleaf, 2 broadleaf) its largest type."),
-    (3, "forest_mixed", "Mixed forest", "#43703f", [43], "Forest is the largest group and its largest type is mixed forest (IGBP 5) together with woody savanna (IGBP 8: 30 to 60% tree cover, in Korea hill forest broken up by fields and villages)."),
-    (4, "scrub", "Scrub", "#c9b07a", [52], "Closed and open shrublands (IGBP 6, 7) are the largest group."),
-    (5, "grassland", "Grassland", "#a9b35a", [71, 21], "Grasslands (IGBP 10) plus savannas (IGBP 9: 10 to 30% tree cover) are the largest group."),
-    (6, "pasture", "Pasture", "#8fb04e", [81], "Never assigned: IGBP has no pasture class. The id is kept so cover ids stay fixed."),
-    (7, "cropland", "Cropland", "#c2b84e", [82], "Croplands (IGBP 12) plus cropland/natural vegetation mosaics (IGBP 14) are the largest group. Rice paddy is not separated from dry fields."),
-    (8, "wetland", "Wetland", "#4f8a6e", [90, 95], "Permanent wetlands (IGBP 11) are the largest group."),
-    (9, "urban", "Urban", "#8a8378", [22, 23, 24], f"Urban and built-up land (IGBP 13) is ≥ {URBAN_MIN_PCT}% of the hex's land, whatever else is there."),
-    (10, "barren", "Barren", "#bfae95", [31], "Barren land (IGBP 16) is the largest group."),
-    (11, "ice", "Ice & snow", "#e8eef2", [12], "Permanent snow and ice (IGBP 15) is the largest group."),
+    (1, "forest_deciduous", bi("Deciduous forest", "낙엽수림"), "#4f7a35", [41], bi(
+        "Forest is the largest group and deciduous forest (IGBP 4 broadleaf, 3 needleleaf) its largest type.",
+        "산림이 가장 큰 집단이고 그 안에서 낙엽수림(IGBP 4 활엽수, 3 침엽수)이 가장 넓습니다.")),
+    (2, "forest_evergreen", bi("Evergreen forest", "상록수림"), "#2f5a3a", [42], bi(
+        "Forest is the largest group and evergreen forest (IGBP 1 needleleaf, 2 broadleaf) its largest type.",
+        "산림이 가장 큰 집단이고 그 안에서 상록수림(IGBP 1 침엽수, 2 활엽수)이 가장 넓습니다.")),
+    (3, "forest_mixed", bi("Mixed forest", "혼효림"), "#43703f", [43], bi(
+        "Forest is the largest group and its largest type is mixed forest (IGBP 5) together with woody savanna "
+        "(IGBP 8: 30 to 60% tree cover, in Korea hill forest broken up by fields and villages).",
+        "산림이 가장 큰 집단이고 그 안에서 혼효림(IGBP 5)과 수목 사바나(IGBP 8)를 합친 것이 가장 넓습니다. 수목 "
+        "사바나는 수관 피복 30~60%인 곳으로, 한국에서는 밭과 마을이 섞인 야산 숲입니다.")),
+    (4, "scrub", bi("Scrub", "관목지"), "#c9b07a", [52], bi(
+        "Closed and open shrublands (IGBP 6, 7) are the largest group.", "관목지(IGBP 6, 7)가 가장 큰 집단입니다.")),
+    (5, "grassland", bi("Grassland", "초지"), "#a9b35a", [71, 21], bi(
+        "Grasslands (IGBP 10) plus savannas (IGBP 9: 10 to 30% tree cover) are the largest group.",
+        "초지(IGBP 10)와 사바나(IGBP 9, 수관 피복 10~30%)를 합친 것이 가장 큰 집단입니다.")),
+    (6, "pasture", bi("Pasture", "목초지"), "#8fb04e", [81], bi(
+        "Never assigned: IGBP has no pasture class. The id is kept so cover ids stay fixed.",
+        "배정되지 않습니다. IGBP에 목초지 분류가 없기 때문입니다. 피복 번호를 고정하려고 번호만 남겨 두었습니다.")),
+    (7, "cropland", bi("Cropland", "농경지"), "#c2b84e", [82], bi(
+        "Croplands (IGBP 12) plus cropland/natural vegetation mosaics (IGBP 14) are the largest group. Rice paddy is "
+        "not separated from dry fields.",
+        "농경지(IGBP 12)와 농경지, 자연식생 혼합지(IGBP 14)를 합친 것이 가장 큰 집단입니다. 논과 밭은 구분하지 않습니다.")),
+    (8, "wetland", bi("Wetland", "습지"), "#4f8a6e", [90, 95], bi(
+        "Permanent wetlands (IGBP 11) are the largest group.", "영구 습지(IGBP 11)가 가장 큰 집단입니다.")),
+    (9, "urban", bi("Urban", "시가지"), "#8a8378", [22, 23, 24], bi(
+        f"Urban and built-up land (IGBP 13) is ≥ {URBAN_MIN_PCT}% of the hex's land, whatever else is there.",
+        f"다른 피복과 상관없이 시가화 건조지역(IGBP 13)이 육각형 육지의 {URBAN_MIN_PCT}% 이상입니다.")),
+    (10, "barren", bi("Barren", "나지"), "#bfae95", [31], bi(
+        "Barren land (IGBP 16) is the largest group.", "나지(IGBP 16)가 가장 큰 집단입니다.")),
+    (11, "ice", bi("Ice & snow", "빙설"), "#e8eef2", [12], bi(
+        "Permanent snow and ice (IGBP 15) is the largest group.", "만년설과 얼음(IGBP 15)이 가장 큰 집단입니다.")),
 ]
-COVER_NOTE = (
+COVER_NONE = (bi("None", "없음"), bi("Water, or land with no classified land-cover points.",
+                                   "물이거나, 분류된 토지피복 점이 없는 육지입니다."))
+COVER_NOTE = bi(
     "From MODIS MCD12Q1 2024 (IGBP classes, 15 arc-second pixels, about 460 m), sampled on a 0.5 km lattice inside each "
     "land hex (about 92 points). Water (IGBP 17) and unclassified pixels are ignored; shares are of the remaining land "
     "points, rounded to whole percent, and the urban threshold is applied to the rounded built-up share. Foreign hexes "
     "(North Korea, Japan) get a cover class so they read as terrain, but no shares. Each class lists its IGBP classes "
-    "(igbp) and the NLCD codes the pipeline groups them under (nlcd)."
+    "(igbp) and the NLCD codes the pipeline groups them under (nlcd).",
+    "MODIS MCD12Q1 2024(IGBP 분류, 15초 화소, 약 460 m)를 육지 육각형마다 0.5 km 격자로 표본 추출했습니다(약 92개 "
+    "점). 수면(IGBP 17)과 미분류 화소는 빼고, 남은 육지 점에 대한 비율을 koreaciv가 정수 퍼센트로 반올림해 계산합니다. "
+    "시가지 기준은 반올림한 시가화 비율에 적용합니다. 외국 육각형(북한, 일본)은 지형으로 보이도록 피복 분류만 주고 "
+    "비율은 주지 않습니다. 분류마다 해당 IGBP 분류(igbp)와 파이프라인이 묶는 NLCD 코드(nlcd)를 적어 두었습니다.",
 )
 # Groups competing for the dominant cover (urban is decided by its threshold first).
 GROUPS = {
@@ -532,7 +601,7 @@ def build() -> None:
     igbp_by_nlcd: dict[int, list[int]] = {}
     for igbp, entry in landcover["igbp"].items():
         igbp_by_nlcd.setdefault(entry["nlcd"], []).append(int(igbp))
-    cover_table = [{"id": 0, "key": "none", "name": "None", "rule": "Water, or land with no classified land-cover points."}] + [
+    cover_table = [{"id": 0, "key": "none", "name": COVER_NONE[0], "rule": COVER_NONE[1]}] + [
         {"id": cid, "key": key, "name": name, "color": color, "nlcd": codes, "igbp": sorted(k for c in codes for k in igbp_by_nlcd.get(c, [])), "rule": rule}
         for cid, key, name, color, codes, rule in COVER
     ]
@@ -560,8 +629,10 @@ def build() -> None:
             "cover": cover,
             "pct": pct,
             "tables": tables,
-            "states": [{"fips": s["fips"], "abbr": s["abbr"], "name": s["name"]} for s in states],
-            "counties": [{"geoid": c["geoid"], "name": c["name"], "state_fips": c["state_fips"]} for c in counties],
+            "states": [{"fips": s["fips"], "abbr": s["abbr"], "name": s["name"], "name_en": unit_name_en(s["name"])}
+                       for s in states],
+            "counties": [{"geoid": c["geoid"], "name": c["name"], "name_en": unit_name_en(c["name"]),
+                          "state_fips": c["state_fips"]} for c in counties],
             "rivers": rivers,
         },
     )

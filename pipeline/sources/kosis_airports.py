@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from ..core import kosis
 from ..core.source import Source, SourceInfo
+from ..core.text import bi
+from ._licences import KOSIS_GUIDE
 
 YEAR = 2025
 ORG, TABLE = "381", "DT_920005_B001"
@@ -32,14 +34,17 @@ def yearly(grid: kosis.Grid, year: int = YEAR) -> dict[str, dict[str, int]]:
 class KosisAirports(Source):
     info = SourceInfo(
         id="kosis_airports",
-        title=f"공항별 통계 (airport statistics), {YEAR}",
+        title=bi(f"공항별 통계 (airport statistics), {YEAR}", f"공항별 통계, {YEAR}년"),
         publisher=f"한국공항공사 (Korea Airports Corporation); KOSIS {ORG}/{TABLE}",
         homepage="https://kosis.kr/",
-        license="KOGL (공공누리); see the table page on KOSIS",
-        description=f"Flights, passengers and cargo (tons) at each airport with scheduled traffic in {YEAR}, "
-        "arrivals and departures together, domestic and international together, the twelve monthly figures "
-        "added up. A passenger is counted at both ends of a domestic flight.",
-        used_for=["Airports"],
+        license=KOSIS_GUIDE,
+        description=bi(
+            f"Flights, passengers and cargo (tons) at each airport with scheduled traffic in {YEAR}, "
+            "arrivals and departures together, domestic and international together, the twelve monthly figures "
+            "added up. A passenger is counted at both ends of a domestic flight.",
+            f"{YEAR}년에 정기 운항이 있었던 공항별 운항 편수, 여객, 화물(톤)입니다. 도착과 출발, 국내선과 국제선을 합친 "
+            "값이며 열두 달 수치를 koreaciv가 합산했습니다. 국내선 여객은 출발 공항과 도착 공항에서 각각 한 번씩 집계됩니다."),
+        used_for=[bi("Airports", "공항")],
     )
 
     def fetch(self, force=False):
@@ -53,7 +58,7 @@ class KosisAirports(Source):
         print(f"    {len(airports)} airports, {total['passengers'] / 1e6:,.1f} million passengers, "
               f"{total['cargo_tons'] / 1e6:,.2f} million tons of cargo")
         return {
-            "vintage": f"{YEAR}, twelve months (KOSIS {ORG}/{TABLE})",
+            "vintage": bi(f"{YEAR}, twelve months (KOSIS {ORG}/{TABLE})", f"{YEAR}년 1~12월 합계 (KOSIS {ORG}/{TABLE})"),
             "_files": [FILE],
             "year": YEAR,
             "airports": airports,

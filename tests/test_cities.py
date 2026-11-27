@@ -85,7 +85,7 @@ class YieldsTest(unittest.TestCase):
         self.assertEqual(y["science"], 0)  # the survey found none: a real zero
 
     def test_definitions_name_their_tables(self):
-        text = {y["key"]: y["description"] for y in yields.YIELDS}
+        text = {y["key"]: y["description"]["en"] + " " + y["description"]["ko"] for y in yields.YIELDS}
         self.assertEqual([y["key"] for y in yields.YIELDS], ["food", "production", "gold", "science", "culture"])
         self.assertEqual(next(y for y in yields.YIELDS if y["key"] == "gold")["unit"], "krw")
         self.assertIn("DT_1AG25204", text["food"])

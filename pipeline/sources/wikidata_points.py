@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from ..core import wikidata
 from ..core.source import Source, SourceInfo
+from ..core.text import bi, same
 
 _LABELS = ('OPTIONAL { ?item rdfs:label ?ko FILTER(LANG(?ko)="ko") } '
            'OPTIONAL { ?item rdfs:label ?en FILTER(LANG(?en)="en") }')
@@ -58,15 +59,21 @@ def tidy(rows: list[dict], extra: tuple[str, ...] = ()) -> list[dict]:
 class WikidataPoints(Source):
     info = SourceInfo(
         id="wikidata_points",
-        title="Wikidata: coordinates of Korean airports, national parks, universities and ports; World Heritage sites",
+        title=bi("Wikidata: coordinates of Korean airports, national parks, universities and ports; World Heritage sites",
+                 "Wikidata: 국내 공항, 국립공원, 대학교, 항만의 좌표와 세계유산"),
         publisher="Wikidata (Wikimedia Foundation), through the Wikidata Query Service",
         homepage=wikidata.HOMEPAGE,
-        license=wikidata.LICENSE,
-        description="Points and Korean names of South Korean airports (with IATA codes), national parks, "
-        "universities and ports, used to place rows of statistics tables that carry a name but no coordinate; "
-        "and the items designated a UNESCO World Heritage Site, with their World Heritage id. Wikidata is "
-        "edited by volunteers: a point marks the item as its editors placed it.",
-        used_for=["Airport, park, university and port positions", "Wonders: World Heritage sites"],
+        license=same(wikidata.LICENSE),
+        description=bi(
+            "Points and Korean names of South Korean airports (with IATA codes), national parks, "
+            "universities and ports, used to place rows of statistics tables that carry a name but no coordinate; "
+            "and the items designated a UNESCO World Heritage Site, with their World Heritage id. Wikidata is "
+            "edited by volunteers: a point marks the item as its editors placed it.",
+            "국내 공항(IATA 코드 포함), 국립공원, 대학교, 항만의 좌표와 한국어 이름입니다. 이름만 있고 좌표가 없는 통계표의 "
+            "행을 지도에 놓는 데 씁니다. 유네스코 세계유산으로 지정된 항목과 세계유산 번호도 함께 가져옵니다. Wikidata는 "
+            "자원봉사자가 편집하므로 좌표는 편집자가 찍은 위치입니다."),
+        used_for=[bi("Airport, park, university and port positions", "공항, 국립공원, 대학교, 항만 위치"),
+                  bi("Wonders: World Heritage sites", "불가사의: 세계유산")],
     )
 
     def fetch(self, force=False):
@@ -86,5 +93,5 @@ class WikidataPoints(Source):
                 if item not in have:
                     out[kind].append({**wikidata.entity_row(self.raw_dir / f"{item}.json", item), "named_by_hand": why})
         print("    " + ", ".join(f"{kind} {len(rows)}" for kind, rows in out.items()))
-        return {"vintage": "Wikidata, as queried (see each file's retrieval time)",
+        return {"vintage": bi("Wikidata, as queried (see each file's retrieval time)", "Wikidata, 조회 시점 기준 (파일별 수집 시각 참조)"),
                 "_files": [file for file, _ in QUERIES.values()] + named, **out}

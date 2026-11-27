@@ -17,6 +17,8 @@ import math
 from ..core.geo import MapProjection
 from ..core.hexgrid import HexGrid
 from ..core.store import load_interim, load_interim_payload, write_web
+from ..core.romanize import place_name_en, unit_name_en
+from ..core.text import bi
 from .city_model import CITY_RULE, City, cities_of
 from .growth import Growth
 from .yields import GDP_INDUSTRIES, JOB_SECTIONS, YIELDS, add_lines, economy, sum_farm, sum_gdp
@@ -24,12 +26,18 @@ from .yields import GDP_INDUSTRIES, JOB_SECTIONS, YIELDS, add_lines, economy, su
 REQUIRES = ["_world", "kr_boundaries", "mois_population", "kosis_grdp", "kosis_jobs", "kosis_farm"]
 PRODUCES = ["cities.json", "nation.json"]
 
-POSITION_RULE = (
+POSITION_RULE = bi(
     "A city stands at the centre of its residents: the point with the smallest total distance to everyone "
     "registered in the city (the geometric median of its 행정동, each at the centre of its outline and weighted "
     "by registered residents). The banner is on the hex under that point; when that hex is sea or belongs to "
     "another city, on the city's own hex nearest to it (a hex is a city's own when most of its seven sample points "
-    "and its centre are in the city); when a bigger city already holds it, on the nearest free hex of the city. A city without 행정동 populations would stand at the centre of its area."
+    "and its centre are in the city); when a bigger city already holds it, on the nearest free hex of the city. "
+    "A city without 행정동 populations would stand at the centre of its area.",
+    "도시는 주민의 중심에 놓입니다. 그 도시에 주민등록을 둔 모든 사람까지의 거리 합이 가장 작은 점으로, 각 행정동을 경계의 "
+    "중심에 두고 주민등록인구로 가중한 기하 중앙값입니다. 도시 이름표는 그 점이 놓인 육각형에 답니다. 그 육각형이 바다이거나 "
+    "다른 도시에 속하면 가장 가까운 자기 육각형에 답니다(표본점 일곱 개의 과반과 중심이 그 도시 안에 있으면 자기 "
+    "육각형입니다). 더 큰 도시가 이미 차지한 육각형이면 그 도시의 가장 가까운 빈 육각형에 답니다. 행정동 인구가 없는 "
+    "도시는 면적의 중심에 놓입니다.",
 )
 MEDIAN_STEPS = 200
 MEDIAN_TOLERANCE = 0.01  # map units; the search stops when a step moves the point less than this
@@ -253,6 +261,7 @@ def city_record(c: City, state_abbr: str, population: dict, grdp: dict, jobs: di
     return {
         "id": c.id,
         "name": c.name,
+        "name_en": unit_name_en(c.full) if c.whole_sido else place_name_en(c.name),
         "full": c.full,
         "states": [state_abbr],
         "state_fips": c.state_fips,

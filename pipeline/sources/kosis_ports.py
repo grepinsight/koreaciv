@@ -11,6 +11,8 @@ from __future__ import annotations
 
 from ..core import kosis
 from ..core.source import Source, SourceInfo
+from ..core.text import bi
+from ._licences import KOSIS_GUIDE
 
 YEAR = 2025
 ORG, TABLE = "146", "DT_MLTM_1310"
@@ -46,14 +48,18 @@ def yearly(grid: kosis.Grid, year: int = YEAR) -> dict[str, dict[str, int]]:
 class KosisPorts(Source):
     info = SourceInfo(
         id="kosis_ports",
-        title=f"외내항 품목별 화물 입출항현황 (port cargo by port), {YEAR}",
+        title=bi(f"외내항 품목별 화물 입출항현황 (port cargo by port), {YEAR}", f"외내항 품목별 화물 입출항현황, {YEAR}년"),
         publisher=f"해양수산부 (Ministry of Oceans and Fisheries); KOSIS {ORG}/{TABLE}",
         homepage="https://kosis.kr/",
-        license="KOGL (공공누리); see the table page on KOSIS",
-        description=f"Cargo through each of the 30 trade ports the table lists by name in {YEAR}, in revenue tons (R/T, the unit port "
-        "dues are charged on: a ton of weight or a cubic metre of volume, whichever is larger), the twelve "
-        "monthly figures added up. Foreign cargo is imports plus exports; coastal cargo moves between Korean ports.",
-        used_for=["Ports"],
+        license=KOSIS_GUIDE,
+        description=bi(
+            f"Cargo through each of the 30 trade ports the table lists by name in {YEAR}, in revenue tons (R/T, the unit port "
+            "dues are charged on: a ton of weight or a cubic metre of volume, whichever is larger), the twelve "
+            "monthly figures added up. Foreign cargo is imports plus exports; coastal cargo moves between Korean ports.",
+            f"표에 이름이 실린 무역항 30곳의 {YEAR}년 화물 처리량입니다. 단위는 운임톤(R/T)으로, 항만 사용료를 매기는 "
+            "단위이며 무게 1톤과 부피 1세제곱미터 가운데 큰 쪽을 씁니다. 열두 달 수치를 koreaciv가 합산했습니다. "
+            "외항 화물은 수입과 수출의 합이고 연안 화물은 국내 항만 사이를 오가는 화물입니다."),
+        used_for=[bi("Ports", "항만")],
     )
 
     def fetch(self, force=False):
@@ -69,7 +75,7 @@ class KosisPorts(Source):
         print(f"    {len(ports)} ports, {named / 1e6:,.0f} million R/T; national total {total['tons'] / 1e6:,.0f} million "
               f"({(other or {}).get('tons', 0) / 1e6:,.1f} million at other ports)")
         return {
-            "vintage": f"{YEAR}, twelve months (KOSIS {ORG}/{TABLE})",
+            "vintage": bi(f"{YEAR}, twelve months (KOSIS {ORG}/{TABLE})", f"{YEAR}년 1~12월 합계 (KOSIS {ORG}/{TABLE})"),
             "_files": [FILE],
             "year": YEAR,
             "unit": "R/T",

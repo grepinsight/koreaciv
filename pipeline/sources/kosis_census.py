@@ -16,6 +16,8 @@ from dataclasses import dataclass
 from ..core import kosis
 from ..core.source import Source, SourceInfo
 from ..core.store import load_interim
+from ..core.text import bi
+from ._licences import KOSIS_GUIDE
 from . import _units
 
 YEAR = 2025
@@ -159,15 +161,20 @@ class KosisCensus(Source):
     needs = ("kr_boundaries",)
     info = SourceInfo(
         id="kosis_census",
-        title=f"인구주택총조사 (population and housing census), {YEAR}: education, commuting and religion by 시군구",
-        publisher=f"Statistics Korea; KOSIS {ORG}/" + f", {ORG}/".join(dict.fromkeys(t.tbl for t in TABLES)),
+        title=bi(f"인구주택총조사 (population and housing census), {YEAR}: education, commuting and religion by 시군구",
+                 f"인구주택총조사 {YEAR}년: 시군구별 교육 정도, 통근, 종교"),
+        publisher=f"통계청 (Statistics Korea); KOSIS {ORG}/" + f", {ORG}/".join(dict.fromkeys(t.tbl for t in TABLES)),
         homepage="https://kosis.kr/",
-        license="KOGL type 1 (공공누리 제1유형, attribution)",
-        description=f"Sample results (20%) of the {YEAR} census for every 시군구, counted where people live: people aged "
-        "15 and over by the highest level of school attended; people aged 12 and over who travel to work, by the "
-        "means they use and by one-way travel time; and Korean nationals by religion.",
-        used_for=["Degrees, long commute, public transport and religion lenses", "Citizens: education and commute rows",
-                  "Knowledge and People advisors"],
+        license=KOSIS_GUIDE,
+        description=bi(
+            f"Sample results (20%) of the {YEAR} census for every 시군구, counted where people live: people aged "
+            "15 and over by the highest level of school attended; people aged 12 and over who travel to work, by the "
+            "means they use and by one-way travel time; and Korean nationals by religion.",
+            f"{YEAR}년 인구주택총조사 표본(20%) 결과이며 모든 시군구의 거주지 기준 집계입니다. 15세 이상 인구의 교육 정도, "
+            "12세 이상 통근 인구의 이용 교통수단과 편도 통근 시간, 내국인의 종교를 담고 있습니다."),
+        used_for=[bi("Degrees, long commute, public transport and religion lenses", "대졸 이상, 장거리 통근, 대중교통, 종교 렌즈"),
+                  bi("Citizens: education and commute rows", "시민: 교육과 통근 행"),
+                  bi("Knowledge and People advisors", "지식 조언자와 인구 조언자")],
     )
 
     def fetch(self, force=False):
@@ -179,8 +186,9 @@ class KosisCensus(Source):
 
     def process(self):
         bounds = load_interim("kr_boundaries")
-        out: dict = {"vintage": f"인구주택총조사 {YEAR}, 20% sample (KOSIS {ORG}/"
-                                + f", {ORG}/".join(dict.fromkeys(t.tbl for t in TABLES)) + ")",
+        tables = f"KOSIS {ORG}/" + f", {ORG}/".join(dict.fromkeys(t.tbl for t in TABLES))
+        out: dict = {"vintage": bi(f"인구주택총조사 {YEAR}, 20% sample ({tables})",
+                                   f"인구주택총조사 {YEAR}년, 20% 표본 ({tables})"),
                      "_files": [t.file for t in TABLES], "year": YEAR,
                      "tables": {t.key: f"{ORG}/{t.tbl}" for t in TABLES}}
         for t in TABLES:

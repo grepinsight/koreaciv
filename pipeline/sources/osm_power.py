@@ -11,6 +11,8 @@ import re
 
 from ..core import overpass
 from ..core.source import Source, SourceInfo
+from ..core.text import bi
+from ._licences import ODBL
 
 FILE = "power_plants.json"
 QUERY = overpass.korea_query('nwr["power"="plant"](area.kr);out tags center;', timeout_s=120)
@@ -44,13 +46,16 @@ def named_plants(elements: list[dict]) -> list[dict]:
 class OsmPower(Source):
     info = SourceInfo(
         id="osm_power",
-        title="OpenStreetMap power plants of South Korea (power=plant)",
+        title=bi("OpenStreetMap power plants of South Korea (power=plant)", "OpenStreetMap 국내 발전소 (power=plant)"),
         publisher="OpenStreetMap contributors (via the Overpass API)",
         homepage="https://www.openstreetmap.org/",
-        license="ODbL 1.0. © OpenStreetMap contributors",
-        description="Korean name, position and energy sources of the power plants mapped in OpenStreetMap. Used only "
-        "to give the plants of the WRI database their Korean names; capacity and position stay WRI's.",
-        used_for=["Resources: Korean plant names"],
+        license=ODBL,
+        description=bi(
+            "Korean name, position and energy sources of the power plants mapped in OpenStreetMap. Used only "
+            "to give the plants of the WRI database their Korean names; capacity and position stay WRI's.",
+            "OpenStreetMap에 그려진 발전소의 한국어 이름, 위치, 에너지원입니다. WRI 데이터베이스의 발전소에 한국어 이름을 "
+            "붙이는 데만 쓰며 용량과 위치는 WRI 값을 그대로 씁니다."),
+        used_for=[bi("Resources: Korean plant names", "자원: 발전소 한국어 이름")],
     )
 
     def fetch(self, force=False):
@@ -60,4 +65,4 @@ class OsmPower(Source):
         elements, when = overpass.load(self.raw_dir / FILE)
         plants = named_plants(elements)
         print(f"    {len(elements)} plants mapped, {len(plants)} with a Korean name and a point")
-        return {"vintage": f"OpenStreetMap, data of {when}", "_files": [FILE], "plants": plants}
+        return {"vintage": bi(f"OpenStreetMap, data of {when}", f"OpenStreetMap, {when} 기준 자료"), "_files": [FILE], "plants": plants}

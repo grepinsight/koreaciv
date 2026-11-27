@@ -15,6 +15,8 @@ from collections import Counter
 from ..core import overpass
 from ..core.geo import haversine_km
 from ..core.source import Source, SourceInfo
+from ..core.text import bi
+from ._licences import ODBL
 
 EXPRESSWAY, NATIONAL = "expressway", "national"
 FILES = {EXPRESSWAY: ("motorway.json", "motorway"), NATIONAL: ("trunk.json", "trunk")}
@@ -88,15 +90,19 @@ def ways_to_lines(elements: list[dict], name_of) -> list[dict]:
 class OsmRoads(Source):
     info = SourceInfo(
         id="osm_roads",
-        title="OpenStreetMap expressways and national highways of South Korea",
+        title=bi("OpenStreetMap expressways and national highways of South Korea", "OpenStreetMap 국내 고속국도와 일반국도"),
         publisher="OpenStreetMap contributors (via the Overpass API)",
         homepage="https://www.openstreetmap.org/",
-        license="ODbL 1.0. © OpenStreetMap contributors",
-        description="Centre lines of every way tagged highway=motorway (expressways, 고속국도) and highway=trunk "
-        "(national highways, 일반국도, and the urban expressways mapped at the same level) in South Korea. "
-        "Slip roads are left out. Route names come from the ways' own name and number tags; a numbered road is called "
-        "a 국도 when OpenStreetMap has a national-network route relation (network=KR:national) with that number.",
-        used_for=["Roads on the map"],
+        license=ODBL,
+        description=bi(
+            "Centre lines of every way tagged highway=motorway (expressways, 고속국도) and highway=trunk "
+            "(national highways, 일반국도, and the urban expressways mapped at the same level) in South Korea. "
+            "Slip roads are left out. Route names come from the ways' own name and number tags; a numbered road is called "
+            "a 국도 when OpenStreetMap has a national-network route relation (network=KR:national) with that number.",
+            "국내에서 highway=motorway(고속국도)와 highway=trunk(일반국도, 같은 등급으로 그려진 도시고속도로)로 표시된 "
+            "모든 도로의 중심선입니다. 연결로는 뺐습니다. 노선 이름은 도로의 이름 태그와 번호 태그에서 가져옵니다. "
+            "OpenStreetMap에 그 번호의 국도 노선 관계(network=KR:national)가 있으면 번호 도로를 국도로 부릅니다."),
+        used_for=[bi("Roads on the map", "지도의 도로")],
     )
 
     def fetch(self, force=False):
@@ -123,5 +129,5 @@ class OsmRoads(Source):
             km = sum(haversine_km(a, b) for ln in lines for a, b in zip(ln["line"], ln["line"][1:]))
             print(f"    {cls}: {len(lines)} ways, {km:,.0f} km of carriageway, {len(named)} route names, "
                   f"{sum(1 for ln in lines if not ln['name'])} ways unnamed")
-        return {"vintage": f"OpenStreetMap, data of {min(dates)}", "_files": [f for f, _ in FILES.values()] + [ROUTES_FILE],
+        return {"vintage": bi(f"OpenStreetMap, data of {min(dates)}", f"OpenStreetMap, {min(dates)} 기준 자료"), "_files": [f for f, _ in FILES.values()] + [ROUTES_FILE],
                 "national_routes": sorted(national), "roads": roads}

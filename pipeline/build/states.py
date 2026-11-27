@@ -23,6 +23,8 @@ from collections import deque
 from ..core.hexgrid import HexGrid
 from ..core.paths import WEB_DATA
 from ..core.store import load_interim, write_web
+from ..core.romanize import unit_name_en
+from ..core.text import bi
 from .growth import Growth
 from .yields import YIELDS, economy
 
@@ -117,8 +119,11 @@ def label_anchor(grid: HexGrid, owner: list[int], s: int, name: str) -> dict | N
 
 
 PCT_KEYS = ["forest", "crop", "pasture", "grass", "shrub", "wetland", "developed"]
-ENERGY_NOTE = ("Only the power plants mapped as resources, each above its type's size threshold, are counted: this "
-               "is not the 시도's total generating capacity.")
+ENERGY_NOTE = bi(
+    "Only the power plants mapped as resources, each above its type's size threshold, are counted: this "
+    "is not the 시도's total generating capacity.",
+    "지도에 자원으로 표시한 발전소만 더한 값입니다. 유형별 최소 규모에 못 미치는 발전소는 빠져 있으므로 "
+    "시도 전체 발전설비 용량이 아닙니다.")
 
 
 def land_shares(world: dict, s: int) -> dict | None:
@@ -183,6 +188,7 @@ def build() -> None:
                 "fips": fips,
                 "abbr": meta["abbr"],
                 "name": meta["name"],
+                "name_en": unit_name_en(meta["name"]),
                 **econ,
                 "growth": growth.of(units),
                 "growth_years": growth.years,

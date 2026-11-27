@@ -20,6 +20,8 @@ import re
 from ..core import datagokr, kosis
 from ..core.source import Source, SourceInfo
 from ..core.store import load_interim
+from ..core.text import bi
+from ._licences import NO_RESTRICTION
 
 DATASET = "15025528"
 FILE = "president_21_2025.csv"
@@ -109,14 +111,18 @@ class NecElection(Source):
     needs = ("kr_boundaries",)
     info = SourceInfo(
         id="nec_election",
-        title=f"제21대 대통령선거 개표결과 ({ELECTION}, {DATE}), by 투표구",
+        title=bi(f"제21대 대통령선거 개표결과 ({ELECTION}, {DATE}), by 투표구", f"제21대 대통령선거 투표구별 개표결과 ({DATE})"),
         publisher=f"중앙선거관리위원회 (National Election Commission); data.go.kr file dataset {DATASET}",
         homepage=datagokr.page_url(DATASET),
-        license="공공데이터 이용허락범위 제한 없음 (public data, no use restriction stated on the dataset page)",
-        description=f"Electors, ballots cast and votes per candidate at every polling station of the {DATE} presidential "
-        "election, with each 구시군's postal, out-of-area early and overseas ballots, added up to 시군구. Shares are "
-        "of valid votes.",
-        used_for=["Politics lenses: vote shares, margin and turnout", "Explorer columns"],
+        license=NO_RESTRICTION,
+        description=bi(
+            f"Electors, ballots cast and votes per candidate at every polling station of the {DATE} presidential "
+            "election, with each 구시군's postal, out-of-area early and overseas ballots, added up to 시군구. Shares are "
+            "of valid votes.",
+            f"{DATE} 대통령선거의 투표구별 선거인수, 투표수, 후보자별 득표수입니다. 구시군별 거소, 관외사전, 재외 투표를 "
+            "포함해 koreaciv가 시군구 단위로 합산했습니다. 득표율은 유효투표 대비로 계산했습니다."),
+        used_for=[bi("Politics lenses: vote shares, margin and turnout", "정치 렌즈: 득표율, 득표율 차, 투표율"),
+                  bi("Explorer columns", "탐색기 열")],
     )
 
     def fetch(self, force=False):
@@ -136,7 +142,8 @@ class NecElection(Source):
         placed_votes = sum(valid(u) for u in by_unit.values())
         print(f"    Σ units {placed_votes:,} valid votes of {v:,} ({placed_votes / v:.4%})")
         return {
-            "vintage": f"중앙선거관리위원회, {ELECTION} {DATE} (data.go.kr {DATASET})",
+            "vintage": bi(f"중앙선거관리위원회, {ELECTION} {DATE} (data.go.kr {DATASET})",
+                          f"중앙선거관리위원회, 제21대 대통령선거 {DATE} (data.go.kr {DATASET})"),
             "_files": [FILE],
             "election": ELECTION, "date": DATE,
             "candidates": [{"key": key, "party": party, "name": name, "color": color}

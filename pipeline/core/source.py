@@ -12,25 +12,33 @@ what the map shows is the job of the builders in pipeline/build/.
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import fetch
 from .paths import RAW
+from .text import Bi
 
 
 @dataclass(frozen=True)
 class SourceInfo:
     id: str
-    title: str
-    publisher: str
+    title: Bi
+    publisher: str  # language-neutral: an agency's own name, with its English name in brackets where it has one
     homepage: str
-    license: str
-    description: str
-    used_for: list[str] = field(default_factory=list)
+    license: Bi
+    description: Bi
+    used_for: list[Bi] = field(default_factory=list)
+
+    def __post_init__(self):
+        for name in ("title", "license", "description", *range(len(self.used_for))):
+            value = self.used_for[name] if isinstance(name, int) else getattr(self, name)
+            if not isinstance(value, Bi):
+                raise TypeError(f"source {self.id}: {name} must be bi(en, ko), got {value!r}")
 
     def to_dict(self) -> dict:
-        return asdict(self)
+        return {"id": self.id, "title": self.title, "publisher": self.publisher, "homepage": self.homepage,
+                "license": self.license, "description": self.description, "used_for": list(self.used_for)}
 
 
 class Source:

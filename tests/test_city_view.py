@@ -63,7 +63,7 @@ class CountyFieldsTest(unittest.TestCase):
             self.assertIn(k, keys)
         self.assertEqual(len(keys), len(set(keys)))
         # A column describes one 시군구: only the land shares and the map-hex column are about hexes.
-        self.assertTrue(all("hex" not in f["description"].lower() or f["key"] in counties.LAND or f["key"] == "cell" for f in counties.fields()))
+        self.assertTrue(all("hex" not in f["description"]["en"].lower() or f["key"] in counties.LAND or f["key"] == "cell" for f in counties.fields()))
 
 
 if __name__ == "__main__":

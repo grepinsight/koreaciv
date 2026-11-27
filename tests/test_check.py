@@ -10,6 +10,8 @@ from pathlib import Path
 from pipeline.core import geo
 from pipeline import check
 
+from bilingual import as_text
+
 YIELDS = {"food": 10, "production": 20, "gold": 3.5e9, "science": 5, "culture": None}
 ECON = {"population": 1000, "employed": 500, "yields": YIELDS, "jobs": {"agriculture": 10, "mining": None},
         "farm": {"farming": 10, "forestry": 0, "fishing": 0},
@@ -104,7 +106,7 @@ class CheckTest(unittest.TestCase):
             idir.mkdir()
             for name, doc in web.items():
                 if doc is not None:
-                    (wd / name).write_text(json.dumps(doc))
+                    (wd / name).write_text(json.dumps(as_text(name, doc)))
             for name, doc in interim.items():
                 (idir / f"{name}.json").write_text(json.dumps(doc))
             return check.run(wd, idir, quiet=True)

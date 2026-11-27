@@ -29,6 +29,7 @@ import math
 from pathlib import Path
 
 from ..core.store import load_interim, write_web
+from ..core.text import Bi, bi, same
 from ..sources import kosis_census, kosis_occupation, mois_population
 from .city_model import cities_of
 from .counties import band_range
@@ -43,71 +44,99 @@ MIN_SHARE = 0.01
 MAX_HIGH, MAX_LOW = 4, 2  # specialists kept: the strongest over- and under-represented categories
 RELIABLE_FROM = kosis_occupation.RELIABLE_FROM
 
-_OCC = f"지역별고용조사 {kosis_occupation.PERIOD_LABEL}, KOSIS {kosis_occupation.ORG}/{kosis_occupation.TABLE}"
-_CENSUS = f"인구주택총조사 {kosis_census.YEAR}"
+_OCC_TABLE = f"KOSIS {kosis_occupation.ORG}/{kosis_occupation.TABLE}"
+_OCC = bi(f"지역별고용조사 {kosis_occupation.PERIOD_LABEL}, {_OCC_TABLE}",
+          f"지역별고용조사 {kosis_occupation.PERIOD_LABEL_KO}, {_OCC_TABLE}")
+_CENSUS = bi(f"인구주택총조사 {kosis_census.YEAR}", f"인구주택총조사 {kosis_census.YEAR}년")
+_MOIS = same(f"행정안전부, {mois_population.MONTH[0]}-{mois_population.MONTH[1]:02d}")
 
 
-def _census(key: str) -> str:
-    return f"{_CENSUS}, KOSIS {kosis_census.ORG}/{kosis_census.BY_KEY[key].tbl}"
+def _census(key: str) -> Bi:
+    table = f"KOSIS {kosis_census.ORG}/{kosis_census.BY_KEY[key].tbl}"
+    return bi(f"{_CENSUS.en}, {table}", f"{_CENSUS.ko}, {table}")
 
 
 def _g(key, label, icon, parts, lines):
-    """A category: `parts` are the keys of its source table that it adds up; `lines` says so in words."""
-    return {"key": key, "label": label, "icon": icon, "lines": lines, "_parts": tuple(parts)}
+    """A category: `parts` are the keys of its source table that it adds up; `lines` names those table rows
+    (the table's own Korean labels, so the same in both languages) or, for age, says the range in words."""
+    return {"key": key, "label": label, "icon": icon, "lines": lines if isinstance(lines, Bi) else same(lines),
+            "_parts": tuple(parts)}
 
 
 AGE_GROUPS = (("child", 0, 14), ("young", 15, 34), ("midlife", 35, 64), ("elder", 65, None))
 GROUPS = {
     "workforce": [
-        _g("professional", "Managers & professionals", "c-executive", ["professional"], "관리자, 전문가 및 관련종사자"),
-        _g("office", "Office workers", "c-clerk", ["office"], "사무 종사자"),
-        _g("service_sales", "Service & sales workers", "c-service", ["service_sales"], "서비스, 판매 종사자"),
-        _g("farming", "Farm, forestry & fishery workers", "c-farmer", ["farming"], "농림어업 숙련종사자"),
-        _g("craft", "Craft workers & machine operators", "c-maker", ["craft"], "기능, 기계조작, 조립 종사자"),
-        _g("labourer", "Labourers", "c-builder", ["labourer"], "단순노무 종사자"),
+        _g("professional", bi("Managers & professionals", "관리자, 전문가"), "c-executive", ["professional"],
+           "관리자, 전문가 및 관련종사자"),
+        _g("office", bi("Office workers", "사무 종사자"), "c-clerk", ["office"], "사무 종사자"),
+        _g("service_sales", bi("Service & sales workers", "서비스, 판매 종사자"), "c-service", ["service_sales"],
+           "서비스, 판매 종사자"),
+        _g("farming", bi("Farm, forestry & fishery workers", "농림어업 숙련 종사자"), "c-farmer", ["farming"],
+           "농림어업 숙련종사자"),
+        _g("craft", bi("Craft workers & machine operators", "기능, 기계조작, 조립 종사자"), "c-maker", ["craft"],
+           "기능, 기계조작, 조립 종사자"),
+        _g("labourer", bi("Labourers", "단순노무 종사자"), "c-builder", ["labourer"], "단순노무 종사자"),
     ],
     "age": [
-        _g("child", "Children (under 15)", "c-child", [], "ages 0 to 14"),
-        _g("young", "Young adults (15-34)", "c-young", [], "ages 15 to 34"),
-        _g("midlife", "Middle-aged (35-64)", "c-midlife", [], "ages 35 to 64"),
-        _g("elder", "Elders (65+)", "c-elder", [], "ages 65 and over"),
+        _g("child", bi("Children (under 15)", "어린이 (15세 미만)"), "c-child", [], bi("ages 0 to 14", "0~14세")),
+        _g("young", bi("Young adults (15-34)", "청년 (15-34세)"), "c-young", [], bi("ages 15 to 34", "15~34세")),
+        _g("midlife", bi("Middle-aged (35-64)", "중장년 (35-64세)"), "c-midlife", [], bi("ages 35 to 64", "35~64세")),
+        _g("elder", bi("Elders (65+)", "고령자 (65세 이상)"), "c-elder", [], bi("ages 65 and over", "65세 이상")),
     ],
     "commute": [
-        _g("car", "Car or truck", "c-car", ["car", "truck"], "승용차, 승합차 + 화물차"),
-        _g("transit", "Bus, subway or rail", "c-transit", ["bus", "coach", "subway", "rail"],
+        _g("car", bi("Car or truck", "승용차, 화물차"), "c-car", ["car", "truck"], "승용차, 승합차 + 화물차"),
+        _g("transit", bi("Bus, subway or rail", "버스, 지하철, 철도"), "c-transit", ["bus", "coach", "subway", "rail"],
            "광역, 시내, 마을버스 + 고속, 시외버스 + 전철, 지하철 + 철도"),
-        _g("mixed", "Two or more means", "c-mixed", ["mixed"], "복합수단"),
-        _g("walk", "On foot", "c-walk", ["walk"], "걸어서만 이동"),
-        _g("shuttle", "Company or school shuttle", "c-carpool", ["shuttle"], "통근, 통학차량"),
-        _g("other", "Bicycle, scooter, taxi & other", "c-bike", ["bicycle", "scooter", "taxi", "other"],
-           "자전거 + 개인형 이동장치 + 택시 + 기타"),
+        _g("mixed", bi("Two or more means", "복합수단"), "c-mixed", ["mixed"], "복합수단"),
+        _g("walk", bi("On foot", "도보"), "c-walk", ["walk"], "걸어서만 이동"),
+        _g("shuttle", bi("Company or school shuttle", "통근, 통학 차량"), "c-carpool", ["shuttle"], "통근, 통학차량"),
+        _g("other", bi("Bicycle, scooter, taxi & other", "자전거, 개인형 이동장치, 택시, 기타"), "c-bike",
+           ["bicycle", "scooter", "taxi", "other"], "자전거 + 개인형 이동장치 + 택시 + 기타"),
     ],
     "education": [
-        _g("lower", "Middle school or less", "c-edu0", ["none", "primary", "middle"], "받지 않았음 + 초등학교 + 중학교"),
-        _g("high", "High school", "c-edu1", ["high"], "고등학교"),
-        _g("college", "College (under 4 years)", "c-edu2", ["college"], "대학(4년제 미만)"),
-        _g("university", "University (4 years)", "c-edu3", ["university"], "대학교(4년제 이상)"),
-        _g("graduate", "Graduate school", "c-edu4", ["masters", "doctorate"], "대학원 석사 + 박사 과정"),
+        _g("lower", bi("Middle school or less", "중학교 이하"), "c-edu0", ["none", "primary", "middle"],
+           "받지 않았음 + 초등학교 + 중학교"),
+        _g("high", bi("High school", "고등학교"), "c-edu1", ["high"], "고등학교"),
+        _g("college", bi("College (under 4 years)", "대학 (4년제 미만)"), "c-edu2", ["college"], "대학(4년제 미만)"),
+        _g("university", bi("University (4 years)", "대학교 (4년제 이상)"), "c-edu3", ["university"], "대학교(4년제 이상)"),
+        _g("graduate", bi("Graduate school", "대학원"), "c-edu4", ["masters", "doctorate"], "대학원 석사 + 박사 과정"),
     ],
     "religion": [
-        _g("none", "No religion", "c-secular", ["none"], "종교없음"),
-        _g("protestant", "Protestant", "c-protestant", ["protestant"], "기독교(개신교)"),
-        _g("buddhist", "Buddhist", "c-buddhist", ["buddhist"], "불교"),
-        _g("catholic", "Catholic", "c-catholic", ["catholic"], "기독교(천주교)"),
-        _g("other", "Other religions", "c-faith-other",
+        _g("none", bi("No religion", "종교 없음"), "c-secular", ["none"], "종교없음"),
+        _g("protestant", bi("Protestant", "개신교"), "c-protestant", ["protestant"], "기독교(개신교)"),
+        _g("buddhist", bi("Buddhist", "불교"), "c-buddhist", ["buddhist"], "불교"),
+        _g("catholic", bi("Catholic", "천주교"), "c-catholic", ["catholic"], "기독교(천주교)"),
+        _g("other", bi("Other religions", "기타 종교"), "c-faith-other",
            ["won_buddhist", "confucian", "cheondoist", "daesun", "daejong", "other"],
            "원불교 + 유교 + 천도교 + 대순진리회 + 대종교 + 기타"),
     ],
 }
 ROW_LABELS = {
-    "workforce": f"Employed residents by occupation ({_OCC})",
-    "age": f"Registered residents by age (행정안전부, {mois_population.MONTH[0]}-{mois_population.MONTH[1]:02d})",
-    "commute": f"People travelling to work, by means ({_census('commute_mode')})",
-    "education": f"People aged 15 and over by the highest school attended ({_census('education')})",
-    "religion": f"Korean nationals by religion ({_census('religion')})",
+    "workforce": bi(f"Employed residents by occupation ({_OCC.en})", f"직업별 취업자 ({_OCC.ko})"),
+    "age": bi(f"Registered residents by age ({_MOIS.en})", f"연령별 주민등록인구 ({_MOIS.ko})"),
+    "commute": bi(f"People travelling to work, by means ({_census('commute_mode').en})",
+                  f"이용 교통수단별 통근 인구 ({_census('commute_mode').ko})"),
+    "education": bi(f"People aged 15 and over by the highest school attended ({_census('education').en})",
+                    f"교육 정도별 15세 이상 인구 ({_census('education').ko})"),
+    "religion": bi(f"Korean nationals by religion ({_census('religion').en})", f"종교별 내국인 ({_census('religion').ko})"),
 }
 SOURCES = {"workforce": "kosis_occupation", "age": "mois_population", "commute": "kosis_census",
            "education": "kosis_census", "religion": "kosis_census"}
+RULE_TEXT = bi(
+    f"A city's row adds up its member 시군구. Figures are rounded with the largest-remainder method so "
+    f"each row adds up exactly. A specialist is a category whose share is at least {SPECIALIST_HIGH:g}× "
+    f"or at most {SPECIALIST_LOW:g}× the national share (categories under {MIN_SHARE:.0%} both here and "
+    f"nationally are skipped); up to {MAX_HIGH} over- and {MAX_LOW} under-represented are listed. A city "
+    f"with fewer than {RELIABLE_FROM:,} employed residents is marked unreliable: its occupation groups "
+    f"are published in thousands and its census rows are a 20% sample of few people. Commute shares are "
+    f"of people who travel to work, not of all residents. Shares and ratios are computed by koreaciv.",
+    f"도시의 행은 소속 시군구를 합산한 값입니다. 아이콘 수는 최대잉여법으로 반올림해 행마다 합이 정확히 맞습니다. "
+    f"특화 항목은 비중이 전국의 {SPECIALIST_HIGH:g}배 이상이거나 {SPECIALIST_LOW:g}배 이하인 항목입니다. 도시와 전국에서 "
+    f"모두 {MIN_SHARE:.0%}에 못 미치는 항목은 건너뜁니다. 비중이 높은 항목 {MAX_HIGH}개와 낮은 항목 {MAX_LOW}개까지 "
+    f"보여 줍니다. 취업자가 {RELIABLE_FROM:,}명에 못 미치는 도시는 신뢰도가 낮다고 표시합니다. 직업 집단이 천 명 단위로 "
+    f"공표되고 총조사 행은 적은 인구의 20% 표본이기 때문입니다. 통근 비중은 전체 주민이 아니라 통근하는 사람 대비입니다. "
+    f"비중과 배율은 koreaciv가 계산한 값입니다.",
+)
 
 
 def largest_remainder(values: dict[str, float], n: int) -> dict[str, int]:
@@ -254,8 +283,8 @@ def build() -> None:
     groups = {name: [{k: v for k, v in g.items() if not k.startswith("_")} for g in gs] for name, gs in GROUPS.items()}
     doc = {
         "version": 1,
-        "vintage": {"workforce": _OCC, "age": ROW_LABELS["age"].split("(")[1].rstrip(")"),
-                    "census": f"{_CENSUS}, 20% sample"},
+        "vintage": {"workforce": _OCC, "age": _MOIS,
+                    "census": bi(f"{_CENSUS.en}, 20% sample", f"{_CENSUS.ko}, 20% 표본")},
         "year": kosis_census.YEAR,
         "sources": sorted(set(SOURCES.values())),
         "row_sources": dict(SOURCES),
@@ -265,13 +294,7 @@ def build() -> None:
         "rule": {
             "specialist_high": SPECIALIST_HIGH, "specialist_low": SPECIALIST_LOW, "min_share": MIN_SHARE,
             "max_high": MAX_HIGH, "max_low": MAX_LOW, "reliable_from": RELIABLE_FROM,
-            "text": f"A city's row adds up its member 시군구. Figures are rounded with the largest-remainder method so "
-                    f"each row adds up exactly. A specialist is a category whose share is at least {SPECIALIST_HIGH:g}× "
-                    f"or at most {SPECIALIST_LOW:g}× the national share (categories under {MIN_SHARE:.0%} both here and "
-                    f"nationally are skipped); up to {MAX_HIGH} over- and {MAX_LOW} under-represented are listed. A city "
-                    f"with fewer than {RELIABLE_FROM:,} employed residents is marked unreliable: its occupation groups "
-                    f"are published in thousands and its census rows are a 20% sample of few people. Commute shares are "
-                    f"of people who travel to work, not of all residents.",
+            "text": RULE_TEXT,
         },
         "national": national,
         "cities": out,

@@ -20,6 +20,7 @@ from pathlib import Path
 
 from ..core.hexgrid import HexGrid
 from ..core.store import load_interim, load_interim_payload, write_web
+from ..core.text import bi, is_bi
 from .sites import SiteLocator, join_names
 
 REQUIRES = ["_world", "kr_boundaries", "knps_visitors", "academyinfo", "wikidata_points"]
@@ -35,29 +36,46 @@ _WHS_NUMBER = re.compile(r"^(\d+)(bis|ter)?$")
 EAGER_BUDGET_BYTES = 300_000
 KINDS = {"natural", "university", "landmark"}
 
-NO_LANDMARKS = ("No landmark family: the candidate was 국보 (National Treasures) from 국가유산청, but its open data gives "
-                "no size or visitor figure to rank by, only a designation number that the agency itself stopped "
-                "using in 2021 because it reads as a ranking and is not one. With no honest rule, none are shown.")
+NO_LANDMARKS = bi(
+    "No landmark family: the candidate was 국보 (National Treasures) from 국가유산청, but its open data gives "
+    "no size or visitor figure to rank by, only a designation number that the agency itself stopped "
+    "using in 2021 because it reads as a ranking and is not one. With no honest rule, none are shown.",
+    "명소 계열은 두지 않았습니다. 후보는 국가유산청의 국보였지만, 공개 자료에는 순위를 매길 규모나 관람객 수가 없고 "
+    "지정번호만 있습니다. 지정번호는 서열처럼 읽히지만 서열이 아니어서 국가유산청도 2021년에 쓰지 않기로 했습니다. "
+    "정직하게 적용할 규칙이 없으므로 하나도 표시하지 않습니다.")
 
 
 def _rules(park_year: int, univ_year: int) -> list[dict]:
     return [
-        {"id": "national_park", "kind": "natural", "year": park_year,
-         "text": f"The {N_PARKS} national parks with the most visitors in {park_year} (국립공원공단 visitor counts on "
-                 "KOSIS), among the parks that can be placed. Each stands at the point Wikidata gives the park, "
-                 "which for a park of many islands or peaks is one spot inside it. 오동도, a district of 한려해상 "
-                 "that the table counts on its own, is not a park and is left out."},
-        {"id": "world_heritage", "kind": "landmark",
-         "text": "Every UNESCO World Heritage site in South Korea, one wonder per World Heritage number, ordered by "
-                 "that number (the order of inscription). A site made of many places (조선왕릉, 산사, 서원, 갯벌) "
-                 "stands at the one point Wikidata gives the site as a whole; its components are not drawn "
-                 "separately."},
-        {"id": "university", "kind": "university", "year": univ_year,
-         "text": f"The {N_UNIVERSITIES} universities with the most enrolled students at their main campus in the "
-                 f"{univ_year} 대학알리미 disclosure, at most {PER_CITY} per city, among those that can be placed. "
-                 "Distance universities (사이버대학, 방송통신대학) are left out: their students are not on a campus. "
-                 "Placed at the Wikidata university of the same Korean name. Size is the only measure available: "
-                 "research spending by university is not published in a key-free file."},
+        {"id": "national_park", "kind": "natural", "year": park_year, "name": bi("National parks", "국립공원"),
+         "text": bi(
+             f"The {N_PARKS} national parks with the most visitors in {park_year} (국립공원공단 visitor counts on "
+             "KOSIS), among the parks that can be placed. Each stands at the point Wikidata gives the park, "
+             "which for a park of many islands or peaks is one spot inside it. 오동도, a district of 한려해상 "
+             "that the table counts on its own, is not a park and is left out.",
+             f"{park_year}년 탐방객이 가장 많은 국립공원 {N_PARKS}곳입니다(KOSIS의 국립공원공단 탐방객 수). 지도에 놓을 "
+             "수 있는 공원 가운데서 골랐습니다. 공원은 Wikidata가 주는 좌표에 놓는데, 섬이나 봉우리가 여럿인 공원은 그 "
+             "안의 한 지점입니다. 표에 따로 집계된 오동도는 한려해상의 한 지구일 뿐 공원이 아니어서 뺐습니다.")},
+        {"id": "world_heritage", "kind": "landmark", "name": bi("World Heritage sites", "세계유산"),
+         "text": bi(
+             "Every UNESCO World Heritage site in South Korea, one wonder per World Heritage number, ordered by "
+             "that number (the order of inscription). A site made of many places (조선왕릉, 산사, 서원, 갯벌) "
+             "stands at the one point Wikidata gives the site as a whole; its components are not drawn "
+             "separately.",
+             "한국의 모든 유네스코 세계유산입니다. 세계유산 번호 하나가 불가사의 하나이며 번호순(등재순)으로 늘어놓습니다. "
+             "여러 곳으로 이루어진 유산(조선왕릉, 산사, 서원, 갯벌)은 Wikidata가 유산 전체에 주는 한 지점에 놓고 "
+             "구성 요소는 따로 그리지 않습니다.")},
+        {"id": "university", "kind": "university", "year": univ_year, "name": bi("Universities", "대학교"),
+         "text": bi(
+             f"The {N_UNIVERSITIES} universities with the most enrolled students at their main campus in the "
+             f"{univ_year} 대학알리미 disclosure, at most {PER_CITY} per city, among those that can be placed. "
+             "Distance universities (사이버대학, 방송통신대학) are left out: their students are not on a campus. "
+             "Placed at the Wikidata university of the same Korean name. Size is the only measure available: "
+             "research spending by university is not published in a key-free file.",
+             f"{univ_year}년 대학알리미 공시에서 본교 재학생이 가장 많은 대학교 {N_UNIVERSITIES}곳입니다. 도시마다 "
+             f"{PER_CITY}곳까지만 두고, 지도에 놓을 수 있는 대학 가운데서 골랐습니다. 원격대학(사이버대학, 방송통신대학)은 "
+             "학생이 캠퍼스에 있지 않아서 뺐습니다. 한국어 이름이 같은 Wikidata 대학교의 좌표에 놓습니다. 쓸 수 있는 "
+             "기준은 규모뿐입니다. 대학별 연구비는 인증키 없이 받을 수 있는 파일로 공개되지 않습니다.")},
     ]
 
 
@@ -251,7 +269,7 @@ def check(web_dir) -> list[tuple[str, str]]:
     if not isinstance(d.get("sources"), list) or not d.get("sources"):
         bad.append("sources must be a non-empty list")
     rules = {r.get("id"): r for r in d.get("rules") or []}
-    if not rules or not all(isinstance(r.get("text"), str) and r.get("kind") in KINDS for r in rules.values()):
+    if not rules or not all(is_bi(r.get("text")) and r.get("kind") in KINDS for r in rules.values()):
         bad.append("rules must each have an id, a kind and text")
     wonders = d.get("wonders") or []
     wpath = Path(web_dir) / "world.json"

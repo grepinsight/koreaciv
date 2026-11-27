@@ -25,7 +25,7 @@ class ReliefTest(unittest.TestCase):
         self.assertEqual(world.classify_relief(mean=1360, std=211, highest=1873), world.PEAKS)    # 한라산
 
     def test_thresholds_are_the_ones_in_the_table(self):
-        rules = " ".join(t["rule"] for t in world.RELIEF_TABLE)
+        rules = " ".join(t["rule"][lang] for t in world.RELIEF_TABLE for lang in ("en", "ko"))
         for value in (world.HILLS_STD_M, world.MOUNTAINS_STD_M, world.MOUNTAINS_MEAN_M):
             self.assertIn(f"{value} m", rules)
         self.assertIn(f"{world.PEAKS_MAX_M:,} m", rules)
@@ -59,8 +59,9 @@ class ReliefTest(unittest.TestCase):
 class NamedIslandTest(unittest.TestCase):
     def test_only_dokdo_is_named(self):
         self.assertEqual([i["name"] for i in world.NAMED_ISLANDS], ["독도"])  # not a rule for every islet
-        self.assertIn("독도", world.WATER_NOTE)
-        self.assertIn("Exception, by name", world.WATER_NOTE)
+        self.assertIn("독도", world.WATER_NOTE["en"])
+        self.assertIn("독도", world.WATER_NOTE["ko"])
+        self.assertIn("Exception, by name", world.WATER_NOTE["en"])
 
     def test_an_island_takes_the_hex_and_county_under_its_point(self):
         islands = [{"name": "독도", "lon": 131.87, "lat": 37.24}]

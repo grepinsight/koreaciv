@@ -17,6 +17,8 @@ from dataclasses import dataclass
 from ..core import kosis
 from ..core.source import Source, SourceInfo
 from ..core.store import load_interim
+from ..core.text import bi
+from ._licences import KOSIS_GUIDE
 
 YEAR = 2023
 WON_PER_UNIT = 1_000_000  # the tables are in 백만원
@@ -52,22 +54,24 @@ ROW_KEYS = {
 AGGREGATE_ROWS = {"광제조업", "서비스업"}
 # The 16 industries of the regional accounts, with the KSIC sections each one covers.
 INDUSTRIES = {
-    "agriculture": "Agriculture, forestry & fishing (KSIC A)",
-    "mining": "Mining & quarrying (B)",
-    "manufacturing": "Manufacturing (C)",
-    "utilities": "Electricity, gas & steam (D)",
-    "construction": "Construction (F)",
-    "trade": "Wholesale & retail trade (G)",
-    "transportation": "Transportation & storage (H)",
-    "accommodation": "Accommodation & food services (I)",
-    "information": "Information & communications (J)",
-    "finance": "Finance & insurance (K)",
-    "real_estate": "Real estate (L)",
-    "business": "Business services: professional, scientific, technical & support (M, N)",
-    "government": "Public administration, defence & social security (O)",
-    "education": "Education (P)",
-    "health": "Health & social work (Q)",
-    "culture_other": "Culture & other services: arts, sports, personal services, water & waste (E, R, S)",
+    "agriculture": bi("Agriculture, forestry & fishing (KSIC A)", "농림어업 (KSIC A)"),
+    "mining": bi("Mining & quarrying (B)", "광업 (B)"),
+    "manufacturing": bi("Manufacturing (C)", "제조업 (C)"),
+    "utilities": bi("Electricity, gas & steam (D)", "전기, 가스, 증기 및 공기 조절 공급업 (D)"),
+    "construction": bi("Construction (F)", "건설업 (F)"),
+    "trade": bi("Wholesale & retail trade (G)", "도매 및 소매업 (G)"),
+    "transportation": bi("Transportation & storage (H)", "운수 및 창고업 (H)"),
+    "accommodation": bi("Accommodation & food services (I)", "숙박 및 음식점업 (I)"),
+    "information": bi("Information & communications (J)", "정보통신업 (J)"),
+    "finance": bi("Finance & insurance (K)", "금융 및 보험업 (K)"),
+    "real_estate": bi("Real estate (L)", "부동산업 (L)"),
+    "business": bi("Business services: professional, scientific, technical & support (M, N)",
+                   "사업서비스업: 전문, 과학 및 기술, 사업시설 관리 및 사업 지원 (M, N)"),
+    "government": bi("Public administration, defence & social security (O)", "공공 행정, 국방 및 사회보장 행정 (O)"),
+    "education": bi("Education (P)", "교육 서비스업 (P)"),
+    "health": bi("Health & social work (Q)", "보건업 및 사회복지 서비스업 (Q)"),
+    "culture_other": bi("Culture & other services: arts, sports, personal services, water & waste (E, R, S)",
+                        "문화 및 기타 서비스업: 예술, 스포츠, 개인 서비스, 수도 및 폐기물 (E, R, S)"),
 }
 # Member ids of DT_1C91's industry classification below its top level (the page lists the top level only).
 NATIONAL_INDUSTRY_CLASS = "B"
@@ -159,15 +163,19 @@ class KosisGrdp(Source):
     needs = ("kr_boundaries",)
     info = SourceInfo(
         id="kosis_grdp",
-        title=f"지역내총생산 (GRDP) by 시군구 and industry, {YEAR}",
-        publisher="Statistics Korea 지역소득 (KOSIS 101/DT_1C91) and the 16 provincial 시군구 GRDP tables on KOSIS",
+        title=bi(f"지역내총생산 (GRDP) by 시군구 and industry, {YEAR}", f"시군구별, 경제활동별 지역내총생산, {YEAR}년"),
+        publisher="통계청 (Statistics Korea) 지역소득 (KOSIS 101/DT_1C91) and the 16 provincial 시군구 GRDP tables on KOSIS",
         homepage="https://kosis.kr/",
-        license="KOGL type 1 (공공누리 제1유형, attribution) for Statistics Korea tables; provincial tables under each "
-        "province's terms",
-        description=f"Gross regional domestic product in {YEAR} at current prices (2020 base), for the 17 시도 and, from "
-        "the tables each province compiles, for every 시군구, split into 16 industries plus net taxes on products. "
-        "Counted where the work is done. 세종 has no 시군구 table and takes its 시도 figure.",
-        used_for=["Gold (GDP) of cities, 시도 and the nation", "GDP by industry"],
+        license=KOSIS_GUIDE,
+        description=bi(
+            f"Gross regional domestic product in {YEAR} at current prices (2020 base), for the 17 시도 and, from "
+            "the tables each province compiles, for every 시군구, split into 16 industries plus net taxes on products. "
+            "Counted where the work is done. 세종 has no 시군구 table and takes its 시도 figure.",
+            f"{YEAR}년 지역내총생산(당해년가격, 2020년 기준)입니다. 17개 시도 값과, 각 시도가 작성한 표의 시군구 값을 "
+            "16개 경제활동과 순생산물세로 나누어 담고 있습니다. 생산이 이루어진 곳 기준입니다. 세종은 시군구 표가 없어 "
+            "시도 값을 씁니다."),
+        used_for=[bi("Gold (GDP) of cities, 시도 and the nation", "도시, 시도, 전국의 금 (지역내총생산)"),
+                  bi("GDP by industry", "경제활동별 지역내총생산")],
     )
 
     def fetch(self, force=False):
@@ -245,7 +253,8 @@ class KosisGrdp(Source):
               f"Σ 시군구 units {sum(c['total'] or 0 for c in counties.values()) / 1e12:,.1f}조")
 
         return {
-            "vintage": f"KOSIS 지역소득 {YEAR}, current prices (101/DT_1C91 and 16 provincial 시군구 tables)",
+            "vintage": bi(f"KOSIS 지역소득 {YEAR}, current prices (101/DT_1C91 and 16 provincial 시군구 tables)",
+                          f"KOSIS 지역소득 {YEAR}년, 당해년가격 (101/DT_1C91, 시도별 시군구 표 16개)"),
             "_files": files,
             "year": YEAR,
             "industries": INDUSTRIES,

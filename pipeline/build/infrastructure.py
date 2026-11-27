@@ -24,6 +24,7 @@ from pathlib import Path
 from ..core.geo import MapProjection, km, units
 from ..core.hexgrid import HexGrid
 from ..core.store import load_interim, load_interim_payload, write_web
+from ..core.text import bi
 from .sites import SiteLocator, SNAP_KM, join_names, tier_of
 
 REQUIRES = ["_world", "kr_boundaries", "osm_roads", "osm_rail", "kosis_ports", "kosis_airports", "unlocode",
@@ -35,18 +36,20 @@ SAMPLE_KM = 0.5
 FOREIGN = -2
 EAGER_BUDGET_BYTES = 300_000
 
-ROAD_CLASSES = [{"id": "expressway", "name": "Expressway"}, {"id": "national", "name": "National highway"}]
-RAIL_CLASSES = [{"id": "high_speed", "name": "High-speed rail"}, {"id": "main", "name": "Railway"}]
+ROAD_CLASSES = [{"id": "expressway", "name": bi("Expressway", "고속국도")},
+                {"id": "national", "name": bi("National highway", "일반국도")}]
+RAIL_CLASSES = [{"id": "high_speed", "name": bi("High-speed rail", "고속철도")},
+                {"id": "main", "name": bi("Railway", "일반철도")}]
 # Tiers, largest first; the last has no minimum. Cargo in revenue tons a year, passengers a year.
 PORT_TIERS = [
-    {"id": "major", "name": "Major port", "min_tons": 100_000_000},
-    {"id": "large", "name": "Large port", "min_tons": 10_000_000},
-    {"id": "port", "name": "Port", "min_tons": 0},
+    {"id": "major", "name": bi("Major port", "거점 항만"), "min_tons": 100_000_000},
+    {"id": "large", "name": bi("Large port", "대형 항만"), "min_tons": 10_000_000},
+    {"id": "port", "name": bi("Port", "항만"), "min_tons": 0},
 ]
 AIRPORT_TIERS = [
-    {"id": "hub", "name": "Hub airport", "min_passengers": 10_000_000},
-    {"id": "major", "name": "Major airport", "min_passengers": 1_000_000},
-    {"id": "regional", "name": "Regional airport", "min_passengers": 0},
+    {"id": "hub", "name": bi("Hub airport", "중추 공항"), "min_passengers": 10_000_000},
+    {"id": "major", "name": bi("Major airport", "거점 공항"), "min_passengers": 1_000_000},
+    {"id": "regional", "name": bi("Regional airport", "일반 공항"), "min_passengers": 0},
 ]
 
 DOT = "\u00b7"  # the table joins two port names with a middle dot
@@ -69,28 +72,55 @@ def _million(n: int) -> str:
     return f"{n / 1e6:g} million"
 
 
+def _man(n: int) -> str:
+    """A count in Korean units: 100,000,000 → '1억', 10,000,000 → '1,000만'."""
+    return f"{n / 1e8:g}억" if n % 100_000_000 == 0 else f"{n // 10_000:,}만"
+
+
 RULES = {
-    "roads": "OpenStreetMap ways in South Korea, chained by route, sampled every "
-             f"{SAMPLE_KM:g} km and snapped to hex-centre links. Expressway: every way tagged highway=motorway "
-             "(고속국도). National highway: every way tagged highway=trunk (일반국도 and the urban expressways mapped "
-             "at the same level), where no expressway already joins the same two hexes. Slip roads are left out. "
-             "A link is named after the route most of its samples belong to.",
-    "rail": f"OpenStreetMap tracks tagged railway=rail with usage=main or highspeed=yes, sampled every {SAMPLE_KM:g} km "
-            "and snapped to hex-centre links; sidings and yards are left out. High-speed rail: the dedicated lines "
-            "Korea names 고속선 (경부고속선, 호남고속선, 수서평택고속선) and their link lines, where KTX and SRT trains run "
-            "at up to 300 km/h. Railway: every other main line, including upgraded lines where KTX-이음 runs at up "
-            "to 250 km/h (중앙선, 경강선, 동해선). Subways and light rail are not included.",
-    "ports": "The trade ports (무역항) of the port cargo table, ranked by cargo handled in the year, in revenue tons "
-             f"(R/T). Tiers: major port {_million(PORT_TIERS[0]['min_tons'])} R/T or more, large port "
-             f"{_million(PORT_TIERS[1]['min_tons'])} or more, port below that. The table has names only. A port is "
-             "placed at the Wikidata port of the same Korean name when that point falls in a land hex, else at the UN/LOCODE port "
-             "location of the same romanised name (to the minute of arc, and sometimes the town rather than the "
-             "quay). A port with neither is not drawn and is listed under `unplaced`.",
-    "airports": "Every airport with traffic in the year in the airport statistics table, ranked by passengers "
-                f"(arrivals plus departures, domestic plus international). Tiers: hub {_million(AIRPORT_TIERS[0]['min_passengers'])} "
-                f"passengers or more, major airport {_million(AIRPORT_TIERS[1]['min_passengers'])} or more, regional "
-                "airport below that. Placed at the Wikidata airport whose Korean name is the table's name plus "
-                "국제공항 or 공항; its id is that airport's IATA code.",
+    "roads": bi(
+        "OpenStreetMap ways in South Korea, chained by route, sampled every "
+        f"{SAMPLE_KM:g} km and snapped to hex-centre links. Expressway: every way tagged highway=motorway "
+        "(고속국도). National highway: every way tagged highway=trunk (일반국도 and the urban expressways mapped "
+        "at the same level), where no expressway already joins the same two hexes. Slip roads are left out. "
+        "A link is named after the route most of its samples belong to.",
+        f"국내 OpenStreetMap 도로를 노선별로 이어 {SAMPLE_KM:g} km마다 표본을 뽑고 육각형 중심을 잇는 선으로 "
+        "옮겼습니다. 고속국도는 highway=motorway로 표시된 모든 도로입니다. 일반국도는 highway=trunk로 표시된 모든 "
+        "도로(일반국도와 같은 등급으로 그려진 도시고속도로)이며, 같은 두 육각형을 이미 고속국도가 잇고 있으면 그리지 "
+        "않습니다. 연결로는 뺐습니다. 선의 이름은 표본이 가장 많이 속한 노선에서 따옵니다."),
+    "rail": bi(
+        f"OpenStreetMap tracks tagged railway=rail with usage=main or highspeed=yes, sampled every {SAMPLE_KM:g} km "
+        "and snapped to hex-centre links; sidings and yards are left out. High-speed rail: the dedicated lines "
+        "Korea names 고속선 (경부고속선, 호남고속선, 수서평택고속선) and their link lines, where KTX and SRT trains run "
+        "at up to 300 km/h. Railway: every other main line, including upgraded lines where KTX-이음 runs at up "
+        "to 250 km/h (중앙선, 경강선, 동해선). Subways and light rail are not included.",
+        f"OpenStreetMap에서 railway=rail이면서 usage=main이거나 highspeed=yes인 선로를 {SAMPLE_KM:g} km마다 표본으로 "
+        "뽑아 육각형 중심을 잇는 선으로 옮겼습니다. 측선과 조차장은 뺐습니다. 고속철도는 고속선(경부고속선, 호남고속선, "
+        "수서평택고속선)과 그 연결선으로, KTX와 SRT가 최고 시속 300 km로 달립니다. 일반철도는 그 밖의 모든 간선이며 "
+        "KTX-이음이 최고 시속 250 km로 달리는 개량 노선(중앙선, 경강선, 동해선)도 여기에 듭니다. 지하철과 경전철은 "
+        "포함하지 않습니다."),
+    "ports": bi(
+        "The trade ports (무역항) of the port cargo table, ranked by cargo handled in the year, in revenue tons "
+        f"(R/T). Tiers: major port {_million(PORT_TIERS[0]['min_tons'])} R/T or more, large port "
+        f"{_million(PORT_TIERS[1]['min_tons'])} or more, port below that. The table has names only. A port is "
+        "placed at the Wikidata port of the same Korean name when that point falls in a land hex, else at the "
+        "UN/LOCODE port location of the same romanised name (to the minute of arc, and sometimes the town rather than "
+        "the quay). A port with neither is not drawn and is listed under `unplaced`.",
+        "항만 화물 표의 무역항을 연간 화물 처리량(운임톤, R/T) 순으로 줄 세웠습니다. 등급은 "
+        f"{_man(PORT_TIERS[0]['min_tons'])} R/T 이상이면 거점 항만, {_man(PORT_TIERS[1]['min_tons'])} R/T 이상이면 대형 "
+        "항만, 그 아래는 항만입니다. 표에는 이름만 있습니다. 항만은 한국어 이름이 같은 Wikidata 항만의 좌표가 육지 "
+        "육각형에 들면 그곳에 놓고, 아니면 로마자 이름이 같은 UN/LOCODE 항만 지점에 놓습니다(분 단위 좌표이며 부두가 "
+        "아니라 시가지인 경우도 있습니다). 둘 다 없는 항만은 그리지 않고 `unplaced`에 적습니다."),
+    "airports": bi(
+        "Every airport with traffic in the year in the airport statistics table, ranked by passengers "
+        f"(arrivals plus departures, domestic plus international). Tiers: hub {_million(AIRPORT_TIERS[0]['min_passengers'])} "
+        f"passengers or more, major airport {_million(AIRPORT_TIERS[1]['min_passengers'])} or more, regional "
+        "airport below that. Placed at the Wikidata airport whose Korean name is the table's name plus "
+        "국제공항 or 공항; its id is that airport's IATA code.",
+        "공항별 통계에서 그해 운항 실적이 있는 모든 공항을 여객 수(도착과 출발, 국내선과 국제선 합계) 순으로 줄 "
+        f"세웠습니다. 등급은 여객 {_man(AIRPORT_TIERS[0]['min_passengers'])} 명 이상이면 중추 공항, "
+        f"{_man(AIRPORT_TIERS[1]['min_passengers'])} 명 이상이면 거점 공항, 그 아래는 일반 공항입니다. 표의 이름에 "
+        "국제공항이나 공항을 붙인 한국어 이름의 Wikidata 공항 좌표에 놓으며, id는 그 공항의 IATA 코드입니다."),
 }
 
 
@@ -581,7 +611,7 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
             per = Counter(s["tier"] for s in sites)
             lead = ", ".join(s["name"] for s in sites[:4])
             out.append(("PASS", f"infrastructure.json {key}: {len(sites)} sites ("
-                                + ", ".join(f"{per[k]} {t['name'].lower()}" for k, t in enumerate(tiers))
+                                + ", ".join(f"{per[k]} {t['name']['en'].lower()}" for k, t in enumerate(tiers))
                                 + f"), every one tagged with a 시군구 and city; largest: {lead}"))
         if missing:
             out.append(("NOTE", f"infrastructure.json {key}: {len(missing)} not placed (no coordinate matched): "

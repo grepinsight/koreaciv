@@ -10,6 +10,8 @@ import io
 
 from ..core import datagokr
 from ..core.source import Source, SourceInfo
+from ..core.text import bi
+from ._licences import NO_RESTRICTION
 
 PK = "15046076"
 FILE = "nuclear_units.csv"
@@ -33,13 +35,16 @@ def read_units(raw: bytes) -> list[dict]:
 class NsscNuclear(Source):
     info = SourceInfo(
         id="nssc_nuclear",
-        title="국내 원자력발전소 현황 (nuclear power plant units)",
+        title=bi("국내 원자력발전소 현황 (nuclear power plant units)", "국내 원자력발전소 현황"),
         publisher="원자력안전위원회 (Nuclear Safety and Security Commission); data.go.kr 15046076",
         homepage=datagokr.page_url(PK),
-        license="KOGL (공공누리); see the dataset page",
-        description="Every nuclear reactor unit in South Korea with its capacity (MWe), the year it entered "
-        "commercial operation and its status: operating, permanently shut down (고리 1, 월성 1) or under construction.",
-        used_for=["Resources: nuclear plants"],
+        license=NO_RESTRICTION,
+        description=bi(
+            "Every nuclear reactor unit in South Korea with its capacity (MWe), the year it entered "
+            "commercial operation and its status: operating, permanently shut down (고리 1, 월성 1) or under construction.",
+            "국내 모든 원자로 호기의 설비 용량(MWe), 상업운전 개시 연도, 상태를 담고 있습니다. 상태는 운영 중, "
+            "영구정지(고리 1, 월성 1), 건설 중으로 나뉩니다."),
+        used_for=[bi("Resources: nuclear plants", "자원: 원자력발전소")],
     )
 
     def fetch(self, force=False):
@@ -50,4 +55,4 @@ class NsscNuclear(Source):
         running = [u for u in units if u["status"] == "operating"]
         print(f"    {len(units)} units, {len(running)} operating with {sum(u['mw'] for u in running):,} MW")
         updated = datagokr.manifest_updated(self.id, FILE)
-        return {"vintage": f"data.go.kr {PK}, file of {updated or 'unknown date'}", "_files": [FILE], "units": units}
+        return {"vintage": bi(f"data.go.kr {PK}, file of {updated or 'unknown date'}", f"data.go.kr {PK}, {updated or '날짜 미상'} 파일"), "_files": [FILE], "units": units}

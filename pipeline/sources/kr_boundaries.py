@@ -17,6 +17,7 @@ from typing import Iterable
 
 from ..core.geo import geojson_rings, load_geojson
 from ..core.source import Source, SourceInfo
+from ..core.text import bi
 
 VERSION = "20251231"
 FILE = f"HangJeongDong_ver{VERSION}.geojson"
@@ -83,14 +84,21 @@ def thin(ring: list[tuple[float, float]], min_deg: float = MIN_VERTEX_DEG) -> li
 class KrBoundaries(Source):
     info = SourceInfo(
         id="kr_boundaries",
-        title="행정동 경계 (administrative boundaries), 2025-12-31",
+        title=bi("행정동 경계 (administrative boundaries), 2025-12-31", "행정동 경계, 2025-12-31"),
         publisher="vuski/admdongkor, from Statistics Korea SGIS boundaries",
         homepage="https://github.com/vuski/admdongkor",
-        license="CC BY 4.0 (vuski/admdongkor); source data SGIS, KOGL type 1 (attribution)",
-        description="Outlines of the 3,557 행정동 of South Korea as of 2025-12-31, with 행정안전부 and Statistics "
-        "Korea codes. The 17 시도 and 229 시군구 on the map are groups of these polygons; each hex belongs to "
-        "the 시도 and 시군구 that most of its seven sample points fall in. The polygons also draw the coastline.",
-        used_for=["Map: land vs. water", "시도 borders", "시군구 lookup for lenses", "Code crosswalk (행안부 to KOSTAT)"],
+        license=bi("CC BY 4.0 (vuski/admdongkor); source data SGIS, KOGL type 1 (attribution)",
+                   "CC BY 4.0 (vuski/admdongkor). 원자료는 통계청 SGIS, 공공누리 제1유형(출처표시)"),
+        description=bi(
+            "Outlines of the 3,557 행정동 of South Korea as of 2025-12-31, with 행정안전부 and Statistics "
+            "Korea codes. The 17 시도 and 229 시군구 on the map are groups of these polygons; each hex belongs to "
+            "the 시도 and 시군구 that most of its seven sample points fall in. The polygons also draw the coastline.",
+            "2025-12-31 기준 전국 3,557개 행정동의 경계이며 행정안전부 코드와 통계청 코드가 함께 들어 있습니다. 지도의 "
+            "17개 시도와 229개 시군구는 이 다각형을 묶은 것입니다. 육각형은 표본점 일곱 개 가운데 가장 많은 점이 놓인 "
+            "시도와 시군구에 속합니다. 해안선도 이 다각형으로 그립니다."),
+        used_for=[bi("Map: land vs. water", "지도: 육지와 바다 구분"), bi("시도 borders", "시도 경계"),
+                  bi("시군구 lookup for lenses", "렌즈용 시군구 판별"),
+                  bi("Code crosswalk (행안부 to KOSTAT)", "코드 연계 (행정안전부와 통계청)")],
     )
 
     def fetch(self, force=False):
@@ -108,7 +116,7 @@ class KrBoundaries(Source):
         points = sum(len(r) for d in dongs for r in d["rings"])
         print(f"    {len(states)} 시도, {len(counties)} 시군구 units, {len(dongs)} 행정동, {points} ring vertices")
         return {
-            "vintage": "2025-12-31 administrative map (17 시도)",
+            "vintage": bi("2025-12-31 administrative map (17 시도)", "2025-12-31 기준 행정구역 (17개 시도)"),
             "_files": [FILE],
             "states": states,
             "counties": counties,

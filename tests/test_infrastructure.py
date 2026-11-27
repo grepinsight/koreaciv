@@ -106,7 +106,7 @@ class NetworkTest(unittest.TestCase):
 
     def test_high_speed_rail_is_its_own_class(self):
         ids = [c["id"] for c in infra.RAIL_CLASSES]
-        self.assertEqual([c["name"] for c in infra.RAIL_CLASSES], ["High-speed rail", "Railway"])
+        self.assertEqual([c["name"]["en"] for c in infra.RAIL_CLASSES], ["High-speed rail", "Railway"])
         best = self.links([way("main", "경부선", row_line(2)), way("high_speed", "경부고속선", row_line(6))], ids)
         rows = infra.link_rows(best, names := [])
         self.assertEqual({(GRID.col_row(a)[1], cls, names[n]) for a, _, cls, n in rows},
@@ -157,10 +157,12 @@ class TierTest(unittest.TestCase):
                          [0, 0, 1, 2, 2])
 
     def test_rule_text_states_the_tier_floors(self):
-        self.assertIn("100 million", infra.RULES["ports"])
-        self.assertIn("10 million", infra.RULES["airports"])
+        self.assertIn("100 million", infra.RULES["ports"]["en"])
+        self.assertIn("1억 R/T", infra.RULES["ports"]["ko"])
+        self.assertIn("10 million", infra.RULES["airports"]["en"])
+        self.assertIn("1,000만 명", infra.RULES["airports"]["ko"])
         for banned in ("Interstate", "FAA", "USACE", "hub class"):
-            self.assertNotIn(banned, " ".join(infra.RULES.values()))
+            self.assertNotIn(banned, " ".join(r["en"] for r in infra.RULES.values()))
 
 
 class PortNameTest(unittest.TestCase):

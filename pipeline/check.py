@@ -29,7 +29,9 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from .build.growth import MAX_GROWTH as GROWTH_MAX  # the pipeline nulls |growth| above this
+from . import text_fields
 from .core.paths import INTERIM, WEB_DATA
+from .core.text import is_bi
 
 # Density lens total vs the registered population of the map's 시군구. Tight because lenses.py uses the same
 # land-share formula, so this mainly catches dropped or double-counted people.
@@ -453,8 +455,8 @@ def _check_energy(r: Report, what: str, e) -> None:
     if not need_keys(r, f"{what} energy", e, ["unit", "total", "by_type", "sites", "note"]):
         return
     bt, st = e["by_type"], e["sites"]
-    if e["unit"] != "MW" or not isinstance(e["note"], str) or not e["note"]:
-        r.fail(f"{what} energy: unit must be 'MW' and note a non-empty string")
+    if e["unit"] != "MW" or not is_bi(e["note"]):
+        r.fail(f"{what} energy: unit must be 'MW' and note an {{en, ko}} text")
     if not (isinstance(bt, dict) and isinstance(st, dict) and set(bt) == set(st)
             and all(is_num(v) and v >= 0 for v in bt.values()) and all(is_int(v) and v >= 0 for v in st.values())):
         r.fail(f"{what} energy: by_type/sites must be {{type: MW >= 0}} / {{type: count}} with the same keys")
@@ -484,10 +486,10 @@ def check_nation(r: Report, nat) -> list[str]:
     if not need_keys(r, "nation.json", nat, ["vintage", "year", "gdp_vintage", "nation", "yields", "industries"]):
         return [y.get("key") for y in nat.get("yields", []) if isinstance(y, dict)] if isinstance(nat, dict) else YIELD_KEYS
     fails_before = r.count("FAIL")
-    if not isinstance(nat["vintage"], str) or not is_int(nat["year"]):
-        r.fail("nation.json: vintage must be a string and year an int")
-    if nat["gdp_vintage"] is not None and not isinstance(nat["gdp_vintage"], str):
-        r.fail("nation.json: gdp_vintage must be a string or null")
+    if not is_bi(nat["vintage"]) or not is_int(nat["year"]):
+        r.fail("nation.json: vintage must be an {en, ko} text and year an int")
+    if nat["gdp_vintage"] is not None and not is_bi(nat["gdp_vintage"]):
+        r.fail("nation.json: gdp_vintage must be an {en, ko} text or null")
     keys = []
     for y in nat["yields"]:
         if not need_keys(r, f"nation.json yield {y.get('key') if isinstance(y, dict) else y!r}", y,
@@ -496,7 +498,7 @@ def check_nation(r: Report, nat) -> list[str]:
         keys.append(y["key"])
         if y["unit"] not in YIELD_UNITS or not COLOR.match(str(y["color"])):
             r.fail(f"nation.json yield {y['key']}: unit must be one of {'|'.join(YIELD_UNITS)} and color #hex")
-    if not isinstance(nat["industries"], dict) or not all(isinstance(v, str) for v in nat["industries"].values()):
+    if not isinstance(nat["industries"], dict) or not all(is_bi(v) for v in nat["industries"].values()):
         r.fail("nation.json: industries must be {key: label}")
     if need_keys(r, "nation.json nation", nat["nation"], ECON_KEYS):
         _check_econ(r, "nation.json nation", nat["nation"], keys)
@@ -531,8 +533,8 @@ def check_lenses(r: Report, doc, ctx: dict | None, source_ids: set | None) -> No
             r.fail(f"{what}: ramp must be ≥2 #hex colours")
         if source_ids is not None and lens["source"] not in source_ids:
             r.warn(f"{what}: source {lens['source']!r} is not in sources.json")
-        if "note" in lens and not (lens["note"] is None or isinstance(lens["note"], str)):
-            r.fail(f"{what}: note must be a string or null")
+        if "note" in lens and not (lens["note"] is None or is_bi(lens["note"])):
+            r.fail(f"{what}: note must be an {{en, ko}} text or null")
         if lens["format"] == "category":
             _check_categories(r, what, lens)
         elif "categories" in lens:
@@ -1028,6 +1030,26 @@ def run_builder_checks(r: Report, web_dir: Path, checks=None) -> None:
             r._add(level, f"{name}: {msg}")
 
 
+def check_text(r: Report, web_dir: Path) -> None:
+    """Every string in every data file is on the text list ({en, ko}, both sides present, no banned character)
+    or on the neutral list (a plain string); see pipeline/text_fields.py."""
+    total = 0
+    for path in sorted(Path(web_dir).glob("*.json")):
+        try:
+            doc = json.loads(path.read_text(encoding="utf-8"))
+        except ValueError:
+            continue  # reported by the contract checks
+        n_text, n_neutral, problems = text_fields.audit(path.name, doc)
+        total += n_text
+        for problem in problems[:20]:
+            r.fail(f"{path.name} {problem}")
+        if len(problems) > 20:
+            r.fail(f"{path.name}: {len(problems) - 20} more text problems")
+        if not problems:
+            r.ok(f"{path.name}: {n_text} text fields in en and ko, {n_neutral} neutral strings, 0 plain strings where text is required")
+    r.note(f"text fields in all files: {total}")
+
+
 def run(web_dir: Path = WEB_DATA, interim_dir: Path = INTERIM, quiet: bool = False, builder_checks_=None) -> Report:
     """Run every check and return the report.
 
@@ -1056,6 +1078,9 @@ def run(web_dir: Path = WEB_DATA, interim_dir: Path = INTERIM, quiet: bool = Fal
     if docs["counties.json"] is not None:
         check_counties(r, docs["counties.json"], ctx, city_ids)
     check_growth(r, docs)
+
+    r.section("text in two languages (docs/DATA_CONTRACTS.md)")
+    check_text(r, web_dir)
 
     r.section("data quality")
     if ctx is None:

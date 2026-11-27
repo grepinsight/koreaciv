@@ -106,9 +106,10 @@ class ColumnsTest(unittest.TestCase):
             self.assertIn(k, keys)
         by = {f["key"]: f for f in fs}
         self.assertEqual({by[k]["format"] for k in ("gdp", "gdp_per_capita", "income")}, {"krw"})
-        self.assertIn("DT_133001N_4215", by["income"]["description"])
-        self.assertIn("65 and over", by["extinction_risk"]["description"])
-        text = " ".join(f["description"] for f in fs)
+        self.assertIn("DT_133001N_4215", by["income"]["description"]["en"])
+        self.assertIn("DT_133001N_4215", by["income"]["description"]["ko"])
+        self.assertIn("65 and over", by["extinction_risk"]["description"]["en"])
+        text = " ".join(f["description"]["en"] for f in fs)
         for word in ("ACS", "FIPS", "Gazetteer", "NLCD", "county"):
             self.assertNotIn(word, text)
 

@@ -19,6 +19,7 @@ from ..core import geo
 from ..core.geo import MapProjection
 from ..core.hexgrid import HexGrid
 from ..core.store import load_interim, load_interim_payload, save_interim, write_web
+from ..core.text import Bi, bi, same
 from ..sources import (kosis_births, kosis_census, kosis_foreign, kosis_grdp, kosis_occupation, mois_population,
                        nec_election, nts_income)
 from .cities import city_positions, nearest_land, outline_centre
@@ -36,17 +37,28 @@ LONG_COMMUTE = ("60_89", "90_119", "120_plus")
 DEGREE_LEVELS = ("university", "masters", "doctorate")
 PUBLIC_TRANSPORT = ("bus", "coach", "subway", "rail", "mixed")
 MAJOR_RELIGIONS = ("buddhist", "protestant", "catholic")
-RELIGION_NAMES = {"buddhist": "Buddhist", "protestant": "Protestant", "catholic": "Catholic"}
+RELIGION_NAMES = {"buddhist": bi("Buddhist", "불교"), "protestant": bi("Protestant", "개신교"),
+                  "catholic": bi("Catholic", "천주교")}
 LEADERS = ("lee_jm", "kim_ms")  # the two leading candidates the margin compares
 LAND = {  # output key → (world pct keys, label, what it is)
-    "forest": (("forest",), "Forest", "forest"),
-    "farmland": (("crop", "pasture"), "Farmland", "cropland or pasture"),
-    "developed": (("developed",), "Built-up", "urban and built-up land"),
+    "forest": (("forest",), bi("Forest", "산림"), bi("forest", "산림")),
+    "farmland": (("crop", "pasture"), bi("Farmland", "농경지"), bi("cropland or pasture", "농경지나 목초지")),
+    "developed": (("developed",), bi("Built-up", "시가지"), bi("urban and built-up land", "시가화 건조지역")),
 }
 
-_POP = f"행정안전부 주민등록 인구통계, {mois_population.MONTH[0]}-{mois_population.MONTH[1]:02d}"
-_CENSUS = f"인구주택총조사 {kosis_census.YEAR}, 20% sample"
-_ELECTION = f"{nec_election.ELECTION} ({nec_election.DATE})"
+_MONTH = f"{mois_population.MONTH[0]}-{mois_population.MONTH[1]:02d}"
+_POP = same(f"행정안전부 주민등록 인구통계, {_MONTH}")
+_CENSUS = bi(f"인구주택총조사 {kosis_census.YEAR}, 20% sample", f"인구주택총조사 {kosis_census.YEAR}년, 20% 표본")
+_ELECTION = bi(f"{nec_election.ELECTION} ({nec_election.DATE})", f"제21대 대통령선거({nec_election.DATE})")
+_OCC = bi(f"{kosis_occupation.PERIOD_LABEL}, 지역별고용조사, KOSIS {kosis_occupation.ORG}/{kosis_occupation.TABLE}",
+          f"지역별고용조사 {kosis_occupation.PERIOD_LABEL_KO}, KOSIS {kosis_occupation.ORG}/{kosis_occupation.TABLE}")
+# Shares, ratios and per-resident figures are koreaciv's arithmetic on the cited table, and say so: the KOSIS
+# terms ask that derived figures are not presented as the agency's own.
+_OURS = bi("Computed by koreaciv.", "koreaciv가 계산한 값입니다.")
+
+
+def _table(key: str) -> str:
+    return f"KOSIS {kosis_census.ORG}/{kosis_census.BY_KEY[key].tbl}"
 
 
 def band_range(bands: list[str], lo: int, hi: int | None) -> list[int]:
@@ -151,12 +163,12 @@ def largest_religion(r: dict | None) -> str | None:
 @dataclass(frozen=True)
 class Field:
     key: str
-    label: str
+    label: Bi
     format: str
-    unit: str | None
+    unit: Bi | None
     higher_is: str
     source: str
-    description: str
+    description: Bi
     value: Callable[[dict], object] | None = None  # from Units.raw(); None = filled in by build()
 
     def meta(self) -> dict:
@@ -164,122 +176,194 @@ class Field:
                 "higher_is": self.higher_is, "source": self.source, "description": self.description}
 
 
+_OF_LAND = bi("share of land", "육지 대비 비율")
+_OF_RESIDENTS = bi("of residents", "주민등록인구 대비")
+_OF_COMMUTERS = bi("of commuters", "통근 인구 대비")
+_OF_NATIONALS = bi("of Korean nationals", "내국인 대비")
+_OF_VALID = bi("of valid votes", "유효투표 대비")
+_OF_EMPLOYED = bi("of employed residents", "취업자 대비")
+_PEOPLE_KM2 = bi("people / km²", "명/km²")
+
+
 def _land_field(key: str) -> Field:
     _, label, what = LAND[key]
-    return Field(key, label, "pct", "share of land", "neutral", "modis_landcover",
-                 f"Share of the 시군구's land that is {what} (MODIS land cover, 500 m), averaged over the hex samples that "
-                 "fall in it. Null for a 구 too small for any sample.")
+    return Field(key, label, "pct", _OF_LAND, "neutral", "modis_landcover", bi(
+        f"Share of the 시군구's land that is {what.en} (MODIS land cover, 500 m), averaged over the hex samples that "
+        f"fall in it. {_OURS.en} Null for a 구 too small for any sample.",
+        f"시군구 육지 가운데 {what.ko}의 비율입니다(MODIS 토지피복, 500 m). 그 시군구에 든 육각형 표본의 평균이며 "
+        f"{_OURS.ko} 너무 작아 표본이 하나도 들지 않는 구는 값이 없습니다."))
+
+
+def _religion_field(key: str) -> Field:
+    name = RELIGION_NAMES[key]
+    return Field(key, name, "pct", _OF_NATIONALS, "neutral", "kosis_census", bi(
+        f"Korean nationals who say they are {name.en} ({_CENSUS.en}).",
+        f"종교가 {name.ko}라고 답한 내국인의 비율입니다({_CENSUS.ko})."),
+        lambda u: part(u["religion"], (key,)))
+
+
+def _vote_field(key: str, en: str, ko: str, party_en: str, party_ko: str) -> Field:
+    return Field(f"vote_{key}", bi(f"{en} vote", f"{ko} 득표율"), "pct", _OF_VALID, "neutral", "nec_election", bi(
+        f"Share of valid votes for {en} ({party_en}) in the {_ELECTION.en}, polling stations added up to the 시군구.",
+        f"{_ELECTION.ko}에서 {ko} 후보({party_ko})가 얻은 유효투표 비율입니다. 투표구를 시군구 단위로 koreaciv가 합산했습니다."),
+        lambda u: vote_share(u["election"], key))
 
 
 FIELDS = [
-    Field("geoid", "Code", "text", None, "neutral", "kr_boundaries",
-          "행정안전부 5-digit 시군구 code on the 2025-12-31 map (a 시 with 일반구 is one unit)."),
-    Field("name", "시군구", "text", None, "neutral", "kr_boundaries", "Name of the 시, 군 or 구."),
-    Field("state", "시도", "text", None, "neutral", "kr_boundaries", "The 시도 it belongs to, short form."),
-    Field("population", "Population", "int", "people", "neutral", "mois_population",
-          f"Registered residents ({_POP}). Korean nationals at their registered address; foreign residents are not counted.",
-          lambda u: u["population"]),
-    Field("land_km2", "Area", "km2", "km²", "neutral", "kr_boundaries",
-          "Area of the 시군구 in km², from its 행정동 outlines (vuski/admdongkor 2025-12-31) on an equal-area projection. "
-          "The outlines follow the coast, so tidal flats and reclaimed land can differ from the official cadastral area."),
-    Field("density", "Density", "float", "people / km²", "neutral", "mois_population",
-          "Registered residents per km² of the 시군구's area."),
-    Field("growth", "Population change", "pct", f"{BASELINE_YEAR} to {mois_population.MONTH[0]}", "neutral", "mois_population",
-          f"Change in registered residents from December {BASELINE_YEAR} to December {mois_population.MONTH[0]}, on today's borders.",
-          lambda u: u["growth"]),
-    Field("elderly", "Aged 65+", "pct", "of residents", "neutral", "mois_population",
-          f"Share of registered residents aged 65 and over ({_POP}, five-year bands).",
-          lambda u: share(u["elders"], u["population"])),
-    Field("children", "Under 15", "pct", "of residents", "neutral", "mois_population",
-          f"Share of registered residents under 15 ({_POP}, five-year bands).",
-          lambda u: share(u["children"], u["population"])),
-    Field("extinction_risk", "Extinction-risk index", "float", "women 20-39 per resident 65+", "good", "mois_population",
-          "소멸위험지수: registered women aged 20 to 39 divided by registered residents aged 65 and over "
-          f"({_POP}). Under 0.5 a 시군구 is called at risk of extinction (소멸위험지역), under 0.2 at high risk "
-          "(the index of 한국고용정보원, 2016). Lower is worse.",
-          lambda u: extinction_risk(u["young_women"], u["elders"])),
-    Field("fertility", "Fertility rate", "float", "children per woman", "good", "kosis_births",
-          f"Total fertility rate in {kosis_births.YEAR}: the children a woman would have over her life at the year's "
-          f"age-specific birth rates (KOSIS {kosis_births.ORG}/{kosis_births.TABLE}). In a small 군 a few dozen births move it.",
-          lambda u: u["fertility"]),
-    Field("foreign", "Foreign residents", "pct", "of census population", "neutral", "kosis_foreign",
-          f"외국인주민 in November {kosis_foreign.YEAR} (foreign nationals staying 90 days or more, naturalised citizens and "
-          f"their children) divided by the census population in the same table (KOSIS {kosis_foreign.ORG}/{kosis_foreign.TABLE}). "
-          "Not published for 여주시 and 당진시 through this route.",
-          lambda u: share((u["foreign"] or {}).get("foreign"), (u["foreign"] or {}).get("population"))),
-    Field("gdp", "GRDP", "krw", "won", "neutral", "kosis_grdp",
-          f"Gross regional domestic product in {kosis_grdp.YEAR} at current prices, counted where the work is done "
-          "(the provincial 시군구 GRDP tables on KOSIS).",
-          lambda u: u["grdp"]),
-    Field("gdp_per_capita", "GRDP per resident", "krw", "won per resident", "neutral", "kosis_grdp",
-          f"GRDP {kosis_grdp.YEAR} divided by registered residents. Output is counted at the workplace and residents at "
-          "home, so a 구 full of offices or a 군 with one large plant reads far above what its residents earn.",
-          lambda u: share(u["grdp"], u["population"])),
-    Field("income", "Wage income", "krw", "won per employee", "good", "nts_income",
-          f"Average pay of employees who settled their {nts_income.YEAR} income tax (급여총계 ÷ 인원), by where they live "
-          f"(국세청, KOSIS {nts_income.ORG}/{nts_income.TABLE}). Employees only: the self-employed and people without "
-          "earned income are not in it, so this is not household income.",
-          lambda u: share((u["income"] or {}).get("pay"), (u["income"] or {}).get("earners"))),
-    Field("bachelors", "Degrees", "pct", "of people 15+", "good", "kosis_census",
-          f"Share of people aged 15 and over whose highest school is a four-year university or graduate school "
-          f"({_CENSUS}, KOSIS {kosis_census.ORG}/{kosis_census.BY_KEY['education'].tbl}). The census counts the level "
-          "attended, so students still enrolled are included.",
-          lambda u: part(u["education"], DEGREE_LEVELS)),
-    Field("professionals", "Managers & professionals", "pct", "of employed residents", "neutral", "kosis_occupation",
-          f"Managers, professionals and associate professionals among employed residents ({kosis_occupation.PERIOD_LABEL}, "
-          f"지역별고용조사, KOSIS {kosis_occupation.ORG}/{kosis_occupation.TABLE}). Published in thousands: coarse for a small 군.",
-          lambda u: part(u["occupation"], ("professional",))),
-    Field("farmers", "Farm & fishery workers", "pct", "of employed residents", "neutral", "kosis_occupation",
-          f"Skilled farm, forestry and fishery workers among employed residents ({kosis_occupation.PERIOD_LABEL}, "
-          f"지역별고용조사, KOSIS {kosis_occupation.ORG}/{kosis_occupation.TABLE}). Published in thousands.",
-          lambda u: part(u["occupation"], ("farming",))),
-    Field("transit", "Public transport", "pct", "of commuters", "neutral", "kosis_census",
-          f"Commuters to work who use a bus, the subway or rail, alone or combined with another means ({_CENSUS}, "
-          f"KOSIS {kosis_census.ORG}/{kosis_census.BY_KEY['commute_mode'].tbl}). The census's 복합수단 (two or more "
-          "means) is counted here, since most such trips mix bus and subway.",
-          lambda u: part(u["commute_mode"], PUBLIC_TRANSPORT)),
-    Field("car", "Drive to work", "pct", "of commuters", "neutral", "kosis_census",
-          f"Commuters to work who go by car, van or truck only ({_CENSUS}).",
-          lambda u: part(u["commute_mode"], ("car", "truck"))),
-    Field("long_commute", "Long commute", "pct", "of commuters", "bad", "kosis_census",
-          f"Commuters whose trip to work takes 60 minutes or more one way ({_CENSUS}, "
-          f"KOSIS {kosis_census.ORG}/{kosis_census.BY_KEY['commute_time'].tbl}).",
-          lambda u: part(u["commute_time"], LONG_COMMUTE)),
-    Field("religious", "Religious", "pct", "of Korean nationals", "neutral", "kosis_census",
-          f"Korean nationals who say they have a religion ({_CENSUS}, KOSIS {kosis_census.ORG}/{kosis_census.BY_KEY['religion'].tbl}).",
-          lambda u: part(u["religion"], ("religious",))),
-    Field("buddhist", "Buddhist", "pct", "of Korean nationals", "neutral", "kosis_census",
-          f"Korean nationals who say they are Buddhist ({_CENSUS}).", lambda u: part(u["religion"], ("buddhist",))),
-    Field("protestant", "Protestant", "pct", "of Korean nationals", "neutral", "kosis_census",
-          f"Korean nationals who say they are Protestant ({_CENSUS}).", lambda u: part(u["religion"], ("protestant",))),
-    Field("catholic", "Catholic", "pct", "of Korean nationals", "neutral", "kosis_census",
-          f"Korean nationals who say they are Catholic ({_CENSUS}).", lambda u: part(u["religion"], ("catholic",))),
-    Field("religion", "Largest religion", "text", None, "neutral", "kosis_census",
-          f"The religion with the most followers among Buddhist, Protestant and Catholic ({_CENSUS}). In most 시군구 "
-          "people without a religion outnumber all three together.",
-          lambda u: largest_religion(u["religion"])),
-    Field("vote_lee_jm", "Lee Jae-myung vote", "pct", "of valid votes", "neutral", "nec_election",
-          f"Share of valid votes for Lee Jae-myung (Democratic Party) in the {_ELECTION}, polling stations added up to the 시군구.",
-          lambda u: vote_share(u["election"], "lee_jm")),
-    Field("vote_kim_ms", "Kim Moon-soo vote", "pct", "of valid votes", "neutral", "nec_election",
-          f"Share of valid votes for Kim Moon-soo (People Power Party) in the {_ELECTION}.",
-          lambda u: vote_share(u["election"], "kim_ms")),
-    Field("vote_lee_js", "Lee Jun-seok vote", "pct", "of valid votes", "neutral", "nec_election",
-          f"Share of valid votes for Lee Jun-seok (Reform Party) in the {_ELECTION}.",
-          lambda u: vote_share(u["election"], "lee_js")),
-    Field("vote_margin", "Presidential margin", "pct", "Lee minus Kim, of valid votes", "neutral", "nec_election",
-          f"Lee Jae-myung's share of valid votes minus Kim Moon-soo's in the {_ELECTION}. "
-          "Positive: Lee led; negative: Kim led.",
-          lambda u: margin(u["election"])),
-    Field("turnout", "Turnout", "pct", "of electors", "neutral", "nec_election",
-          f"Ballots cast divided by electors in the {_ELECTION}, including early, postal and overseas ballots.",
-          lambda u: share((u["election"] or {}).get("cast"), (u["election"] or {}).get("electors"))),
+    Field("geoid", bi("Code", "코드"), "text", None, "neutral", "kr_boundaries", bi(
+        "행정안전부 5-digit 시군구 code on the 2025-12-31 map (a 시 with 일반구 is one unit).",
+        "2025-12-31 기준 행정안전부 시군구 코드 5자리입니다(일반구가 있는 시는 한 단위입니다).")),
+    Field("name", same("시군구"), "text", None, "neutral", "kr_boundaries",
+          bi("Name of the 시, 군 or 구.", "시, 군, 구의 이름입니다.")),
+    Field("state", same("시도"), "text", None, "neutral", "kr_boundaries",
+          bi("The 시도 it belongs to, short form.", "소속 시도의 약칭입니다.")),
+    Field("population", bi("Population", "인구"), "int", bi("people", "명"), "neutral", "mois_population", bi(
+        f"Registered residents ({_POP.en}). Korean nationals at their registered address; foreign residents are not counted.",
+        f"주민등록인구입니다({_POP.ko}). 주민등록지 기준 내국인이며 외국인은 포함하지 않습니다."),
+        lambda u: u["population"]),
+    Field("land_km2", bi("Area", "면적"), "km2", same("km²"), "neutral", "kr_boundaries", bi(
+        "Area of the 시군구 in km², from its 행정동 outlines (vuski/admdongkor 2025-12-31) on an equal-area projection. "
+        f"{_OURS.en} The outlines follow the coast, so tidal flats and reclaimed land can differ from the official "
+        "cadastral area.",
+        "시군구의 면적(km²)입니다. 행정동 경계(vuski/admdongkor 2025-12-31)를 정적 도법에 놓고 잰 값으로 "
+        f"{_OURS.ko} 경계가 해안선을 따르므로 갯벌과 매립지에서는 공식 지적 면적과 다를 수 있습니다.")),
+    Field("density", bi("Density", "인구밀도"), "float", _PEOPLE_KM2, "neutral", "mois_population", bi(
+        f"Registered residents per km² of the 시군구's area. {_OURS.en}",
+        f"시군구 면적 1 km²당 주민등록인구입니다. {_OURS.ko}")),
+    Field("growth", bi("Population change", "인구 증감"), "pct",
+          bi(f"{BASELINE_YEAR} to {mois_population.MONTH[0]}", f"{BASELINE_YEAR}~{mois_population.MONTH[0]}년"),
+          "neutral", "mois_population", bi(
+        f"Change in registered residents from December {BASELINE_YEAR} to December {mois_population.MONTH[0]}, on "
+        f"today's borders. {_OURS.en}",
+        f"{BASELINE_YEAR}년 12월부터 {mois_population.MONTH[0]}년 12월까지 주민등록인구의 증감률입니다. 현재 행정구역 "
+        f"기준이며 {_OURS.ko}"),
+        lambda u: u["growth"]),
+    Field("elderly", bi("Aged 65+", "65세 이상"), "pct", _OF_RESIDENTS, "neutral", "mois_population", bi(
+        f"Share of registered residents aged 65 and over ({_POP.en}, five-year bands). {_OURS.en}",
+        f"주민등록인구 가운데 65세 이상의 비율입니다({_POP.ko}, 5세 단위 연령대). {_OURS.ko}"),
+        lambda u: share(u["elders"], u["population"])),
+    Field("children", bi("Under 15", "15세 미만"), "pct", _OF_RESIDENTS, "neutral", "mois_population", bi(
+        f"Share of registered residents under 15 ({_POP.en}, five-year bands). {_OURS.en}",
+        f"주민등록인구 가운데 15세 미만의 비율입니다({_POP.ko}, 5세 단위 연령대). {_OURS.ko}"),
+        lambda u: share(u["children"], u["population"])),
+    Field("extinction_risk", bi("Extinction-risk index", "소멸위험지수"), "float",
+          bi("women 20-39 per resident 65+", "65세 이상 인구 대비 20-39세 여성"), "good", "mois_population", bi(
+        "소멸위험지수: registered women aged 20 to 39 divided by registered residents aged 65 and over "
+        f"({_POP.en}). Under 0.5 a 시군구 is called at risk of extinction (소멸위험지역), under 0.2 at high risk "
+        "(the index of 한국고용정보원, 2016). Lower is worse. Computed by koreaciv from the resident counts: not the "
+        "institute's published figure.",
+        f"소멸위험지수는 20~39세 여성 주민등록인구를 65세 이상 주민등록인구로 나눈 값입니다({_POP.ko}). 0.5 미만이면 "
+        "소멸위험지역, 0.2 미만이면 소멸고위험지역으로 부릅니다(한국고용정보원 지수, 2016). 낮을수록 위험합니다. "
+        "koreaciv가 주민등록인구로 계산한 값이며 한국고용정보원이 공표한 수치가 아닙니다."),
+        lambda u: extinction_risk(u["young_women"], u["elders"])),
+    Field("fertility", bi("Fertility rate", "합계출산율"), "float", bi("children per woman", "여성 1명당 자녀 수"),
+          "good", "kosis_births", bi(
+        f"Total fertility rate in {kosis_births.YEAR}: the children a woman would have over her life at the year's "
+        f"age-specific birth rates (KOSIS {kosis_births.ORG}/{kosis_births.TABLE}). In a small 군 a few dozen births move it.",
+        f"{kosis_births.YEAR}년 합계출산율입니다. 여성 한 명이 그해의 연령별 출산율대로 평생 낳을 것으로 기대되는 자녀 "
+        f"수입니다(KOSIS {kosis_births.ORG}/{kosis_births.TABLE}). 작은 군에서는 출생아 수십 명 차이로도 값이 달라집니다."),
+        lambda u: u["fertility"]),
+    Field("foreign", bi("Foreign residents", "외국인주민"), "pct", bi("of census population", "총조사 인구 대비"),
+          "neutral", "kosis_foreign", bi(
+        f"외국인주민 in November {kosis_foreign.YEAR} (foreign nationals staying 90 days or more, naturalised citizens and "
+        f"their children) divided by the census population in the same table (KOSIS {kosis_foreign.ORG}/{kosis_foreign.TABLE}). "
+        f"{_OURS.en} Not published for 여주시 and 당진시 through this route.",
+        f"{kosis_foreign.YEAR}년 11월 외국인주민(90일 넘게 머무는 외국 국적자, 귀화자, 그 자녀)을 같은 표의 총조사 인구로 "
+        f"나눈 비율입니다(KOSIS {kosis_foreign.ORG}/{kosis_foreign.TABLE}). {_OURS.ko} 여주시와 당진시는 이 경로로 "
+        "공표되지 않습니다."),
+        lambda u: share((u["foreign"] or {}).get("foreign"), (u["foreign"] or {}).get("population"))),
+    Field("gdp", bi("GRDP", "지역내총생산"), "krw", bi("won", "원"), "neutral", "kosis_grdp", bi(
+        f"Gross regional domestic product in {kosis_grdp.YEAR} at current prices, counted where the work is done "
+        "(the provincial 시군구 GRDP tables on KOSIS).",
+        f"{kosis_grdp.YEAR}년 지역내총생산(당해년가격)이며 생산이 이루어진 곳 기준입니다(KOSIS의 시도별 시군구 "
+        "지역내총생산 표)."),
+        lambda u: u["grdp"]),
+    Field("gdp_per_capita", bi("GRDP per resident", "1인당 지역내총생산"), "krw",
+          bi("won per resident", "주민 1인당 원"), "neutral", "kosis_grdp", bi(
+        f"GRDP {kosis_grdp.YEAR} divided by registered residents. {_OURS.en} Output is counted at the workplace and "
+        "residents at home, so a 구 full of offices or a 군 with one large plant reads far above what its residents earn.",
+        f"{kosis_grdp.YEAR}년 지역내총생산을 주민등록인구로 나눈 값입니다. {_OURS.ko} 생산은 일터 기준이고 인구는 "
+        "거주지 기준이어서, 사무실이 몰린 구나 큰 공장 하나가 있는 군은 주민 소득보다 훨씬 높게 나옵니다."),
+        lambda u: share(u["grdp"], u["population"])),
+    Field("income", bi("Wage income", "근로소득"), "krw", bi("won per employee", "근로자 1인당 원"), "good",
+          "nts_income", bi(
+        f"Average pay of employees who settled their {nts_income.YEAR} income tax (급여총계 ÷ 인원), by where they live "
+        f"(국세청, KOSIS {nts_income.ORG}/{nts_income.TABLE}). {_OURS.en} Employees only: the self-employed and people "
+        "without earned income are not in it, so this is not household income.",
+        f"{nts_income.YEAR}년 귀속 근로소득 연말정산을 신고한 근로자의 평균 급여(급여총계 ÷ 인원)이며 주소지 "
+        f"기준입니다(국세청, KOSIS {nts_income.ORG}/{nts_income.TABLE}). {_OURS.ko} 근로자만 집계하므로 자영업자와 "
+        "근로소득이 없는 사람은 빠져 있고 가구소득이 아닙니다."),
+        lambda u: share((u["income"] or {}).get("pay"), (u["income"] or {}).get("earners"))),
+    Field("bachelors", bi("Degrees", "대졸 이상"), "pct", bi("of people 15+", "15세 이상 인구 대비"), "good",
+          "kosis_census", bi(
+        f"Share of people aged 15 and over whose highest school is a four-year university or graduate school "
+        f"({_CENSUS.en}, {_table('education')}). {_OURS.en} The census counts the level attended, so students "
+        "still enrolled are included.",
+        f"15세 이상 인구 가운데 교육 정도가 4년제 대학교나 대학원인 사람의 비율입니다({_CENSUS.ko}, "
+        f"{_table('education')}). {_OURS.ko} 총조사는 다닌 학교 급을 기준으로 하므로 재학생도 포함됩니다."),
+        lambda u: part(u["education"], DEGREE_LEVELS)),
+    Field("professionals", bi("Managers & professionals", "관리자, 전문가"), "pct", _OF_EMPLOYED, "neutral",
+          "kosis_occupation", bi(
+        f"Managers, professionals and associate professionals among employed residents ({_OCC.en}). {_OURS.en} "
+        "Published in thousands: coarse for a small 군.",
+        f"취업자 가운데 관리자, 전문가 및 관련 종사자의 비율입니다({_OCC.ko}). {_OURS.ko} 천 명 단위로 공표되어 작은 "
+        "군에서는 값이 거칩니다."),
+        lambda u: part(u["occupation"], ("professional",))),
+    Field("farmers", bi("Farm & fishery workers", "농림어업 숙련 종사자"), "pct", _OF_EMPLOYED, "neutral",
+          "kosis_occupation", bi(
+        f"Skilled farm, forestry and fishery workers among employed residents ({_OCC.en}). {_OURS.en} Published in thousands.",
+        f"취업자 가운데 농림어업 숙련 종사자의 비율입니다({_OCC.ko}). {_OURS.ko} 천 명 단위로 공표됩니다."),
+        lambda u: part(u["occupation"], ("farming",))),
+    Field("transit", bi("Public transport", "대중교통"), "pct", _OF_COMMUTERS, "neutral", "kosis_census", bi(
+        f"Commuters to work who use a bus, the subway or rail, alone or combined with another means ({_CENSUS.en}, "
+        f"{_table('commute_mode')}). {_OURS.en} The census's 복합수단 (two or more means) is counted here, since most "
+        "such trips mix bus and subway.",
+        f"통근 인구 가운데 버스, 지하철, 철도를 단독으로 또는 다른 수단과 함께 이용하는 사람의 비율입니다({_CENSUS.ko}, "
+        f"{_table('commute_mode')}). {_OURS.ko} 총조사의 복합수단(둘 이상의 수단)도 여기에 넣었습니다. 복합수단 통근은 "
+        "대부분 버스와 지하철을 함께 타기 때문입니다."),
+        lambda u: part(u["commute_mode"], PUBLIC_TRANSPORT)),
+    Field("car", bi("Drive to work", "승용차 통근"), "pct", _OF_COMMUTERS, "neutral", "kosis_census", bi(
+        f"Commuters to work who go by car, van or truck only ({_CENSUS.en}). {_OURS.en}",
+        f"통근 인구 가운데 승용차, 승합차, 화물차만 이용하는 사람의 비율입니다({_CENSUS.ko}). {_OURS.ko}"),
+        lambda u: part(u["commute_mode"], ("car", "truck"))),
+    Field("long_commute", bi("Long commute", "장거리 통근"), "pct", _OF_COMMUTERS, "bad", "kosis_census", bi(
+        f"Commuters whose trip to work takes 60 minutes or more one way ({_CENSUS.en}, {_table('commute_time')}). {_OURS.en}",
+        f"통근 인구 가운데 편도 통근 시간이 60분 이상인 사람의 비율입니다({_CENSUS.ko}, {_table('commute_time')}). {_OURS.ko}"),
+        lambda u: part(u["commute_time"], LONG_COMMUTE)),
+    Field("religious", bi("Religious", "종교 인구"), "pct", _OF_NATIONALS, "neutral", "kosis_census", bi(
+        f"Korean nationals who say they have a religion ({_CENSUS.en}, {_table('religion')}). {_OURS.en}",
+        f"종교가 있다고 답한 내국인의 비율입니다({_CENSUS.ko}, {_table('religion')}). {_OURS.ko}"),
+        lambda u: part(u["religion"], ("religious",))),
+    _religion_field("buddhist"), _religion_field("protestant"), _religion_field("catholic"),
+    Field("religion", bi("Largest religion", "최대 종교"), "text", None, "neutral", "kosis_census", bi(
+        f"The religion with the most followers among Buddhist, Protestant and Catholic ({_CENSUS.en}). In most 시군구 "
+        "people without a religion outnumber all three together.",
+        f"불교, 개신교, 천주교 가운데 신자가 가장 많은 종교입니다({_CENSUS.ko}). 대부분의 시군구에서는 종교가 없는 사람이 "
+        "셋을 합친 것보다 많습니다."),
+        lambda u: largest_religion(u["religion"])),
+    _vote_field("lee_jm", "Lee Jae-myung", "이재명", "Democratic Party", "더불어민주당"),
+    _vote_field("kim_ms", "Kim Moon-soo", "김문수", "People Power Party", "국민의힘"),
+    _vote_field("lee_js", "Lee Jun-seok", "이준석", "Reform Party", "개혁신당"),
+    Field("vote_margin", bi("Presidential margin", "대통령선거 득표율 차"), "pct",
+          bi("Lee minus Kim, of valid votes", "이재명 득표율에서 김문수 득표율을 뺀 값"), "neutral", "nec_election", bi(
+        f"Lee Jae-myung's share of valid votes minus Kim Moon-soo's in the {_ELECTION.en}. {_OURS.en} "
+        "Positive: Lee led; negative: Kim led.",
+        f"{_ELECTION.ko}에서 이재명 후보의 유효투표 득표율에서 김문수 후보의 득표율을 뺀 값입니다. {_OURS.ko} "
+        "양수면 이재명 후보가, 음수면 김문수 후보가 앞선 곳입니다."),
+        lambda u: margin(u["election"])),
+    Field("turnout", bi("Turnout", "투표율"), "pct", bi("of electors", "선거인수 대비"), "neutral", "nec_election", bi(
+        f"Ballots cast divided by electors in the {_ELECTION.en}, including early, postal and overseas ballots. {_OURS.en}",
+        f"{_ELECTION.ko}의 투표수를 선거인수로 나눈 값입니다. 사전투표, 거소투표, 재외투표를 포함하며 {_OURS.ko}"),
+        lambda u: share((u["election"] or {}).get("cast"), (u["election"] or {}).get("electors"))),
     _land_field("forest"), _land_field("farmland"), _land_field("developed"),
-    Field("cbsa", "City", "text", None, "neutral", "kr_boundaries",
-          "cities.json id of the city the 시군구 belongs to: its 특별시 or 광역시 for a 구 or 군 inside one, otherwise itself."),
-    Field("cell", "Map hex", "int", None, "neutral", "mois_population",
-          "A representative land hex: the one under the centre of the 시군구's residents, or the nearest land hex of "
-          "its 시도. Lets a 구 smaller than a hex still be found on the map."),
+    Field("cbsa", bi("City", "도시"), "text", None, "neutral", "kr_boundaries", bi(
+        "cities.json id of the city the 시군구 belongs to: its 특별시 or 광역시 for a 구 or 군 inside one, otherwise itself.",
+        "시군구가 속한 도시의 cities.json id입니다. 특별시나 광역시 안의 구와 군은 그 시이고, 그 밖에는 자기 자신입니다.")),
+    Field("cell", bi("Map hex", "지도 육각형"), "int", None, "neutral", "mois_population", bi(
+        "A representative land hex: the one under the centre of the 시군구's residents, or the nearest land hex of "
+        "its 시도. Lets a 구 smaller than a hex still be found on the map.",
+        "시군구를 대표하는 육지 육각형입니다. 주민 중심점이 놓인 육각형이며, 그곳이 육지가 아니면 소속 시도의 가장 "
+        "가까운 육지 육각형입니다. 육각형보다 작은 구도 지도에서 찾을 수 있게 해 줍니다.")),
 ]
 BY_KEY = {f.key: f for f in FIELDS}
 

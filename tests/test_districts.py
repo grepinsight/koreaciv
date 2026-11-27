@@ -60,7 +60,7 @@ class RuleTest(unittest.TestCase):
         self.assertEqual(ids(d), ["industrial_zone"])
         self.assertEqual((d[0]["via"], d[0]["sub"]), ("specialty", "24"))
         self.assertGreaterEqual(d[0]["sub_lq"], districts.SPECIALTY_LQ)
-        self.assertEqual(districts.badge_for(districts.badge_district(d))["label"], "Steel city")
+        self.assertEqual(districts.badge_for(districts.badge_district(d))["label"]["en"], "Steel city")
 
     def test_small_speciality_under_the_floor_does_not_count(self):
         d = districts.evaluate(city(20_000, C=4_000, c05=districts.MIN_JOBS - 1), NATION)
@@ -71,8 +71,8 @@ class RuleTest(unittest.TestCase):
         self.assertEqual(districts.evaluate(city(20_000, O=1_200), NATION), [])
         d = districts.evaluate(city(20_000, O=2_400), NATION)     # 4×
         self.assertEqual(ids(d), ["government_plaza"])
-        self.assertEqual(districts.badge_for(d[0])["label"], "Government town")
-        self.assertEqual(districts.badge_for(d[0], capital=True)["label"], "Capital city")
+        self.assertEqual(districts.badge_for(d[0])["label"]["en"], "Government town")
+        self.assertEqual(districts.badge_for(d[0], capital=True)["label"]["en"], "Capital city")
 
     def test_harbor_needs_the_sea(self):
         rec = city(50_000, c50=600)
@@ -85,7 +85,7 @@ class RuleTest(unittest.TestCase):
         self.assertEqual(ids(d), ["granary"])
         self.assertEqual(d[0]["share"], 0.5)
         self.assertAlmostEqual(d[0]["lq"], 0.5 / (NAT_FARM / (10_000_000 + NAT_FARM)), places=2)
-        self.assertEqual(districts.badge_for(d[0])["label"], "Farming town")
+        self.assertEqual(districts.badge_for(d[0])["label"]["en"], "Farming town")
         self.assertEqual(districts.evaluate(city(10_000), NATION), [])   # no farm figure: no Granary, not a zero
 
     def test_ranked_by_jobs_above_the_norm_and_capped(self):
@@ -102,13 +102,13 @@ class RuleTest(unittest.TestCase):
         self.assertEqual(d[0]["id"], "industrial_zone")
         best = districts.badge_district(d)
         self.assertEqual(best["id"], "aerodrome")
-        self.assertEqual(districts.badge_for(best)["label"], "Aerospace city")
+        self.assertEqual(districts.badge_for(best)["label"]["en"], "Aerospace city")
 
     def test_shipyard_read_from_the_division_when_shipbuilding_is_withheld(self):
         rec = city(100_000, C=40_000, c31=30_000, c311=None)
         d = districts.evaluate(rec, NATION)
         self.assertEqual(d[0]["sub"], "31")
-        self.assertEqual(districts.badge_for(districts.badge_district(d))["label"], "Shipyard city")
+        self.assertEqual(districts.badge_for(districts.badge_district(d))["label"]["en"], "Shipyard city")
 
     def test_granary_names_the_type_only_above_the_farm_share(self):
         granary = {"id": "granary", "lq": 1.7, "share": 0.11, "strength": 9000}
@@ -127,7 +127,7 @@ class RuleTest(unittest.TestCase):
         self.assertIsNone(districts.city_row(None, NATION, True, False))
 
     def test_badges_come_from_the_catalogue_only(self):
-        labels = {d["badge"]["label"] for d in districts.CATALOG} | {x for d in districts.CATALOG for x in d["badge"]["labels"].values()}
+        labels = {d["badge"]["label"]["en"] for d in districts.CATALOG} | {x["en"] for d in districts.CATALOG for x in d["badge"]["labels"].values()}
         self.assertIn("Shipyard city", labels)
         self.assertNotIn("Seat of government", labels)
         for d in districts.CATALOG:

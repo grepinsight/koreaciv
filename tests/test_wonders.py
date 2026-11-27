@@ -50,12 +50,12 @@ class ParkRuleTest(unittest.TestCase):
         self.assertTrue(all(x["county"] and x["cbsa"] and x["kind"] == "natural" and x["curated"] is False for x in out))
 
     def test_n_is_published_in_the_rule_text(self):
-        text = {r["id"]: r["text"] for r in wonders._rules(2025, 2026)}
+        text = {r["id"]: r["text"]["en"] for r in wonders._rules(2025, 2026)}
         self.assertIn(f"The {wonders.N_PARKS} national parks", text["national_park"])
         self.assertIn(f"at most {wonders.PER_CITY} per city", text["university"])
         self.assertIn("one wonder per World Heritage number", text["world_heritage"])
         self.assertEqual(set(text), {"national_park", "world_heritage", "university"})   # no hand-picked family
-        self.assertIn("No landmark family", wonders.NO_LANDMARKS)
+        self.assertIn("No landmark family", wonders.NO_LANDMARKS["en"])
 
 
 class HeritageRuleTest(unittest.TestCase):

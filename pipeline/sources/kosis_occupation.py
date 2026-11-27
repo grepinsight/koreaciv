@@ -20,9 +20,11 @@ from __future__ import annotations
 from ..core import kosis
 from ..core.source import Source, SourceInfo
 from ..core.store import load_interim
+from ..core.text import bi
+from ._licences import KOSIS_GUIDE
 from . import _units
 
-PERIOD, PERIOD_LABEL = "202601", "2026 H1"
+PERIOD, PERIOD_LABEL, PERIOD_LABEL_KO = "202601", "2026 H1", "2026년 상반기"
 ORG, TABLE = "101", "DT_1ES3A31S"
 FILE = f"occupation_{PERIOD}.csv"
 EMPLOYED_ITEM = "T1"
@@ -101,14 +103,20 @@ class KosisOccupation(Source):
     needs = ("kr_boundaries",)
     info = SourceInfo(
         id="kosis_occupation",
-        title=f"지역별고용조사 (regional employment survey), {PERIOD_LABEL}: employed people by occupation and 시군구",
-        publisher=f"Statistics Korea; KOSIS {ORG}/{TABLE}, and {ORG}/{SIDO_TABLE} (경제활동인구조사) for 세종 and the nation",
+        title=bi(f"지역별고용조사 (regional employment survey), {PERIOD_LABEL}: employed people by occupation and 시군구",
+                 f"지역별고용조사 {PERIOD_LABEL_KO}: 시군구별, 직업별 취업자"),
+        publisher=f"통계청 (Statistics Korea); KOSIS {ORG}/{TABLE}, and {ORG}/{SIDO_TABLE} (경제활동인구조사) for 세종 and the nation",
         homepage="https://kosis.kr/",
-        license="KOGL type 1 (공공누리 제1유형, attribution)",
-        description=f"Employed people aged 15 and over in {PERIOD_LABEL} by occupation group (six groups of the 8th "
-        "standard classification), counted where they live. A sample survey published in thousands: a small 군's "
-        "groups are one or two thousand each, rounded.",
-        used_for=["Citizens: occupation row", "Occupation columns in the Explorer"],
+        license=KOSIS_GUIDE,
+        description=bi(
+            f"Employed people aged 15 and over in {PERIOD_LABEL} by occupation group (six groups of the 8th "
+            "standard classification), counted where they live. A sample survey published in thousands: a small 군's "
+            "groups are one or two thousand each, rounded.",
+            f"{PERIOD_LABEL_KO} 15세 이상 취업자를 직업 대분류(제8차 한국표준직업분류를 여섯 집단으로 묶은 것)별로 나눈 "
+            "표이며 거주지 기준입니다. 천 명 단위로 공표하는 표본조사여서 작은 군에서는 한 집단이 반올림한 천 명이나 2천 명에 "
+            "그칩니다."),
+        used_for=[bi("Citizens: occupation row", "시민: 직업 행"),
+                  bi("Occupation columns in the Explorer", "탐색기의 직업 열")],
     )
 
     def fetch(self, force=False):
@@ -138,7 +146,8 @@ class KosisOccupation(Source):
         total = sum(c.get(TOTAL, 0) for c in placed.counties.values())
         print(f"    Σ units {total:,} employed people vs the national row {nation[TOTAL]:,} ({(total / nation[TOTAL] - 1) * 100:+.2f}%)")
         return {
-            "vintage": f"지역별고용조사 {PERIOD_LABEL} (KOSIS {ORG}/{TABLE}, {ORG}/{SIDO_TABLE})",
+            "vintage": bi(f"지역별고용조사 {PERIOD_LABEL} (KOSIS {ORG}/{TABLE}, {ORG}/{SIDO_TABLE})",
+                          f"지역별고용조사 {PERIOD_LABEL_KO} (KOSIS {ORG}/{TABLE}, {ORG}/{SIDO_TABLE})"),
             "_files": [FILE, SIDO_FILE],
             "period": PERIOD_LABEL,
             "groups": {key: label for key, label in GROUPS.values()},

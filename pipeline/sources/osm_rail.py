@@ -15,6 +15,8 @@ from collections import Counter
 from ..core import overpass
 from ..core.geo import haversine_km
 from ..core.source import Source, SourceInfo
+from ..core.text import bi
+from ._licences import ODBL
 from .osm_roads import ways_to_lines
 
 FILE = "rail_main.json"
@@ -41,14 +43,17 @@ def line_name(tags: dict) -> str | None:
 class OsmRail(Source):
     info = SourceInfo(
         id="osm_rail",
-        title="OpenStreetMap main-line railways of South Korea",
+        title=bi("OpenStreetMap main-line railways of South Korea", "OpenStreetMap 국내 간선 철도"),
         publisher="OpenStreetMap contributors (via the Overpass API)",
         homepage="https://www.openstreetmap.org/",
-        license="ODbL 1.0. © OpenStreetMap contributors",
-        description="Tracks tagged railway=rail with usage=main or highspeed=yes in South Korea, without sidings "
-        "and yards. The dedicated high-speed lines (경부고속선, 호남고속선, 수서평택고속선 and their link lines) are "
-        "a class of their own; subways and light rail are not included.",
-        used_for=["Railways on the map"],
+        license=ODBL,
+        description=bi(
+            "Tracks tagged railway=rail with usage=main or highspeed=yes in South Korea, without sidings "
+            "and yards. The dedicated high-speed lines (경부고속선, 호남고속선, 수서평택고속선 and their link lines) are "
+            "a class of their own; subways and light rail are not included.",
+            "국내에서 railway=rail이면서 usage=main이거나 highspeed=yes인 선로이며 측선과 조차장은 뺐습니다. 고속철도 "
+            "전용선(경부고속선, 호남고속선, 수서평택고속선과 그 연결선)은 따로 분류합니다. 지하철과 경전철은 포함하지 않습니다."),
+        used_for=[bi("Railways on the map", "지도의 철도")],
     )
 
     def fetch(self, force=False):
@@ -70,4 +75,4 @@ class OsmRail(Source):
         print(f"    {len(elements)} ways, {len(elements) - len(tracks)} sidings and yards dropped; "
               + ", ".join(f"{c} {n} ways ({km[c]:,.0f} km of track)" for c, n in by_class.items()))
         print(f"    high-speed lines: {', '.join(f'{n} ({k})' for n, k in hs_names.most_common())}")
-        return {"vintage": f"OpenStreetMap, data of {when}", "_files": [FILE], "rail": lines}
+        return {"vintage": bi(f"OpenStreetMap, data of {when}", f"OpenStreetMap, {when} 기준 자료"), "_files": [FILE], "rail": lines}

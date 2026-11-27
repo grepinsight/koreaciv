@@ -41,6 +41,7 @@ from pathlib import Path
 from ..core.hexgrid import HexGrid
 from ..core.paths import WEB_DATA
 from ..core.store import load_interim, load_interim_payload, write_web
+from ..core.text import bi, is_bi
 from ..sources import kosis_economic_census as census
 from ..sources import kosis_farm
 from .city_model import cities_of
@@ -64,23 +65,41 @@ BADGE_LQ = 6.0
 BADGE_SHARE = 0.03
 FARM_BADGE_SHARE = 0.20    # a Granary names the city type only when farm workers are this share of the place
 
-RULE_TEXT = (
+RULE_TEXT = bi(
     f"Jobs are workers at establishments in the {census.YEAR} economic census, counted where the establishment is. A "
     f"district appears when the jobs in its industries have a location quotient (the place's share of jobs in them "
-    f"divided by the national share) of at least {MIN_LQ:g} and number at least {MIN_JOBS:,} or {MIN_SHARE:.0%} of the "
-    f"place's jobs, or when one of its listed specialities has a location quotient of at least {SPECIALTY_LQ:g} with at "
-    f"least {SPECIALTY_JOBS:,} jobs or {SPECIALTY_SHARE:.1%} of the place's jobs (and never fewer than {MIN_JOBS:,}). "
-    f"The Government plaza needs a quotient of {GOVERNMENT_LQ:g}: a county office, police and fire station alone reach "
-    f"{MIN_LQ:g} in most rural 군. The Granary counts people instead of jobs: farm-household members whose main work is "
-    f"farming, forestry or fishing ({kosis_farm.YEAR} census of agriculture), as a share of establishment jobs plus "
-    f"those people, because a family farm is not an establishment. Districts are ranked by how many jobs they have above the national norm (jobs minus "
-    f"jobs divided by the quotient); up to {MAX_PER_CITY} per city. A Harbor also needs a city hex on or next to the "
-    f"sea. A 특별시 or 광역시 is measured on its 시도 row. The city type is named after the strongest district, or "
-    f"after a listed district with a quotient of at least {BADGE_LQ:g} and at least {BADGE_SHARE:.0%} of the jobs when "
-    f"there is one, and labelled by its speciality when one passes; 'Capital city' goes only to a Government plaza in "
-    f"the national capital. A Granary names the city type only when farm workers are at least {FARM_BADGE_SHARE:.0%} of "
-    f"the place's jobs plus farm workers; below that the next district does."
+    f"divided by the national share, computed by koreaciv) of at least {MIN_LQ:g} and number at least {MIN_JOBS:,} or "
+    f"{MIN_SHARE:.0%} of the place's jobs, or when one of its listed specialities has a location quotient of at least "
+    f"{SPECIALTY_LQ:g} with at least {SPECIALTY_JOBS:,} jobs or {SPECIALTY_SHARE:.1%} of the place's jobs (and never "
+    f"fewer than {MIN_JOBS:,}). The Government plaza needs a quotient of {GOVERNMENT_LQ:g}: a county office, police and "
+    f"fire station alone reach {MIN_LQ:g} in most rural 군. The Granary counts people instead of jobs: farm-household "
+    f"members whose main work is farming, forestry or fishing ({kosis_farm.YEAR} census of agriculture), as a share of "
+    f"establishment jobs plus those people, because a family farm is not an establishment. Districts are ranked by how "
+    f"many jobs they have above the national norm (jobs minus jobs divided by the quotient); up to {MAX_PER_CITY} per "
+    f"city. A Harbor also needs a city hex on or next to the sea. A 특별시 or 광역시 is measured on its 시도 row. The "
+    f"city type is named after the strongest district, or after a listed district with a quotient of at least "
+    f"{BADGE_LQ:g} and at least {BADGE_SHARE:.0%} of the jobs when there is one, and labelled by its speciality when "
+    f"one passes; 'Capital city' goes only to a Government plaza in the national capital. A Granary names the city type "
+    f"only when farm workers are at least {FARM_BADGE_SHARE:.0%} of the place's jobs plus farm workers; below that the "
+    f"next district does.",
+    f"일자리는 {census.YEAR}년 경제총조사의 사업체 종사자 수이며 사업체 소재지 기준입니다. 특수지구는 해당 산업의 "
+    f"입지계수가 {MIN_LQ:g} 이상이고 종사자가 {MIN_JOBS:,}명 이상이거나 그 지역 일자리의 {MIN_SHARE:.0%} 이상일 때 "
+    f"나타납니다. 입지계수는 그 지역의 해당 산업 일자리 비중을 전국 비중으로 나눈 값으로 koreaciv가 계산합니다. "
+    f"지구에 딸린 세부 업종 가운데 하나가 입지계수 {SPECIALTY_LQ:g} 이상이면서 종사자 {SPECIALTY_JOBS:,}명 이상이거나 "
+    f"일자리의 {SPECIALTY_SHARE:.1%} 이상이어도 나타나며, 이때도 종사자는 {MIN_JOBS:,}명을 넘어야 합니다. "
+    f"정부 청사는 입지계수 {GOVERNMENT_LQ:g}가 필요합니다. 군청, 경찰서, 소방서만으로도 대부분의 농촌 군에서 "
+    f"{MIN_LQ:g}에 이르기 때문입니다. 곡창은 일자리가 아니라 사람 수로 셉니다. 가족농은 사업체가 아니므로, 주로 농업, "
+    f"임업, 어업에 종사하는 농가 가구원({kosis_farm.YEAR}년 농림어업총조사)이 사업체 일자리와 그 사람들을 합친 수에서 "
+    f"차지하는 비중을 씁니다. 지구의 순위는 전국 평균을 넘는 일자리 수(일자리에서 일자리를 입지계수로 나눈 값을 뺀 것)로 "
+    f"매기고 도시마다 {MAX_PER_CITY}개까지 둡니다. 항만은 도시의 육각형이 바다이거나 바다와 맞닿아 있어야 합니다. "
+    f"특별시와 광역시는 시도 행으로 계산합니다. 도시 유형은 가장 강한 지구에서 따오되, 입지계수 {BADGE_LQ:g} 이상이고 "
+    f"일자리의 {BADGE_SHARE:.0%} 이상인 지구가 있으면 그 지구에서 따오며, 기준을 넘는 세부 업종이 있으면 그 이름을 "
+    f"붙입니다. '수도'는 수도에 있는 정부 청사에만 붙입니다. 곡창은 농림어업 종사 인구가 일자리와 그 인구를 합친 수의 "
+    f"{FARM_BADGE_SHARE:.0%} 이상일 때만 도시 유형이 되고, 그보다 낮으면 다음 지구가 유형을 정합니다.",
 )
+COUNTY_NOTE = bi("A 시군구's districts use the same rule on its own row, without the Harbor sea test.",
+                 "시군구의 특수지구는 자기 행에 같은 규칙을 적용하되 항만의 바다 조건은 보지 않습니다.")
+CAPITAL_LABEL = bi("Capital city", "수도")
 
 
 def _d(id, name, color, ksic, sub, badge, labels, description, caveat=None, min_lq=MIN_LQ, basis=JOBS):
@@ -92,65 +111,105 @@ def _d(id, name, color, ksic, sub, badge, labels, description, caveat=None, min_
 
 
 CATALOG = [
-    _d("campus", "Campus", "#4a7bd0", ["70", "853", "582", "62", "63"],
-       {"70": "Research labs", "853": "Universities", "582": "Software", "62": "IT services", "63": "Information services"},
-       ("scientific", "Knowledge city"),
-       {"70": "Research city", "853": "College town", "582": "Tech city", "62": "Tech city", "63": "Tech city"},
-       "Science and technology: research and development, universities and colleges, software, computer programming "
-       "and information services (KSIC 70, 853, 582, 62, 63)."),
-    _d("commercial_hub", "Commercial hub", "#d0a23a", ["K"],
-       {"64": "Banking", "65": "Insurance", "66": "Securities & financial services"},
-       ("commercial", "Finance city"), {"64": "Banking city", "65": "Insurance city", "66": "Finance city"},
-       "Finance and insurance: banks, insurers, securities and other financial services (KSIC K)."),
-    _d("industrial_zone", "Industrial zone", "#c2643a", ["C", "B"],
-       {"261": "Semiconductors", "262": "Electronic components & displays", "30": "Motor vehicles",
-        "31": "Ships & other transport equipment", "24": "Steel & primary metals", "20": "Chemicals", "19": "Oil refining",
-        "21": "Pharmaceuticals", "28": "Electrical equipment & batteries", "29": "Machinery", "10": "Food products",
-        "13": "Textiles", "23": "Cement, glass & ceramics", "05": "Coal mining", "07": "Quarrying & salt"},
-       ("industrial", "Factory town"),
-       {"261": "Semiconductor city", "262": "Electronics city", "30": "Motor city", "31": "Shipyard city",
-        "24": "Steel city", "20": "Chemical city", "19": "Refinery town", "21": "Pharma city",
-        "28": "Electrical-works city", "29": "Machinery city", "10": "Food-processing town", "13": "Textile city",
-        "23": "Cement & ceramics town", "05": "Coal town", "07": "Quarry & salt-works town"},
-       "Manufacturing and mining (KSIC C and B).",
-       "Shipyards are read from the whole division 31 (ships, rolling stock, aircraft): the census withholds "
-       "shipbuilding alone where one or two yards dominate (거제). Nationally three quarters of the division is shipbuilding."),
-    _d("harbor", "Harbor", "#2f8fb0", ["50"], {"50": "Shipping"},
-       ("maritime", "Port city"), {"50": "Port city"},
-       "Water transport: shipping lines, coastal ferries and inland water transport (KSIC 50).",
-       "Only for cities with a hex on or next to the sea. Shipping companies are counted at their offices; cargo "
-       "handling in ports is not a separate industry in this table."),
-    _d("theater_square", "Theater square", "#a15bc4", ["90", "59", "60"],
-       {"90": "Arts, museums & libraries", "59": "Film, video & music", "60": "Broadcasting"},
-       ("cultural", "Arts city"), {"90": "Arts city", "59": "Film city", "60": "Media city"},
-       "Culture and media: creative arts, museums and libraries, film and music production, broadcasters "
-       "(KSIC 90, 59, 60)."),
-    _d("entertainment_complex", "Entertainment complex", "#d0508a", ["911", "912", "55"],
-       {"912": "Amusement parks & casinos", "911": "Sports facilities", "55": "Lodging"},
-       ("entertainment", "Resort city"), {"912": "Amusement town", "911": "Sports & golf town", "55": "Resort town"},
-       "Leisure: sports facilities (golf, ski), amusement parks, casinos and other recreation, plus hotels and other "
-       "lodging (KSIC 91, 55)."),
-    _d("aerodrome", "Aerodrome", "#6a8fb8", ["51", "313"],
-       {"51": "Airlines", "313": "Aircraft & spacecraft"},
-       ("aviation", "Air hub"), {"51": "Air hub", "313": "Aerospace city"},
-       "Aviation: air transport and the making of aircraft, spacecraft and their parts (KSIC 51, 313)."),
-    _d("government_plaza", "Government plaza", "#8a9a5b", ["O"], {},
-       ("governmental", "Government town"), {},
-       "Public administration, defence administration and social security (KSIC O): ministries and agencies, local "
-       "government, courts, police and fire services.",
-       "Central and local government are not told apart, so the bar is higher than for other districts. Uniformed "
-       "troops are not counted.", min_lq=GOVERNMENT_LQ),
-    _d("aqueduct", "Aqueduct & dam", "#3aa0a0", ["D"], {},
-       ("utility", "Power town"), {},
-       "Electricity, gas and steam supply (KSIC D): power plants, the grid and gas utilities.",
-       "Many rural 군 stand far above the national share in this section. The table does not say which establishments "
-       "they are, so a Power town is not always a town with a power plant."),
-    _d("granary", "Granary", "#7fa33a", [], {},
-       ("agrarian", "Farming town"), {},
-       f"Farming, forestry and fishing: members of farm households aged 15 and over whose main work it is "
-       f"(농림어업총조사 {kosis_farm.YEAR}, KOSIS {kosis_farm.ORG}/{kosis_farm.TABLE}), counted where they live.",
-       "People, not establishment jobs: the quotient is their share of establishment jobs plus those people. "
-       f"The farm census is {kosis_farm.YEAR}, the jobs are {census.YEAR}.", basis=FARM),
+    _d("campus", bi("Campus", "캠퍼스"), "#4a7bd0", ["70", "853", "582", "62", "63"],
+       {"70": bi("Research labs", "연구소"), "853": bi("Universities", "대학"), "582": bi("Software", "소프트웨어"),
+        "62": bi("IT services", "IT 서비스"), "63": bi("Information services", "정보서비스")},
+       ("scientific", bi("Knowledge city", "지식 도시")),
+       {"70": bi("Research city", "연구 도시"), "853": bi("College town", "대학 도시"), "582": bi("Tech city", "IT 도시"),
+        "62": bi("Tech city", "IT 도시"), "63": bi("Tech city", "IT 도시")},
+       bi("Science and technology: research and development, universities and colleges, software, computer programming "
+          "and information services (KSIC 70, 853, 582, 62, 63).",
+          "과학기술 분야입니다. 연구개발업, 고등 교육기관, 소프트웨어 개발 및 공급업, 컴퓨터 프로그래밍, 정보서비스업을 "
+          "합칩니다(KSIC 70, 853, 582, 62, 63).")),
+    _d("commercial_hub", bi("Commercial hub", "상업 중심지"), "#d0a23a", ["K"],
+       {"64": bi("Banking", "금융업"), "65": bi("Insurance", "보험업"),
+        "66": bi("Securities & financial services", "증권 및 금융 서비스")},
+       ("commercial", bi("Finance city", "금융 도시")),
+       {"64": bi("Banking city", "은행 도시"), "65": bi("Insurance city", "보험 도시"), "66": bi("Finance city", "금융 도시")},
+       bi("Finance and insurance: banks, insurers, securities and other financial services (KSIC K).",
+          "금융 및 보험업입니다. 은행, 보험사, 증권사와 그 밖의 금융 서비스를 합칩니다(KSIC K).")),
+    _d("industrial_zone", bi("Industrial zone", "산업 구역"), "#c2643a", ["C", "B"],
+       {"261": bi("Semiconductors", "반도체"), "262": bi("Electronic components & displays", "전자부품, 디스플레이"),
+        "30": bi("Motor vehicles", "자동차"), "31": bi("Ships & other transport equipment", "선박 및 기타 운송장비"),
+        "24": bi("Steel & primary metals", "철강, 1차 금속"), "20": bi("Chemicals", "화학"), "19": bi("Oil refining", "정유"),
+        "21": bi("Pharmaceuticals", "의약품"), "28": bi("Electrical equipment & batteries", "전기장비, 전지"),
+        "29": bi("Machinery", "기계"), "10": bi("Food products", "식료품"), "13": bi("Textiles", "섬유"),
+        "23": bi("Cement, glass & ceramics", "시멘트, 유리, 요업"), "05": bi("Coal mining", "석탄 광업"),
+        "07": bi("Quarrying & salt", "채석, 소금")},
+       ("industrial", bi("Factory town", "공업 도시")),
+       {"261": bi("Semiconductor city", "반도체 도시"), "262": bi("Electronics city", "전자 도시"),
+        "30": bi("Motor city", "자동차 도시"), "31": bi("Shipyard city", "조선 도시"), "24": bi("Steel city", "철강 도시"),
+        "20": bi("Chemical city", "화학 도시"), "19": bi("Refinery town", "정유 도시"), "21": bi("Pharma city", "제약 도시"),
+        "28": bi("Electrical-works city", "전기장비 도시"), "29": bi("Machinery city", "기계 도시"),
+        "10": bi("Food-processing town", "식품 도시"), "13": bi("Textile city", "섬유 도시"),
+        "23": bi("Cement & ceramics town", "시멘트, 요업 도시"), "05": bi("Coal town", "탄광 도시"),
+        "07": bi("Quarry & salt-works town", "채석, 염전 도시")},
+       bi("Manufacturing and mining (KSIC C and B).", "제조업과 광업입니다(KSIC C, B)."),
+       bi("Shipyards are read from the whole division 31 (ships, rolling stock, aircraft): the census withholds "
+          "shipbuilding alone where one or two yards dominate (거제). Nationally three quarters of the division is "
+          "shipbuilding.",
+          "조선업은 중분류 31(선박, 철도차량, 항공기) 전체로 봅니다. 조선소 한두 곳이 대부분을 차지하는 지역(거제)에서는 "
+          "총조사가 선박 건조업만의 수치를 공개하지 않기 때문입니다. 전국적으로 중분류 31의 4분의 3이 선박 건조업입니다.")),
+    _d("harbor", bi("Harbor", "항만"), "#2f8fb0", ["50"], {"50": bi("Shipping", "해운")},
+       ("maritime", bi("Port city", "항구 도시")), {"50": bi("Port city", "항구 도시")},
+       bi("Water transport: shipping lines, coastal ferries and inland water transport (KSIC 50).",
+          "수상 운송업입니다. 외항 해운, 연안 여객선, 내륙 수상 운송을 합칩니다(KSIC 50)."),
+       bi("Only for cities with a hex on or next to the sea. Shipping companies are counted at their offices; cargo "
+          "handling in ports is not a separate industry in this table.",
+          "육각형이 바다이거나 바다와 맞닿은 도시에만 나타납니다. 해운 회사는 사무실 소재지에서 집계되며, 항만 하역은 "
+          "이 표에서 따로 구분되지 않습니다.")),
+    _d("theater_square", bi("Theater square", "극장가"), "#a15bc4", ["90", "59", "60"],
+       {"90": bi("Arts, museums & libraries", "예술, 박물관, 도서관"), "59": bi("Film, video & music", "영화, 영상, 음악"),
+        "60": bi("Broadcasting", "방송")},
+       ("cultural", bi("Arts city", "예술 도시")),
+       {"90": bi("Arts city", "예술 도시"), "59": bi("Film city", "영화 도시"), "60": bi("Media city", "방송 도시")},
+       bi("Culture and media: creative arts, museums and libraries, film and music production, broadcasters "
+          "(KSIC 90, 59, 60).",
+          "문화와 미디어 분야입니다. 창작 예술, 박물관과 도서관, 영화와 음악 제작, 방송업을 합칩니다(KSIC 90, 59, 60).")),
+    _d("entertainment_complex", bi("Entertainment complex", "유흥 단지"), "#d0508a", ["911", "912", "55"],
+       {"912": bi("Amusement parks & casinos", "유원지, 카지노"), "911": bi("Sports facilities", "스포츠 시설"),
+        "55": bi("Lodging", "숙박")},
+       ("entertainment", bi("Resort city", "휴양 도시")),
+       {"912": bi("Amusement town", "오락 도시"), "911": bi("Sports & golf town", "스포츠 도시"),
+        "55": bi("Resort town", "관광 숙박 도시")},
+       bi("Leisure: sports facilities (golf, ski), amusement parks, casinos and other recreation, plus hotels and other "
+          "lodging (KSIC 91, 55).",
+          "여가 분야입니다. 스포츠 시설(골프장, 스키장), 유원지, 카지노와 그 밖의 오락, 호텔을 비롯한 숙박업을 "
+          "합칩니다(KSIC 91, 55).")),
+    _d("aerodrome", bi("Aerodrome", "비행장"), "#6a8fb8", ["51", "313"],
+       {"51": bi("Airlines", "항공 운송"), "313": bi("Aircraft & spacecraft", "항공기, 우주선")},
+       ("aviation", bi("Air hub", "항공 도시")), {"51": bi("Air hub", "항공 도시"), "313": bi("Aerospace city", "항공우주 도시")},
+       bi("Aviation: air transport and the making of aircraft, spacecraft and their parts (KSIC 51, 313).",
+          "항공 분야입니다. 항공 운송업과 항공기, 우주선 및 부품 제조업을 합칩니다(KSIC 51, 313).")),
+    _d("government_plaza", bi("Government plaza", "정부 청사"), "#8a9a5b", ["O"], {},
+       ("governmental", bi("Government town", "행정 도시")), {},
+       bi("Public administration, defence administration and social security (KSIC O): ministries and agencies, local "
+          "government, courts, police and fire services.",
+          "공공 행정, 국방 및 사회보장 행정입니다(KSIC O). 중앙 부처와 소속 기관, 지방자치단체, 법원, 경찰, 소방이 "
+          "여기에 듭니다."),
+       bi("Central and local government are not told apart, so the bar is higher than for other districts. Uniformed "
+          "troops are not counted.",
+          "중앙정부와 지방정부를 구분할 수 없어서 다른 지구보다 기준을 높게 잡았습니다. 군 장병은 집계되지 않습니다."),
+       min_lq=GOVERNMENT_LQ),
+    _d("aqueduct", bi("Aqueduct & dam", "송수로와 댐"), "#3aa0a0", ["D"], {},
+       ("utility", bi("Power town", "에너지 도시")), {},
+       bi("Electricity, gas and steam supply (KSIC D): power plants, the grid and gas utilities.",
+          "전기, 가스, 증기 및 공기 조절 공급업입니다(KSIC D). 발전소, 송배전, 가스 공급이 여기에 듭니다."),
+       bi("Many rural 군 stand far above the national share in this section. The table does not say which establishments "
+          "they are, so a Power town is not always a town with a power plant.",
+          "이 대분류에서는 전국 비중을 크게 웃도는 농촌 군이 많습니다. 표만으로는 어떤 사업체인지 알 수 없으므로 에너지 "
+          "도시라고 해서 반드시 발전소가 있는 것은 아닙니다.")),
+    _d("granary", bi("Granary", "곡창"), "#7fa33a", [], {},
+       ("agrarian", bi("Farming town", "농업 고장")), {},
+       bi(f"Farming, forestry and fishing: members of farm households aged 15 and over whose main work it is "
+          f"(농림어업총조사 {kosis_farm.YEAR}, KOSIS {kosis_farm.ORG}/{kosis_farm.TABLE}), counted where they live.",
+          f"농업, 임업, 어업입니다. 농가의 15세 이상 가구원 가운데 주로 이 일에 종사하는 사람 수이며 거주지 "
+          f"기준입니다(농림어업총조사 {kosis_farm.YEAR}년, KOSIS {kosis_farm.ORG}/{kosis_farm.TABLE})."),
+       bi("People, not establishment jobs: the quotient is their share of establishment jobs plus those people. "
+          f"The farm census is {kosis_farm.YEAR}, the jobs are {census.YEAR}.",
+          "사업체 일자리가 아니라 사람 수입니다. 입지계수는 이 사람들이 사업체 일자리와 이 사람들을 합친 수에서 차지하는 "
+          f"비중으로 계산합니다. 농림어업총조사는 {kosis_farm.YEAR}년, 일자리는 {census.YEAR}년 자료입니다."),
+       basis=FARM),
 ]
 BY_ID = {d["id"]: d for d in CATALOG}
 IDS = [d["id"] for d in CATALOG]
@@ -253,12 +312,14 @@ def badge_for(best: dict | None, capital: bool = False) -> dict | None:
     use_sub = sub is not None and best["sub_lq"] is not None and best["sub_lq"] >= SPECIALTY_LQ
     label = d["badge"]["labels"].get(sub, d["badge"]["label"]) if use_sub else d["badge"]["label"]
     if capital and d["id"] == "government_plaza":
-        label = "Capital city"
+        label = CAPITAL_LABEL
     if use_sub:
-        text = f"{d['sub'][sub]}: {best['sub_lq']:.1f}× the national share of jobs"
+        name, times, floor = d["sub"][sub], best["sub_lq"], False
     else:
-        ge = "≥" if best.get("lower_bound") else ""
-        text = f"{d['name']}: {ge}{best['lq']:.1f}× the national share of " + ("workers" if d["basis"] == FARM else "jobs")
+        name, times, floor = d["name"], best["lq"], bool(best.get("lower_bound"))
+    farm = d["basis"] == FARM
+    text = bi(f"{name.en}: {'≥' if floor else ''}{times:.1f}× the national share of {'workers' if farm else 'jobs'}",
+              f"{name.ko}: {'종사 인구' if farm else '일자리'} 비중이 전국의 {times:.1f}배{' 이상' if floor else ''}")
     return {"id": d["badge"]["id"], "label": label, "district": d["id"], "text": text, "basis": "census"}
 
 
@@ -330,8 +391,7 @@ def build() -> None:
         "rule": {"min_lq": MIN_LQ, "government_lq": GOVERNMENT_LQ, "min_jobs": MIN_JOBS, "min_share": MIN_SHARE,
                  "specialty_lq": SPECIALTY_LQ, "specialty_jobs": SPECIALTY_JOBS, "specialty_share": SPECIALTY_SHARE,
                  "max_per_city": MAX_PER_CITY, "harbor_needs_sea": True, "badge_lq": BADGE_LQ,
-                 "badge_share": BADGE_SHARE, "text": RULE_TEXT,
-                 "county_note": "A 시군구's districts use the same rule on its own row, without the Harbor sea test."},
+                 "badge_share": BADGE_SHARE, "text": RULE_TEXT, "county_note": COUNTY_NOTE},
         "catalog": [dict(d, ksic=list(d["ksic"])) for d in CATALOG],
         "industries": {code: {"title": title, "kr_emp": nation.get(code)} for code, title in data["industries"].items()
                        if code != census.TOTAL},
@@ -342,7 +402,7 @@ def build() -> None:
     write_web("districts.json", doc)
     badges: dict[str, int] = {}
     for r in out_cities.values():
-        label = r["badge"]["label"] if r and r["badge"] else "Diversified"
+        label = r["badge"]["label"]["en"] if r and r["badge"] else "Diversified"
         badges[label] = badges.get(label, 0) + 1
     print(f"    {len(out_cities)} cities, {len(out_counties)} 시군구; city types: "
           + ", ".join(f"{k} {v}" for k, v in sorted(badges.items(), key=lambda kv: -kv[1])))
@@ -381,7 +441,7 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
         bad(f"version {doc['version']!r} != 1")
     if not isinstance(doc["sources"], list) or not doc["sources"]:
         bad("sources must be a non-empty list")
-    if not isinstance(doc["rule"], dict) or not isinstance(doc["rule"].get("text"), str):
+    if not isinstance(doc["rule"], dict) or not is_bi(doc["rule"].get("text")):
         bad("rule.text missing")
     cat = doc["catalog"]
     ids = [d.get("id") for d in cat] if isinstance(cat, list) else []

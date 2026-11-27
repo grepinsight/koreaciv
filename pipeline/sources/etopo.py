@@ -2,6 +2,7 @@ import csv
 
 from ..core.geo import DATA_WINDOW
 from ..core.source import Source, SourceInfo
+from ..core.text import bi
 
 # ETOPO 2022 (15 arc-second) cut by NOAA's ERDDAP server to the map window, every 2nd point: 30
 # arc-seconds, about 0.9 km north-south and 0.75 km east-west, so a 3 km hex holds about 34 samples.
@@ -17,13 +18,17 @@ FILE = f"etopo2022_15s_stride{STRIDE}_lon{WEST}_{EAST}_lat{SOUTH}_{NORTH}.csv"
 class Etopo(Source):
     info = SourceInfo(
         id="etopo",
-        title="ETOPO 2022 global relief model (15 arc-second)",
+        title=bi("ETOPO 2022 global relief model (15 arc-second)", "ETOPO 2022 전 지구 지형 모델 (15초 격자)"),
         publisher="NOAA National Centers for Environmental Information (via the PIFSC OceanWatch ERDDAP server)",
         homepage="https://www.ncei.noaa.gov/products/etopo-global-relief-model",
-        license="Public domain (U.S. Government work)",
-        description="Land elevation and ocean depth, sampled every 30 arc-seconds (under 1 km). Each hex's relief "
-        "(flat, hills, mountains, peaks) comes from the mean, the spread and the highest of the land samples inside it.",
-        used_for=["Relief (hills, mountains)", "Hill-shading", "Ocean depth"],
+        license=bi("Public domain (U.S. Government work)", "퍼블릭 도메인 (미국 정부 저작물)"),
+        description=bi(
+            "Land elevation and ocean depth, sampled every 30 arc-seconds (under 1 km). Each hex's relief "
+            "(flat, hills, mountains, peaks) comes from the mean, the spread and the highest of the land samples inside it.",
+            "육지 고도와 바다 수심을 30초 간격(1 km 미만)으로 표본 추출했습니다. 육각형의 지형(평지, 언덕, 산, 고봉)은 "
+            "그 안에 든 육지 표본의 평균, 표준편차, 최고값으로 정합니다."),
+        used_for=[bi("Relief (hills, mountains)", "지형 (언덕, 산)"), bi("Hill-shading", "음영기복"),
+                  bi("Ocean depth", "바다 수심")],
     )
 
     def fetch(self, force=False):
@@ -48,7 +53,7 @@ class Etopo(Source):
         if len(alt) != len(lats) * len(lons):
             raise ValueError(f"ETOPO CSV has {len(alt)} values for a {len(lats)} x {len(lons)} grid")
         return {
-            "vintage": "ETOPO 2022, 15 arc-second, sampled every 30 arc-seconds",
+            "vintage": bi("ETOPO 2022, 15 arc-second, sampled every 30 arc-seconds", "ETOPO 2022, 15초 격자, 30초 간격 표본"),
             "_files": [FILE],
             # A regular grid: alt[r * len(lon) + c] is the elevation in metres at (lon[c], lat[r]).
             "lat": lats,

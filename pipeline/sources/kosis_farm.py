@@ -14,6 +14,8 @@ from __future__ import annotations
 from ..core import kosis
 from ..core.source import Source, SourceInfo
 from ..core.store import load_interim
+from ..core.text import bi
+from ._licences import KOSIS_GUIDE
 
 YEAR = 2025
 ORG, TABLE = "101", "DT_1AG25204"
@@ -42,14 +44,18 @@ class KosisFarm(Source):
     needs = ("kr_boundaries",)
     info = SourceInfo(
         id="kosis_farm",
-        title=f"농림어업총조사 (census of agriculture, forestry and fisheries), {YEAR}: farm-household members by main work",
-        publisher=f"Statistics Korea; KOSIS {ORG}/{TABLE}",
+        title=bi(f"농림어업총조사 (census of agriculture, forestry and fisheries), {YEAR}: farm-household members by main work",
+                 f"농림어업총조사 {YEAR}년: 주종사 분야별 농가 인구"),
+        publisher=f"통계청 (Statistics Korea); KOSIS {ORG}/{TABLE}",
         homepage="https://kosis.kr/",
-        license="KOGL type 1 (공공누리 제1유형, attribution)",
-        description=f"Members of farm households aged 15 and over in {YEAR}, by the field they mainly work in "
-        "(farming, forestry, fishing), for every 시군구, counted where the household lives. Fishing households "
-        "are a separate part of the census and are not in this table.",
-        used_for=["Food yield"],
+        license=KOSIS_GUIDE,
+        description=bi(
+            f"Members of farm households aged 15 and over in {YEAR}, by the field they mainly work in "
+            "(farming, forestry, fishing), for every 시군구, counted where the household lives. Fishing households "
+            "are a separate part of the census and are not in this table.",
+            f"{YEAR}년 농가의 15세 이상 가구원을 주로 종사하는 분야(농업, 임업, 어업)별로 나눈 표이며 모든 시군구의 "
+            "가구 거주지 기준입니다. 어가는 총조사의 별도 부문이라 이 표에 없습니다."),
+        used_for=[bi("Food yield", "식량 산출량")],
     )
 
     def fetch(self, force=False):
@@ -99,7 +105,7 @@ class KosisFarm(Source):
             if s["farming"] and abs(parts / s["farming"] - 1) > 0.001:
                 print(f"      시도 {fips}: Σ units farming {parts:,} vs its own row {s['farming']:,}")
         return {
-            "vintage": f"농림어업총조사 {YEAR} (KOSIS {ORG}/{TABLE})",
+            "vintage": bi(f"농림어업총조사 {YEAR} (KOSIS {ORG}/{TABLE})", f"농림어업총조사 {YEAR}년 (KOSIS {ORG}/{TABLE})"),
             "_files": [FILE],
             "year": YEAR,
             "counties": counties,

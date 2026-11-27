@@ -8,6 +8,7 @@ from pathlib import Path
 
 from pipeline import check
 
+from bilingual import as_text
 from test_check import dataset
 
 
@@ -17,7 +18,7 @@ def write(web, interim, tmp):
     idir.mkdir()
     for name, doc in web.items():
         if doc is not None:
-            (wd / name).write_text(json.dumps(doc))
+            (wd / name).write_text(json.dumps(as_text(name, doc)))
     for name, doc in interim.items():
         (idir / f"{name}.json").write_text(json.dumps(doc))
     return wd, idir

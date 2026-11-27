@@ -19,6 +19,7 @@ import urllib.parse
 
 from ..core.source import Source, SourceInfo
 from ..core.store import load_interim
+from ..core.text import bi, same
 
 URL = "https://jumin.mois.go.kr/downloadCsvAge.do?searchYearMonth=month&xlsStats={level}"
 REFERER = "https://jumin.mois.go.kr/ageStatMonth.do"
@@ -149,15 +150,24 @@ class MoisPopulation(Source):
     needs = ("kr_boundaries",)
     info = SourceInfo(
         id="mois_population",
-        title=f"주민등록 인구통계 (registered residents by age and sex), {MONTH[0]}-{MONTH[1]:02d}",
+        title=bi(f"주민등록 인구통계 (registered residents by age and sex), {MONTH[0]}-{MONTH[1]:02d}",
+                 f"주민등록 인구통계 (연령별, 성별), {MONTH[0]}-{MONTH[1]:02d}"),
         publisher="행정안전부 (Ministry of the Interior and Safety)",
         homepage="https://jumin.mois.go.kr/",
-        license="KOGL type 1 (공공누리 제1유형, attribution)",
-        description=f"People registered as residents of each 시군구 and 읍면동 at the end of {MONTH[0]}-{MONTH[1]:02d}, in "
-        f"{BAND_WIDTH}-year age bands by sex, and the December totals of {SERIES_YEARS[0]} to {SERIES_YEARS[-1]} for "
-        "population change. Registered residents are Korean nationals at their registered address: foreign residents "
-        "are not counted, and a person can live somewhere other than where they are registered.",
-        used_for=["City, 시도 and national population", "Population change", "Where a city's banner stands"],
+        license=bi("No licence stated on jumin.mois.go.kr. The same statistic is published on data.go.kr (3033304) "
+                   "with no use restriction (이용허락범위 제한 없음).",
+                   "jumin.mois.go.kr에는 이용 조건 표시가 없습니다. 같은 통계가 data.go.kr(3033304)에 이용허락범위 "
+                   "제한 없음으로 공개되어 있습니다."),
+        description=bi(
+            f"People registered as residents of each 시군구 and 읍면동 at the end of {MONTH[0]}-{MONTH[1]:02d}, in "
+            f"{BAND_WIDTH}-year age bands by sex, and the December totals of {SERIES_YEARS[0]} to {SERIES_YEARS[-1]} for "
+            "population change. Registered residents are Korean nationals at their registered address: foreign residents "
+            "are not counted, and a person can live somewhere other than where they are registered.",
+            f"{MONTH[0]}-{MONTH[1]:02d} 말 기준 시군구와 읍면동의 주민등록인구를 성별, {BAND_WIDTH}세 단위 연령대로 나눈 "
+            f"자료와, 인구 증감 계산에 쓰는 {SERIES_YEARS[0]}년부터 {SERIES_YEARS[-1]}년까지의 12월 총인구입니다. "
+            "주민등록인구는 주민등록지 기준 내국인입니다. 외국인은 포함하지 않으며 실제 사는 곳이 주민등록지와 다를 수 있습니다."),
+        used_for=[bi("City, 시도 and national population", "도시, 시도, 전국 인구"), bi("Population change", "인구 증감"),
+                  bi("Where a city's banner stands", "도시 이름표 위치")],
     )
 
     def _files(self) -> list[tuple[int, int, int]]:
@@ -225,7 +235,7 @@ class MoisPopulation(Source):
         print(line)
 
         return {
-            "vintage": f"행정안전부 주민등록 인구통계, {MONTH[0]}-{MONTH[1]:02d}",
+            "vintage": same(f"행정안전부 주민등록 인구통계, {MONTH[0]}-{MONTH[1]:02d}"),
             "_files": [file_name(*f) for f in self._files()] + [file_name(SGG, *MONTH, FINE_WIDTH)],
             "month": f"{MONTH[0]}-{MONTH[1]:02d}", "year": MONTH[0],
             "age_bands": AGE_BANDS,

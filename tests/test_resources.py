@@ -4,6 +4,7 @@ import unittest
 
 from pipeline.build import resources
 from pipeline.core.hexgrid import HexGrid
+from pipeline.core.text import bi, same
 
 GRID = HexGrid(25.0, 8, 6)
 
@@ -41,7 +42,7 @@ class TypeTest(unittest.TestCase):
         self.assertEqual(ids, ["nuclear", "coal_plant", "gas_plant", "oil_plant", "pumped_storage", "hydro", "tidal",
                                "wind", "solar", "biomass", "waste"])
         self.assertEqual(set(resources.MIN_MW), set(ids))
-        text = " ".join(t["description"] for t in resources.TYPES)
+        text = " ".join(t["description"]["en"] for t in resources.TYPES)
         for gone in ("EIA", "MSHA", "shale", "Palisades", "Hoover"):
             self.assertNotIn(gone, text)
 
@@ -62,12 +63,14 @@ class NuclearTest(unittest.TestCase):
                  unit("한울", 1, mw=950, online=1988), unit("신한울", 2, mw=1400, online=2024)]
         wri = [plant("Kori", 3137, 9, "Nuclear"), plant("Shin-Kori", 3340, 10, "Nuclear"), plant("Hanul", 5900, 20, "Nuclear")]
         plants, missing = resources.nuclear_plants(units, wri)
-        by_name = {p["name"]: p for p in plants}
+        by_name = {p["name"]["ko"]: p for p in plants}
+        self.assertEqual({p["name"]["ko"]: p["name"]["en"] for p in plants}, {"고리": "Kori", "새울": "Saeul", "한울": "Hanul"})
         self.assertEqual({n: p["mw"] for n, p in by_name.items()}, {"고리": 1650, "새울": 1400, "한울": 2350})
         self.assertEqual(missing, [])
         self.assertEqual(by_name["고리"]["lon"], centre(9)[0])
-        self.assertIn("2 reactors in operation (1983 to 2011), 1 shut down for good", by_name["고리"]["detail"])
-        self.assertIn("1 under construction", by_name["새울"]["detail"])
+        self.assertIn("2 reactors in operation (1983 to 2011), 1 shut down for good", by_name["고리"]["detail"]["en"])
+        self.assertIn("운영 중 2기(1983~2011년), 영구정지 1기", by_name["고리"]["detail"]["ko"])
+        self.assertIn("1 under construction", by_name["새울"]["detail"]["en"])
 
     def test_a_site_without_a_point_is_reported_not_guessed(self):
         plants, missing = resources.nuclear_plants([unit("한빛", 1)], [plant("Kori", 3137, 9, "Nuclear")])
@@ -104,33 +107,44 @@ class KoreanNameTest(unittest.TestCase):
 
     def test_korean_names_replace_the_romanised_ones(self):
         p = {**plant("Hadong", 4000, 3), "id": "K3"}
-        self.assertEqual(resources.wri_plants([p], 2019, {"K3": "하동화력"})["coal_plant"][0]["name"], "하동화력")
-        self.assertEqual(resources.wri_plants([p], 2019)["coal_plant"][0]["name"], "Hadong")
+        named = resources.wri_plants([p], 2019, {"K3": "하동화력"})["coal_plant"][0]
+        self.assertEqual(named["name"], {"en": "Hadong", "ko": "하동화력"})   # WRI's English, OpenStreetMap's Korean
+        self.assertEqual(resources.wri_plants([p], 2019)["coal_plant"][0]["name"], {"en": "Hadong", "ko": "Hadong"})
+
+    def test_a_known_wrong_match_keeps_the_wri_name(self):
+        osm = [self.osm("한화에너지 군산공장", ["gas"], 100, 36.4)]
+        self.assertEqual(resources.korean_names([self.wri("K9", "Saemangeum Ocise", "Gas", 100, 36.4)], osm), {})
+        self.assertEqual(resources.korean_names([self.wri("K9", "Gunsan", "Gas", 100, 36.4)], osm), {"K9": "한화에너지 군산공장"})
 
 
 class ClusterTest(unittest.TestCase):
     def test_plants_in_one_hex_are_one_site_and_the_floor_applies_to_the_hex(self):
         a, b = GRID.index(2, 2), GRID.index(5, 3)
-        plants = [{**plant("Boryeong", 4000, a), "detail": "KOMIPO"}, {**plant("Shin Boryeong", 2000, a, dx=3.0), "detail": ""},
-                  {**plant("Small", 200, b), "detail": ""}, {**plant("Tiny", 150, b, dx=2.0), "detail": ""}]
+        def named(en, ko, *args, detail=None, **kw):
+            return {**plant(en, *args, **kw), "name": bi(en, ko), "detail": detail}
+
+        plants = [named("Boryeong", "보령화력", 4000, a, detail=same("KOMIPO")), named("Shin Boryeong", "신보령화력", 2000, a, dx=3.0),
+                  named("Small", "Small", 200, b), named("Tiny", "Tiny", 150, b, dx=2.0)]
         items, lost = resources.cluster("coal_plant", plants, FakeLocator(), 300)
         self.assertEqual(lost, 0)
         by_cell = {it["cell"]: it for it in items}
-        self.assertEqual((by_cell[a]["name"], by_cell[a]["value"], by_cell[a]["plants"]), ("Boryeong + Shin Boryeong", 6000, 2))
-        self.assertIn("Boryeong 4,000 MW (KOMIPO); Shin Boryeong 2,000 MW", by_cell[a]["detail"])
+        self.assertEqual((by_cell[a]["name"], by_cell[a]["value"], by_cell[a]["plants"]), ({"en": "Boryeong + Shin Boryeong", "ko": "보령화력 + 신보령화력"}, 6000, 2))
+        self.assertIn("Boryeong 4,000 MW (KOMIPO); Shin Boryeong 2,000 MW", by_cell[a]["detail"]["en"])
+        self.assertIn("보령화력 4,000 MW (KOMIPO); 신보령화력 2,000 MW", by_cell[a]["detail"]["ko"])
         self.assertEqual(by_cell[b]["value"], 350)          # neither reaches 300 MW alone; the hex does
         self.assertEqual(by_cell[a]["county"], "44180")
         self.assertEqual(resources.cluster("coal_plant", plants[2:3], FakeLocator(), 300), ([], 0))
 
     def test_a_plant_with_no_land_hex_is_counted_as_lost(self):
-        items, lost = resources.cluster("wind", [{**plant("Offshore", 30, 4), "detail": ""}], FakeLocator(sea={4}), 20)
+        items, lost = resources.cluster("wind", [{**plant("Offshore", 30, 4), "name": same("Offshore"), "detail": None}], FakeLocator(sea={4}), 20)
         self.assertEqual((items, lost), ([], 1))
 
     def test_site_names(self):
-        self.assertEqual(resources.site_name(["A"]), "A")
-        self.assertEqual(resources.site_name(["A", "B"]), "A + B")
-        self.assertEqual(resources.site_name(["A", "B", "C"]), "A (+2)")
-        self.assertEqual(resources.site_name(["Pyeongtaek", "Pyeongtaek"]), "Pyeongtaek")
+        a, b, c = bi("A", "가"), bi("B", "나"), bi("C", "다")
+        self.assertEqual(resources.site_name([a]), {"en": "A", "ko": "가"})
+        self.assertEqual(resources.site_name([a, b]), {"en": "A + B", "ko": "가 + 나"})
+        self.assertEqual(resources.site_name([a, b, c]), {"en": "A (+2)", "ko": "가 (+2)"})
+        self.assertEqual(resources.site_name([a, a])["en"], "A")
 
 
 class SummaryTest(unittest.TestCase):
@@ -149,7 +163,8 @@ class SummaryTest(unittest.TestCase):
         self.assertEqual(s["mapped_mw"], 7700)
         self.assertEqual(s["published"], {"2019": 125338, "2025": 157063})
         self.assertEqual((s["published_year"], s["published_by_source"]), (2025, {"원자력": 26050}))
-        self.assertIn("steel mills", s["note"])
+        self.assertIn("steel mills", s["note"]["en"])
+        self.assertIn("제철소", s["note"]["ko"])
 
 
 if __name__ == "__main__":

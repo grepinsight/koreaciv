@@ -12,6 +12,8 @@ from collections import defaultdict
 from ..core import overpass
 from ..core.geo import haversine_km
 from ..core.source import Source, SourceInfo
+from ..core.text import bi
+from ._licences import ODBL
 
 QUERY = overpass.korea_query('way["waterway"="river"]["name"](area.kr);out geom qt;', timeout_s=180)
 FILE = "waterway_river_kr.json"
@@ -158,14 +160,18 @@ def rivers_from_ways(ways: list[dict], min_km: float = MIN_RIVER_KM) -> list[dic
 class OsmRivers(Source):
     info = SourceInfo(
         id="osm_rivers",
-        title="OpenStreetMap rivers of South Korea (waterway=river)",
+        title=bi("OpenStreetMap rivers of South Korea (waterway=river)", "OpenStreetMap 국내 하천 (waterway=river)"),
         publisher="OpenStreetMap contributors (via the Overpass API)",
         homepage="https://www.openstreetmap.org/",
-        license="ODbL 1.0. © OpenStreetMap contributors",
-        description="Centre lines of named rivers. Ways are merged by river name; rivers at least "
-        f"{MIN_RIVER_KM:g} km long inside South Korea are drawn, with a width that follows their mapped length. "
-        "Lengths are of the part mapped in the South, so rivers that rise in the North (임진강, 북한강) read shorter.",
-        used_for=["Rivers"],
+        license=ODBL,
+        description=bi(
+            "Centre lines of named rivers. Ways are merged by river name; rivers at least "
+            f"{MIN_RIVER_KM:g} km long inside South Korea are drawn, with a width that follows their mapped length. "
+            "Lengths are of the part mapped in the South, so rivers that rise in the North (임진강, 북한강) read shorter.",
+            f"이름이 있는 하천의 중심선입니다. 같은 이름의 선을 하나로 이었고 국내 구간이 {MIN_RIVER_KM:g} km 이상인 하천만 "
+            "그립니다. 폭은 그려진 길이에 따라 정합니다. 길이는 남쪽에 그려진 구간만 잰 것이어서 북쪽에서 발원하는 "
+            "하천(임진강, 북한강)은 실제보다 짧게 나옵니다."),
+        used_for=[bi("Rivers", "하천")],
     )
 
     def fetch(self, force=False):
@@ -178,7 +184,7 @@ class OsmRivers(Source):
         longest = ", ".join(f"{r['name']} {r['length_km']:.0f} km" for r in rivers[:5])
         print(f"    {len(ways)} named ways → {len(rivers)} rivers of {MIN_RIVER_KM:g} km or more; longest: {longest}")
         return {
-            "vintage": f"OpenStreetMap, data of {when}",
+            "vintage": bi(f"OpenStreetMap, data of {when}", f"OpenStreetMap, {when} 기준 자료"),
             "_files": [FILE],
             "rivers": rivers,
         }

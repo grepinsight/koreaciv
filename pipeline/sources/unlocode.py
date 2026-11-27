@@ -11,6 +11,7 @@ import csv
 import re
 
 from ..core.source import Source, SourceInfo
+from ..core.text import bi
 
 FILE = "code-list.csv"
 # The UNECE site refuses scripted downloads (HTTP 403), so the list comes from the Frictionless Data
@@ -34,13 +35,18 @@ def degrees(text: str) -> tuple[float, float] | None:
 class UnLocode(Source):
     info = SourceInfo(
         id="unlocode",
-        title="UN/LOCODE: code list of trade and transport locations (South Korean ports)",
+        title=bi("UN/LOCODE: code list of trade and transport locations (South Korean ports)",
+                 "UN/LOCODE: 무역 및 운송 지점 코드 목록 (국내 항만)"),
         publisher="UNECE (United Nations Economic Commission for Europe), via the datasets/un-locode mirror",
         homepage="https://unece.org/trade/uncefact/unlocode",
-        license="Public Domain Dedication and License (mirror); UN/LOCODE is published by UNECE for free use",
-        description="Names, codes and coordinates of South Korean locations with a port function. Coordinates "
-        "are to the minute of arc and mark the location, which for some ports is the town, not the quay.",
-        used_for=["Port positions"],
+        license=bi("Public Domain Dedication and License (mirror); UN/LOCODE is published by UNECE for free use",
+                   "Public Domain Dedication and License (미러). UN/LOCODE는 UNECE가 자유 이용 조건으로 공개합니다"),
+        description=bi(
+            "Names, codes and coordinates of South Korean locations with a port function. Coordinates "
+            "are to the minute of arc and mark the location, which for some ports is the town, not the quay.",
+            "항만 기능이 있는 국내 지점의 이름, 코드, 좌표입니다. 좌표는 분 단위이며 지점의 위치를 가리키는데, 일부 항만은 "
+            "부두가 아니라 시가지 위치입니다."),
+        used_for=[bi("Port positions", "항만 위치")],
     )
 
     def fetch(self, force=False):
@@ -56,4 +62,4 @@ class UnLocode(Source):
                 if at:
                     ports.append({"code": COUNTRY + row["Location"], "name": row["NameWoDiacritics"], "lon": at[0], "lat": at[1]})
         print(f"    {len(ports)} South Korean port locations with a coordinate")
-        return {"vintage": "UN/LOCODE (datasets/un-locode mirror, as downloaded)", "_files": [FILE], "ports": ports}
+        return {"vintage": bi("UN/LOCODE (datasets/un-locode mirror, as downloaded)", "UN/LOCODE (datasets/un-locode 미러, 내려받은 시점 기준)"), "_files": [FILE], "ports": ports}
