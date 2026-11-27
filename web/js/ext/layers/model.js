@@ -18,30 +18,23 @@ import { metroSpill } from "../../render/art/city.js";
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 /**
- * What each wonder looks like, by wonders.json id: the motif names a sprite in render/art/sites.js WONDER_MOTIFS.
- * Picked by hand from what the site is (a canyon, a forest, a statue, …); ids not listed get a generic motif for
- * their kind (see sites.js drawWonder).
+ * What a World Heritage site looks like, by wonders.json id (whs-<World Heritage number>): the motif names a sprite in
+ * render/art/sites.js. Picked by hand from what the site is: burial mounds for the royal tombs, the Gaya tumuli
+ * and the dolmens, a peak for the volcanic island, a shore for the tidal flats, carved rock for the petroglyphs. Every
+ * other site is a palace, shrine, temple, fortress, academy or village, drawn as a tiled-roof hall.
  */
 export const WONDER_MOTIF_BY_ID = {
-  // national parks and park units
-  "nps-GRCA": "canyon", "nps-ZION": "canyon",
-  "nps-ROMO": "peak", "nps-GLAC": "peak", "nps-GRTE": "peak", "nps-YOSE": "peak",
-  "nps-GRSM": "forest", "nps-OLYM": "forest", "nps-ACAD": "forest", "nps-CUVA": "forest", "nps-INDU": "forest",
-  "nps-JOTR": "desert",
-  "nps-YELL": "geyser", "nps-HOSP": "geyser",
-  "nps-JEFF": "arch", "nps-MALL": "obelisk",
-  "nps-GOGA": "bridge", "nps-GATE": "coast", "nps-GUIS": "coast",
-  "nps-LAKE": "dam",
-  // landmarks
-  "nps-STLI": "statue", "nhl-66000808": "mission", "nhl-84003872": "gantry", "nhl-66000899": "mound",
-  "nhl-66000496": "adobe", "nhl-87002652": "ballpark", "nps-INDE": "brickhall", "nhl-66000826": "rotunda",
-  "nps-MORU": "carved", "nhl-66000377": "quarter", "nps-WRBR": "flight", "nps-GOSP": "spike",
+  "whs-977": "mound", "whs-1319": "mound", "whs-1666": "mound",
+  "whs-1264": "peak", "whs-1591": "coast", "whs-1740": "carved",
 };
 const UNI_MOTIFS = ["hall", "redhall", "spire"];
+const PARK_MOTIFS = ["peak", "forest"];
 
 export function wonderMotif(x) {
   const m = WONDER_MOTIF_BY_ID[x?.id];
   if (m) return m;
+  if (x?.rule === "world_heritage") return "pavilion";
+  if (x?.rule === "national_park") return x.metrics?.coastal ? "coast" : PARK_MOTIFS[hashStr(x.id) % PARK_MOTIFS.length];
   if (x?.kind === "university") return UNI_MOTIFS[hashStr(x.id) % 3];
   return null; // drawWonder falls back to a generic motif by kind and variant
 }
@@ -55,12 +48,12 @@ const RING = ring(0.52), CITY_RING = ring(0.64);
 // Zoom rules (hex radius in css px) and sizes (css px), per site kind. Exported for the gallery and the docs.
 export const SITE_RULES = {
   port: {
-    minRpx: (p) => (p.rank <= 12 ? 10 : p.rank <= 50 ? 22 : 40),
+    minRpx: (tier) => [10, 14, 22][tier],
     size: (tier, Rpx) => clamp(Rpx * [1.0, 0.86, 0.72][tier], 13, [66, 58, 50][tier]),
   },
   airport: {
-    minRpx: (tier) => [10, 15, 22, 36, 36][tier],
-    size: (tier, Rpx) => clamp(Rpx * [1.0, 0.86, 0.72, 0.62, 0.62][tier], 12, [62, 54, 46, 40, 40][tier]),
+    minRpx: (tier) => [10, 14, 22][tier],
+    size: (tier, Rpx) => clamp(Rpx * [1.0, 0.86, 0.72][tier], 12, [62, 54, 46][tier]),
   },
   fort: {
     minRpx: (f) => (f.tier === "major" ? 8 : f.tier === "base" ? 22 : 40),
@@ -83,10 +76,10 @@ export function createModel(w) {
     m.data[name] = data || null;
     if (name === "infrastructure") {
       m.net = data ? prepareNetwork(w, data) : null;
-      m.ports = (data?.ports || []).filter(okCell(w)).map((p) => ({
-        kind: "port", data: p, cell: p.cell, tier: portTier(p), prio: 300 + (p.rank || 999),
-        minRpx: SITE_RULES.port.minRpx(p), pref: waterAngle(w, p),
-      }));
+      m.ports = (data?.ports || []).filter(okCell(w)).map((p) => {
+        const tier = portTier(p);
+        return { kind: "port", data: p, cell: p.cell, tier, prio: 300 + (p.rank || 999), minRpx: SITE_RULES.port.minRpx(tier), pref: waterAngle(w, p) };
+      });
       m.airports = (data?.airports || []).filter(okCell(w)).map((a, k) => {
         const tier = airportTier(a);
         return { kind: "airport", data: a, cell: a.cell, tier, prio: 400 + tier * 1000 + k, minRpx: SITE_RULES.airport.minRpx(tier), pref: towards(w, a, 30) };

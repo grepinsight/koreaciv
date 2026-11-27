@@ -422,6 +422,35 @@ const RAW = {
       T(rrect(20.2, 9.6, 2.4, 4.8, 0.6)),
     ],
   },
+  // an oil drum with a bolt cut out of it: oil burnt for power, as opposed to r-oil (a derrick: oil in the ground)
+  'r-oil_plant': {
+    bg: '#4a3626',
+    paths: [F(rrect(5.2, 3.2, 13.6, 17.8, 2.6) + BOLT(0, -0.9, 0.9)), D('M5.2 7.6h13.6M5.2 16.6h13.6', 1.1)],
+  },
+  // three swells: a tidal barrage runs on the rise and fall of the sea
+  'r-tidal': {
+    bg: '#1f6b66',
+    paths: [
+      TS('M1.8 7.6c2.4-2.6 4.4-2.6 6.8 0s4.4 2.6 6.8 0 4.4-2.6 6.8 0', 2),
+      S('M1.8 13.4c2.4-2.6 4.4-2.6 6.8 0s4.4 2.6 6.8 0 4.4-2.6 6.8 0', 2.4),
+      S('M1.8 19.2c2.4-2.6 4.4-2.6 6.8 0s4.4 2.6 6.8 0 4.4-2.6 6.8 0', 2.4),
+    ],
+  },
+  'r-biomass': {
+    bg: '#3f6b2a',
+    paths: [
+      F('M12 2C5.6 5.4 3.6 11.4 5.8 18c5.6 1.6 11.2-.6 13.4-6.4C20.6 7.4 17.8 3.6 12 2Z' + BOLT(0, -2.2, 0.72)),
+      S('M5.8 18l-2.6 3.8', 2),
+    ],
+  },
+  'r-waste': {
+    bg: '#4a5560',
+    paths: [
+      F('M5.8 8h12.4l-1.3 13.6H7.1Z' + BOLT(0, 1.8, 0.7)),
+      T(rrect(4.4, 4.8, 15.2, 2.2, 0.6)),
+      F('M9.6 2.6h4.8v2.2H9.6Z'),
+    ],
+  },
 
   // ---- resources (extraction)
   'r-coal_mine': {
@@ -804,13 +833,14 @@ const RAW = {
       D('M3.6 15.6h3M3.6 18.4h3M17.4 15.6h3M17.4 18.4h3', 1.1),
     ],
   },
+  // a tiled-roof hall on a stone terrace: palaces, shrines, temples and academies make up most Korean World Heritage
   'w-landmark': {
     bg: '#6a4a1c',
     paths: [
-      T(rrect(3.4, 20.4, 17.2, 2.2, 0.5)),
-      F('M10.2 18.8L11 4.2 12 2.2l1 2 .8 14.6Z'),
-      F(rrect(6.6, 18.4, 10.8, 2.6, 0.5)),
-      D('M12.4 5.2l.5 12.4', 0.9),
+      T(rrect(2.6, 19.4, 18.8, 2.6, 0.5)),
+      F('M1.4 11.2c2.8-.6 4.6-2 5.6-5.4h10c1 3.4 2.8 4.8 5.6 5.4v1.6H1.4Z' + rrect(6.2, 3.6, 11.6, 1.9, 0.4)),
+      F('M4.8 13.8H7v5.6H4.8Z' + 'M10.9 13.8h2.2v5.6h-2.2Z' + 'M17 13.8h2.2v5.6H17Z'),
+      D('M8.6 7.4l-.9 3.6M12 7.4V11M15.4 7.4l.9 3.6', 0.9),
     ],
   },
 

@@ -1,4 +1,4 @@
-// Energy & Resources advisor: the mapped power sites, mines and oil & gas plays.
+// Energy advisor: the mapped power plants of South Korea by fuel and by 시도, beside the published national capacity.
 import { esc, fin } from "../core/util.js";
 import { fmtValue, mw, int, count3 } from "../core/fmt.js";
 import { barList, shareBar, stackedBars, sizeLegend } from "../core/charts.js";
@@ -8,11 +8,9 @@ import { frameBox, focusPoint } from "../core/frame.js";
 import { glyph } from "../../../ui/icon.js";
 
 const GROUPS = [
-  { id: "thermal", label: "Power plants", types: ["nuclear", "coal_plant", "gas_plant", "geothermal"] },
-  { id: "water", label: "Hydro", types: ["hydro", "pumped_storage"] },
-  { id: "renew", label: "Wind, solar & batteries", types: ["wind", "solar", "battery"] },
-  { id: "mines", label: "Mines", types: ["coal_mine", "gold", "copper", "iron", "silver", "platinum", "molybdenum", "lead_zinc", "rare_earths", "uranium"] },
-  { id: "plays", label: "Oil & gas plays", types: ["oil", "gas"] },
+  { id: "thermal", label: "Nuclear & thermal", types: ["nuclear", "coal_plant", "gas_plant", "oil_plant"] },
+  { id: "water", label: "Hydro & tidal", types: ["hydro", "pumped_storage", "tidal"] },
+  { id: "renew", label: "Wind, solar & biomass", types: ["wind", "solar", "biomass", "waste"] },
 ];
 
 export function mount(ctx) {
@@ -43,14 +41,17 @@ export function mount(ctx) {
   const totalMW = mwTypes.reduce((a, t) => a + (nat[t.id]?.value || 0), 0);
   const sites = mwTypes.reduce((a, t) => a + (nat[t.id]?.count || 0), 0);
   const top = el.appendChild(document.createElement("div"));
+  const published = res.summary?.published || {};
+  const pubYear = res.summary?.published_year;
+  const pubTotal = published[pubYear];
   top.innerHTML = tiles([
     { label: "Mapped power", value: mw(totalMW), sub: `${int(sites)} sites` },
-    { label: "Mines", value: int(groups.find((g) => g.id === "mines")?.types.reduce((a, t) => a + (nat[t]?.count || 0), 0) || 0), sub: "above size thresholds" },
-    { label: "Shale plays", value: int((nat.oil?.count || 0) + (nat.gas?.count || 0)), sub: "oil & gas hexes" },
+    { label: "National capacity", value: fin(pubTotal) ? mw(pubTotal) : "–", sub: fin(pubTotal) ? `published, end of ${pubYear}` : "not published in this build" },
+    { label: "Nuclear", value: mw(nat.nuclear?.value || 0), sub: `${int(nat.nuclear?.count || 0)} sites, current units` },
   ]) + `<p class="adv-callout">${esc(res.summary?.note || "Totals of the mapped sites only.")}</p>`;
 
   // --- national mix ---------------------------------------------------------------------------------------------
-  const mixBody = section(el, { title: "The national power mix", kicker: "Mapped sites above thresholds", note: "Capacity of the power sites on the map, by type. Small plants are not mapped, so this is <b>not</b> the country's total generating capacity: it shows where the large sites are and what they run on." });
+  const mixBody = section(el, { title: "The national power mix", kicker: "Mapped sites above thresholds", note: "Capacity of the power sites on the map, by type. Small plants are not mapped and the plant list stops at about 2019 (nuclear is current), so this is <b>not</b> the country's total generating capacity: it shows where the large sites are and what they run on." });
   const mixParts = mwTypes.map((t) => ({ key: t.id, label: t.name, value: nat[t.id]?.value || 0, color: t.color, text: mw(nat[t.id]?.value), icon: glyph(t, 14) })).sort((a, b) => b.value - a.value);
   const mixHover = (p) => {
     if (!p) { link.hover(null); bubbles.setSelected(null); return; }
@@ -76,7 +77,7 @@ export function mount(ctx) {
     label: "Resource types",
     items: groups.flatMap((g) => g.types.map((t) => {
       const ty = typeById.get(t);
-      return { key: t, label: ty.name.replace(/ \(shale play\)/, ""), color: ty.color, icon: glyph(ty, 13), count: nat[t]?.count ?? null };
+      return { key: t, label: ty.name, color: ty.color, icon: glyph(ty, 13), count: nat[t]?.count ?? null };
     })),
     onChange: (on) => { st.on = on; apply(); },
   });
@@ -94,14 +95,12 @@ export function mount(ctx) {
   });
   const slider = document.createElement("div");
   slider.className = "adv-slider";
-  slider.innerHTML = `<label><span>Minimum size</span><input type="range" min="0" max="3000" step="100" value="0" aria-label="Minimum power-site capacity in MW"><b>Any size</b></label>
-    <p class="adv-note adv-min-note" hidden>Mines and oil &amp; gas plays are hidden while a minimum is set: they are not measured in MW.</p>`;
+  slider.innerHTML = `<label><span>Minimum size</span><input type="range" min="0" max="3000" step="100" value="0" aria-label="Minimum power-site capacity in MW"><b>Any size</b></label>`;
   fBody.appendChild(slider);
   const range = slider.querySelector("input");
   range.addEventListener("input", () => {
     st.min = +range.value;
     slider.querySelector("b").textContent = st.min ? `≥ ${int(st.min)} MW` : "Any size";
-    slider.querySelector(".adv-min-note").hidden = !st.min;
     apply();
   });
   const stateChip = document.createElement("div");
@@ -116,13 +115,13 @@ export function mount(ctx) {
   const sizeSort = (r) => (isMW(r.type) && fin(r.value) ? r.value : null);
   const table = createTable(tBody, {
     caption: "Mapped resource sites",
-    search: "Search sites, states, operators",
-    searchText: (r) => `${r.name} ${r.state || ""} ${r.detail || ""} ${typeById.get(r.type)?.name || ""}`,
+    search: "Search sites, 시도, operators",
+    searchText: (r) => `${r.name} ${r.place || r.state || ""} ${r.detail || ""} ${typeById.get(r.type)?.name || ""}`,
     rank: true,
     columns: [
       { key: "name", label: "Site", align: "l", width: "minmax(0,1.7fr)", value: (r) => r.name, html: (r) => `<span class="ic">${glyph(typeById.get(r.type), 13)}</span>${esc(r.name)}` },
-      { key: "type", label: "Type", align: "l", width: "minmax(0,1fr)", value: (r) => typeById.get(r.type)?.name, text: (r) => typeById.get(r.type)?.name.replace(/ \(shale play\)/, "") || r.type },
-      { key: "state", label: "State", align: "l", width: "46px", value: (r) => r.state, text: (r) => r.state || "–" },
+      { key: "type", label: "Type", align: "l", width: "minmax(0,1fr)", value: (r) => typeById.get(r.type)?.name, text: (r) => typeById.get(r.type)?.name || r.type },
+      { key: "state", label: "Where", align: "l", width: "minmax(0,.9fr)", value: (r) => r.place || r.state, text: (r) => r.place || r.state || "–" },
       { key: "value", label: "Size", width: "minmax(0,.95fr)", value: sizeSort, text: (r) => sizeText(r), title: "Sort by capacity (MW; other units sort last)" },
     ],
     rows: [],
@@ -135,27 +134,22 @@ export function mount(ctx) {
     onClick: (r) => flyTo(r),
   });
   function sizeText(r) {
-    const t = typeById.get(r.type);
     if (!fin(r.value)) return "–";
-    if (t?.unit === "MW") return mw(r.value);
-    if (t?.unit === "employees") return `${int(r.value)} staff`;
-    if (/tons/.test(t?.unit || "")) return `${count3(r.value)} t/yr`;
-    if (/km/.test(t?.unit || "")) return `${count3(r.value)} km²`;
-    return fmtValue("float", r.value);
+    return typeById.get(r.type)?.unit === "MW" ? mw(r.value) : fmtValue("float", r.value);
   }
   function flyTo(r) {
     focusPoint(app, r.x, r.y, Math.min(app.cam.maxScale, Math.max(app.cam.scale, (app.cam.fitScale || 1) * 3.2)));
   }
 
   // --- per state ------------------------------------------------------------------------------------------------
-  const sBody = section(el, { title: "Power by state", note: "Mapped capacity per state, by type. Click a state to filter everything to it; click it again to clear." });
+  const sBody = section(el, { title: "Power by 시도", note: "Mapped capacity per 시도, by type. Click a 시도 to filter everything to it; click it again to clear." });
   const stateRows = states
     .map((s, i) => ({ key: s.abbr, label: s.name, idx: i, parts: s.energy?.by_type || {}, total: s.energy?.total || 0, text: mw(s.energy?.total) }))
     .filter((r) => r.total > 0)
     .sort((a, b) => b.total - a.total);
   const stacks = stackedBars(sBody, {
     rows: stateRows, keys: mwTypes.map((t) => ({ key: t.id, label: t.name, color: t.color })), fmt: (v) => mw(v),
-    ariaLabel: "Mapped power capacity by state",
+    ariaLabel: "Mapped power capacity by 시도",
     onHover: (x) => {
       if (!x) return link.hover(null);
       const sIdx = x.row.idx;
@@ -173,25 +167,27 @@ export function mount(ctx) {
     const ty = typeById.get(t);
     const s = nat[t] || {};
     const src = data.source(ty.source);
-    const total = fin(s.value) ? (ty.unit === "MW" ? mw(s.value) : `${count3(s.value)} ${ty.unit}`) : ty.unit === "km² play area" ? "areas not additive" : "";
+    const total = fin(s.value) ? (ty.unit === "MW" ? mw(s.value) : `${count3(s.value)} ${ty.unit}`) : "";
     return `<div class="adv-explain" style="--cc:${esc(ty.color)}"><span class="ic">${glyph(ty, 22)}</span><div>
       <b>${esc(ty.name)}</b> <span class="sub">${int(s.count || 0)} mapped${total ? ` · ${esc(total)}` : ""} · measured in ${esc(ty.unit)}</span>
       <p>${esc(ty.description)}</p><span class="src">Source: ${esc(src ? `${src.title} (${src.vintage || src.publisher})` : ty.source)}</span></div></div>`;
   }).join("")}`).join("");
 
-  el.insertAdjacentHTML("beforeend", sourcesHtml(data, ["eia_860m", "eia_coal", "msha_mines", "eia_shale_plays"], [
-    "Only sites above each type's threshold are mapped (e.g. gas plants of 1,500 MW or more, wind clustered per hex at 500 MW or more), so totals are <b>not</b> state or national capacity.",
-    "Capacity is nameplate-style net summer capacity (MW), not how much electricity a site produces: a 1,000 MW solar farm generates far less in a year than a 1,000 MW nuclear plant.",
-    "Mines are sized by employees (MSHA) or coal output (EIA); oil and gas plays by area. These units cannot be added to MW.",
-    "A site counts in the state its operator files it under; a few border sites sit in a hex another state owns.",
-  ]));
+  const pubLine = Object.keys(published).sort().map((y) => `${mw(published[y])} at the end of ${y}`).join(", ");
+  el.insertAdjacentHTML("beforeend", sourcesHtml(data, res.sources || [], [
+    "Only hexes above each type's floor are mapped (for example gas plants where a hex totals 500 MW or more), so totals are <b>not</b> a 시도's or the nation's capacity.",
+    pubLine ? `Published national capacity: ${esc(pubLine)} (전력거래소). The mapped ${esc(mw(totalMW))} is what the plant list holds above the floors.` : "",
+    "Capacity is installed capacity (MW), not how much electricity a site produces: a 1,000 MW solar farm generates far less in a year than a 1,000 MW nuclear plant.",
+    "Nuclear sites use the regulator's current unit list. Every other plant comes from a database that stops at about 2019: plants opened or closed since are not reflected, and most solar and wind farms are missing.",
+    esc(res.notes || ""),
+  ].filter(Boolean)));
 
   // --- map ------------------------------------------------------------------------------------------------------
   const bubbles = ctx.bubbles("sites", {
     rMax: 24,
     tip: (b) => {
       const it = b.it, t = typeById.get(it.type);
-      return `<b>${esc(it.name)}</b><br>${esc(t.name)} · <b>${esc(mw(it.value))}</b>${it.state ? ` · ${esc(it.state)}` : ""}${it.detail ? `<br><span class="sub">${esc(it.detail)}</span>` : ""}`;
+      return `<b>${esc(it.name)}</b><br>${esc(t.name)} · <b>${esc(mw(it.value))}</b>${it.place || it.state ? ` · ${esc(it.place || it.state)}` : ""}${it.detail ? `<br><span class="sub">${esc(it.detail)}</span>` : ""}`;
     },
     onHover: (b) => table.setHot(b ? b.key : null),
     onClick: (b) => { table.setHot(b.key); flyTo(b.it); },
@@ -223,7 +219,7 @@ export function mount(ctx) {
     const sIdx = st.state ? stateIdx.get(st.state) : null;
     link.base({ dimOthers: true, states: sIdx != null ? new Set([sIdx]) : undefined });
     stateChip.innerHTML = st.state
-      ? `<span class="adv-fchip">State: <b>${esc(states[sIdx]?.name || st.state)}</b> · ${int(vis.length)} sites<button type="button" data-clear-state aria-label="Clear the state filter">✕</button></span>`
+      ? `<span class="adv-fchip">시도: <b>${esc(states[sIdx]?.name || st.state)}</b> · ${int(vis.length)} sites<button type="button" data-clear-state aria-label="Clear the 시도 filter">✕</button></span>`
       : "";
     const r = (v) => 24 * Math.sqrt(v / vMax);
     legendBox.innerHTML = sizeLegend([250, 1000, 4000].filter((v) => v <= vMax * 1.2), r, (v) => `${int(v)} MW`, "Circle area = capacity");

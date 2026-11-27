@@ -1,5 +1,6 @@
 // Static map layers for the map art, as factories over a model (model.js) and a switch state, so the app
-// (index.js) and the art gallery (web/dev/gallery.js) draw exactly the same thing.
+// (index.js) and the art gallery (web/dev/gallery.js) draw exactly the same thing. index.js registers the layers
+// Korea has data for (roads, rail, protected, hubs, wonders, plates).
 //
 //   makeLayers(model, on, {tips}) → [layer, …]   on = {roads, rail, hubs, military, wonders, trade} (booleans, read live)
 //
@@ -91,7 +92,7 @@ export function makeLayers(model, on, { tips = {}, app = null } = {}) {
     list: (Rpx) => visibleSites(m, "hubs", [...m.ports, ...m.airports], Rpx),
     draw(ctx, vp, w, o) {
       drawSites(ctx, vp, o, hubs.list(o.Rpx), (it, size) => {
-        if (it.kind === "port") drawPort(ctx, it.x, it.y, size, { tier: it.tier, type: it.data.type });
+        if (it.kind === "port") drawPort(ctx, it.x, it.y, size, { tier: it.tier });
         else drawAirport(ctx, it.x, it.y, size, { tier: it.tier });
       });
     },

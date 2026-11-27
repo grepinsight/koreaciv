@@ -6,14 +6,14 @@
 //     a road with exactly two links of its class is a smooth quadratic curve through the centre, so a run of links
 //     reads as one winding road rather than a zigzag; junctions and dead ends are straight spokes. Rail sharing a link
 //     with a road is shifted to one side so the two read as parallel lines.
-//   * Ports and airports are small painted glyphs (sprites, sized in css px by zoom and by rank / hub class).
+//   * Ports and airports are small painted glyphs (sprites, sized in css px by zoom and by the tier the data gives).
 //   * Trade routes are dashed caravan arcs between the two anchor cities (the ends of trade.json `path`), weighted by
 //     value and coloured by the dominant mode, with a cart / boat / barrel marker at the middle. Static: no animation.
 //
 // Exports
 //   prepareNetwork(w, infra) → net                     once per data load
 //   drawRoads(ctx, net, vp, o) / drawRail(ctx, net, vp, o)   world transform (km), o = the static-layer options
-//   ROAD_MIN_RPX, MAJOR_MIN_RPX, RAIL2_MIN_RPX           zoom thresholds (hex radius in css px)
+//   ROAD_MIN_RPX, MAJOR_MIN_RPX                          zoom thresholds (hex radius in css px)
 //   portTier(port), drawPort(ctx, x, y, sizeKm, opts), drawAirport(ctx, x, y, sizeKm, opts)   (any transform)
 //   prepareRoutes(w, trade) → routes; drawTradeRoutes(ctx, routes, vp, o); hitRoute(routes, x, y, Rpx, s)
 //   MODE_STYLE                                          per FAF mode: colour, dash, marker kind, label
@@ -26,9 +26,8 @@ const TILE_KM = 300;
 const DIR_COS = [0, 1, 2, 3, 4, 5].map((d) => Math.cos((d * Math.PI) / 3));
 const DIR_SIN = [0, 1, 2, 3, 4, 5].map((d) => Math.sin((d * Math.PI) / 3));
 
-export const ROAD_MIN_RPX = 10; // Interstates and main-line rail from the region view ("mid") in
-export const MAJOR_MIN_RPX = 18; // major highways and secondary rail once hexes are big enough to read them
-export const RAIL2_MIN_RPX = 18;
+export const ROAD_MIN_RPX = 10; // expressways and all rail from the region view ("mid") in
+export const MAJOR_MIN_RPX = 18; // national highways once hexes are big enough to read them
 const DETAIL_RPX = 30; // cobbles, centre dashes, sleepers
 
 // --- network geometry ----------------------------------------------------------------------------------------------
@@ -94,7 +93,7 @@ function buildPieces(w, links, classes, offsetOf = null) {
 
 /**
  * infrastructure.json → {roads: tiles, rail: tiles, roadLinks: Set, ports, airports, counts}.
- * Road classes: 0 Interstate, 1 major highway. Rail tiers: 0 main, 1 secondary.
+ * Road classes: 0 expressway, 1 national highway. Rail classes: 0 high-speed rail, 1 railway.
  */
 export function prepareNetwork(w, infra) {
   const roads = Array.isArray(infra?.roads) ? infra.roads : [];
@@ -132,7 +131,7 @@ export function roadWidths(Rpx) {
   return { inter: clamp(Rpx * 0.095, 1.7, 9), major: clamp(Rpx * 0.06, 1.1, 5.5) };
 }
 
-/** Paved Interstates (stone kerbs, pale paving, cobble joints when close) and dirt-track major highways. */
+/** Paved expressways (stone kerbs, pale paving, cobble joints when close) and packed-earth national highways. */
 export function drawRoads(ctx, net, vp, o) {
   if (!net || o.Rpx < ROAD_MIN_RPX) return;
   const s = vp.s, Rpx = o.Rpx;
@@ -144,7 +143,7 @@ export function drawRoads(ctx, net, vp, o) {
   ctx.lineJoin = "round";
   const a0 = ctx.globalAlpha;
   ctx.globalAlpha = a0 * fade;
-  // Major highways: a packed-earth track with a darker rut edge.
+  // National highways: a packed-earth track with a darker rut edge.
   if (Rpx >= MAJOR_MIN_RPX) {
     ctx.strokeStyle = "rgba(74,56,34,.55)";
     ctx.lineWidth = (major + 1.4) / s;
@@ -160,7 +159,7 @@ export function drawRoads(ctx, net, vp, o) {
       ctx.setLineDash([]);
     }
   }
-  // Interstates: dark stone kerb, pale paving, then (close) a cobble rhythm and a faint crown line.
+  // Expressways: dark stone kerb, pale paving, then (close) a cobble rhythm and a faint crown line.
   ctx.strokeStyle = "rgba(52,40,26,.8)";
   ctx.lineWidth = (inter + 2.2) / s;
   strokeAll(ctx, tiles, 0);
@@ -185,7 +184,11 @@ export function drawRoads(ctx, net, vp, o) {
   ctx.globalAlpha = a0;
 }
 
-/** Railroads: a ballast bed, sleepers (near), a steel line with a bright edge. Secondary lines thinner, nearer. */
+/**
+ * Railways (class 1): a ballast bed, sleepers (near) and a steel line. High-speed rail (class 0) is drawn over them
+ * as a different thing: a wide white bed with a blue line and no sleepers, the look of a slab-track viaduct, so the
+ * 고속선 can be told from an ordinary line at any zoom.
+ */
 export function drawRail(ctx, net, vp, o) {
   if (!net || o.Rpx < ROAD_MIN_RPX) return;
   const s = vp.s, Rpx = o.Rpx;
@@ -195,37 +198,56 @@ export function drawRail(ctx, net, vp, o) {
   const a0 = ctx.globalAlpha;
   ctx.globalAlpha = a0 * fade;
   ctx.lineJoin = "round";
-  const tiers = Rpx >= RAIL2_MIN_RPX ? [1, 0] : [0];
-  for (const tier of tiers) {
-    const k = tier === 0 ? 1 : 0.72;
-    const tie = clamp(Rpx * 0.11, 2.6, 9) * k; // sleeper length (css px)
-    const steel = clamp(Rpx * 0.022, 0.9, 2.4) * k;
-    // ballast bed: a pale casing, so the line reads on dark forest as well as on pale plains
-    ctx.lineCap = "round";
-    ctx.strokeStyle = Rpx >= 16 ? "rgba(168,154,132,.55)" : "rgba(226,214,190,.5)";
-    ctx.lineWidth = (Rpx >= 16 ? tie + 1 : steel + 2.6) / s;
-    strokeAll(ctx, tiles, tier);
-    if (Rpx >= 16) {
-      // sleepers: a dashed line as wide as a sleeper is long
-      ctx.lineCap = "butt";
-      ctx.strokeStyle = tier === 0 ? "#4a3424" : "rgba(74,52,36,.85)";
-      ctx.lineWidth = tie / s;
-      const gap = clamp(Rpx * 0.06, 2.2, 6);
-      ctx.setLineDash([Math.max(0.9, gap * 0.45) / s, gap / s]);
-      strokeAll(ctx, tiles, tier);
-      ctx.setLineDash([]);
-    }
-    ctx.lineCap = "round";
-    ctx.strokeStyle = "#2a2522";
-    ctx.lineWidth = (steel + (Rpx >= 16 ? 0 : 0.5)) / s;
-    strokeAll(ctx, tiles, tier);
-    if (Rpx >= DETAIL_RPX) {
-      ctx.strokeStyle = "rgba(210,214,222,.7)";
-      ctx.lineWidth = Math.max(0.5, steel * 0.35) / s;
-      strokeAll(ctx, tiles, tier);
-    }
+  const near = Rpx >= 16;
+
+  const tie = clamp(Rpx * 0.09, 2.4, 7.5); // sleeper length (css px)
+  const steel = clamp(Rpx * 0.02, 0.9, 2.2);
+  // ballast bed: a pale casing, so the line reads on dark forest as well as on pale plains
+  ctx.lineCap = "round";
+  ctx.strokeStyle = near ? "rgba(168,154,132,.55)" : "rgba(226,214,190,.5)";
+  ctx.lineWidth = (near ? tie + 1 : steel + 2.6) / s;
+  strokeAll(ctx, tiles, 1);
+  if (near) {
+    // sleepers: a dashed line as wide as a sleeper is long
+    ctx.lineCap = "butt";
+    ctx.strokeStyle = "#4a3424";
+    ctx.lineWidth = tie / s;
+    const gap = clamp(Rpx * 0.06, 2.2, 6);
+    ctx.setLineDash([Math.max(0.9, gap * 0.45) / s, gap / s]);
+    strokeAll(ctx, tiles, 1);
+    ctx.setLineDash([]);
+  }
+  ctx.lineCap = "round";
+  ctx.strokeStyle = "#2a2522";
+  ctx.lineWidth = (steel + (near ? 0 : 0.5)) / s;
+  strokeAll(ctx, tiles, 1);
+
+  const { bed, line } = highSpeedWidths(Rpx);
+  ctx.strokeStyle = "rgba(24,32,58,.85)";
+  ctx.lineWidth = (bed + 1.6) / s;
+  strokeAll(ctx, tiles, 0);
+  ctx.strokeStyle = "#f4f6fb";
+  ctx.lineWidth = bed / s;
+  strokeAll(ctx, tiles, 0);
+  ctx.strokeStyle = HIGH_SPEED_BLUE;
+  ctx.lineWidth = line / s;
+  strokeAll(ctx, tiles, 0);
+  if (Rpx >= DETAIL_RPX) {
+    // close up: the blue line breaks into train-length dashes
+    ctx.lineCap = "butt";
+    ctx.strokeStyle = "#f4f6fb";
+    ctx.lineWidth = line * 0.4 / s;
+    ctx.setLineDash([line * 2.4 / s, line * 2.4 / s]);
+    strokeAll(ctx, tiles, 0);
+    ctx.setLineDash([]);
   }
   ctx.globalAlpha = a0;
+}
+
+export const HIGH_SPEED_BLUE = "#2f5fd0";
+/** High-speed rail widths in css px at a zoom (exported for the legend / gallery). */
+export function highSpeedWidths(Rpx) {
+  return { bed: clamp(Rpx * 0.085, 2.6, 8), line: clamp(Rpx * 0.04, 1.2, 3.6) };
 }
 
 // --- shared sprite helpers -------------------------------------------------------------------------------------------
@@ -255,11 +277,8 @@ function inkStroke(g, upx, wPx = 1.1, col = "rgba(28,20,10,.9)") {
 
 // --- ports ----------------------------------------------------------------------------------------------------------
 
-/** 0: 100M+ short tons, 1: 25–100M, 2: under 25M (the research's tonnage tiers). */
-export function portTier(p) {
-  const t = p?.tons;
-  return t == null ? 2 : t >= 1e8 ? 0 : t >= 2.5e7 ? 1 : 2;
-}
+/** The port's tier index in infrastructure.json `port_tiers` (0 major, 1 large, 2 port); the data sets it. */
+export const portTier = (p) => (Number.isInteger(p?.tier) ? p.tier : 2);
 
 /**
  * A harbour: timber quay on the water line, a gantry crane (big ports) or a derrick (small ones), and containers
@@ -365,9 +384,8 @@ function paintPort(g, upx, tier, river) {
 
 // --- airports -------------------------------------------------------------------------------------------------------
 
-const HUB_ORDER = { L: 0, M: 1, S: 2, N: 3 };
-/** 0 large hub … 3 nonhub, 4 cargo-only (no FAA hub class). */
-export const airportTier = (a) => (a?.hub && HUB_ORDER[a.hub] != null ? HUB_ORDER[a.hub] : 4);
+/** The airport's tier index in infrastructure.json `airport_tiers` (0 hub, 1 major, 2 regional); the data sets it. */
+export const airportTier = (a) => (Number.isInteger(a?.tier) ? a.tier : 2);
 
 /**
  * An airfield: a diagonal runway with threshold bars and centre dashes, a terminal and tower for hubs, a hangar for

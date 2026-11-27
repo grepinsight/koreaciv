@@ -1,28 +1,30 @@
-// Map-art extension: tile improvements (Interstates and major highways, railroads, ports, airports),
-// military forts and restricted ground, wonders and protected land, and freight trade routes, each as a static layer
-// drawn into the cached map (nothing animates; an idle map draws no frames), with a switch in the "Map" menu.
+// Map-art extension: tile improvements (expressways and national highways, railways and high-speed rail, ports,
+// airports) and wonders, each as a static layer drawn into the cached map (nothing animates; an idle map draws no
+// frames), with a switch in the "Map" menu.
 //
-// Data: infrastructure.json, military.json, wonders.json and trade.json (loaded eagerly by main.js right after the
-// first frame; app.loadData returns the same promise). A missing file (null) leaves its layers off and their switches
-// out of the menu. Defaults: roads, rail, ports & airports, military and wonders on (roads, rail and hubs only from the region
-// view in: see each layer's minRpx), trade routes off.
+// Data: infrastructure.json and wonders.json (loaded eagerly by main.js right after the first frame; app.loadData
+// returns the same promise). A missing file (null) leaves its layers off and their switches out of the menu.
+// Defaults: everything on (roads, rail and hubs only from the region view in: see each layer's minRpx).
+//
+// layers.js and model.js can also draw military sites and trade routes. Korea has no data for either (no builder
+// writes military.json or trade.json), so those layers are not registered here and have no switch.
 import { createModel } from "./model.js";
 import { makeLayers } from "./layers.js";
 import { tips } from "./tips.js";
 
 const TOGGLES = [
-  { id: "roads", data: "infrastructure", label: "Roads", icon: "t-road", def: true, title: "Expressways and major highways, as map art", layers: ["roads"] },
-  { id: "rail", data: "infrastructure", label: "Railroads", icon: "t-rail", def: true, title: "Main and secondary rail lines, as map art", layers: ["rail"] },
-  { id: "hubs", data: "infrastructure", label: "Ports & airports", icon: "d-harbor", def: true, title: "The busiest ports by tonnage and the main airports", layers: ["hubs"] },
-  { id: "military", data: "military", label: "Military", icon: "m-army", def: true, title: "Military installations as forts, the largest ranges as restricted ground", layers: ["forts", "restricted", "plates"] },
-  { id: "wonders", data: "wonders", label: "Wonders", icon: "w-landmark", def: true, title: "Most-visited parks, top universities and landmarks", layers: ["wonders", "protected", "plates"] },
-  { id: "trade", data: "trade", label: "Trade routes", icon: "t-trade", def: false, title: "The largest freight flows between regions", layers: ["trade"] },
+  { id: "roads", data: "infrastructure", label: "Roads", icon: "t-road", def: true, title: "Expressways (고속도로) and national highways (국도), from OpenStreetMap" },
+  { id: "rail", data: "infrastructure", label: "Railways", icon: "t-rail", def: true, title: "Main-line railways and the high-speed lines (KTX, SRT), from OpenStreetMap" },
+  { id: "hubs", data: "infrastructure", label: "Ports & airports", icon: "d-harbor", def: true, title: "Trade ports by cargo and airports by passengers" },
+  { id: "wonders", data: "wonders", label: "Wonders", icon: "w-landmark", def: true, title: "Most-visited national parks, World Heritage sites and the largest universities" },
 ];
+const DATA_FILES = ["infrastructure", "wonders"];
+const LAYER_IDS = new Set(["roads", "rail", "protected", "hubs", "wonders", "plates"]);
 
 export function install(app) {
   const model = createModel(app.w);
   const on = Object.fromEntries(TOGGLES.map((t) => [t.id, t.def]));
-  const layers = makeLayers(model, on, { tips, app });
+  const layers = makeLayers(model, on, { tips, app }).filter((l) => LAYER_IDS.has(l.id));
   for (const l of layers) app.registerStaticLayer(l);
 
   // A switch appears once its data file is known to exist: a layer with nothing to draw gets no switch.
@@ -41,7 +43,7 @@ export function install(app) {
     model.setData(name, data);
     app.requestDraw();
   };
-  for (const name of ["infrastructure", "military", "wonders", "trade"]) {
+  for (const name of DATA_FILES) {
     if (app.data[name] !== undefined) apply(name, app.data[name]);
     else app.loadData(name).then((d) => apply(name, d), (err) => console.warn(`map layers: ${name} failed to load`, err));
   }

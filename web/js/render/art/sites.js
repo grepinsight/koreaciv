@@ -468,9 +468,9 @@ export function drawProtected(ctx, sets, vp, o) {
 // --- wonders --------------------------------------------------------------------------------------------------------
 
 export const WONDER_KINDS = {
-  natural: { name: "Natural wonder", ring: "#8fd07a", base: "#3f6a34", icon: "w-park" },
-  university: { name: "Great university", ring: "#8fb8ec", base: "#2c4a78", icon: "w-university" },
-  landmark: { name: "Landmark", ring: "#ecc46a", base: "#6a4a1c", icon: "w-landmark" },
+  natural: { name: "National park", ring: "#8fd07a", base: "#3f6a34", icon: "w-park" },
+  university: { name: "University", ring: "#8fb8ec", base: "#2c4a78", icon: "w-university" },
+  landmark: { name: "World Heritage site", ring: "#ecc46a", base: "#6a4a1c", icon: "w-landmark" },
 };
 
 /**
@@ -480,16 +480,16 @@ export const WONDER_KINDS = {
 export const WONDER_MOTIFS = {
   natural: ["peak", "canyon", "forest", "desert", "geyser", "coast", "bridge", "dam", "arch", "obelisk"],
   university: ["hall", "redhall", "spire"],
-  landmark: ["statue", "mission", "gantry", "mound", "adobe", "ballpark", "brickhall", "rotunda", "carved", "quarter", "flight", "spike", "dam", "obelisk", "arch", "memorial"],
+  landmark: ["pavilion", "statue", "mission", "gantry", "mound", "adobe", "ballpark", "brickhall", "rotunda", "carved", "quarter", "flight", "spike", "dam", "obelisk", "arch", "memorial"],
 };
 export const MOTIF_LABELS = {
   peak: "Snow peak", canyon: "Canyon", forest: "Forest", desert: "Desert", geyser: "Hot springs & geysers", coast: "Coast & lighthouse",
   bridge: "Bridge", dam: "Dam", arch: "Steel arch", obelisk: "Obelisk", hall: "Domed hall", redhall: "Domed hall (red)",
   spire: "Bell tower", statue: "Statue", mission: "Mission", gantry: "Launch tower", mound: "Earth mound", adobe: "Pueblo",
   ballpark: "Ballpark", brickhall: "Brick hall", rotunda: "Rotunda", carved: "Carved mountain", quarter: "Old quarter",
-  flight: "First flight", spike: "Golden spike", memorial: "Memorial arch",
+  flight: "First flight", spike: "Golden spike", memorial: "Memorial arch", pavilion: "Tiled-roof hall",
 };
-const FALLBACK = { natural: ["peak", "forest", "canyon"], university: ["hall", "redhall", "spire"], landmark: ["obelisk", "memorial", "rotunda"] };
+const FALLBACK = { natural: ["peak", "forest", "peak"], university: ["hall", "redhall", "spire"], landmark: ["pavilion", "pavilion", "pavilion"] };
 
 /**
  * A wonder tile: a raised round plinth with a gold rim (the wonder "seal"), and the wonder itself on top, drawn from
@@ -992,6 +992,46 @@ function paintMission(g, upx) {
   for (const x of [-0.3, -0.24, 0.2, 0.26]) g.fillRect(x, -0.22, 0.04, 0.58);
 }
 
+/** A Korean hall (전각): stone terrace, red pillars, green eaves board, and a grey tiled hip-and-gable roof with upturned corners. */
+function paintPavilion(g, upx) {
+  // stone terrace (월대)
+  poly(g, [-0.86, 0.36, -0.8, 0.2, 0.8, 0.2, 0.86, 0.36]);
+  fillInk(g, upx, "#cfc6b2", 1);
+  // wall: pale panels behind red pillars
+  g.beginPath();
+  g.rect(-0.62, -0.24, 1.24, 0.44);
+  fillInk(g, upx, "#e9dcc0", 1);
+  g.fillStyle = "#a8382c";
+  for (const x of [-0.62, -0.32, -0.04, 0.24, 0.54]) g.fillRect(x, -0.24, 0.08, 0.44);
+  // doors
+  g.fillStyle = "#5a3a22";
+  g.fillRect(-0.2, -0.1, 0.4, 0.3);
+  // eaves board in dancheong green
+  g.fillStyle = "#3f7a5a";
+  g.fillRect(-0.7, -0.32, 1.4, 0.1);
+  // roof: wide eaves that curl up at the corners, a ridge on top
+  g.beginPath();
+  g.moveTo(-1.02, -0.36);
+  g.quadraticCurveTo(-0.84, -0.3, -0.7, -0.3);
+  g.lineTo(0.7, -0.3);
+  g.quadraticCurveTo(0.84, -0.3, 1.02, -0.36);
+  g.quadraticCurveTo(0.7, -0.5, 0.5, -0.86);
+  g.lineTo(-0.5, -0.86);
+  g.quadraticCurveTo(-0.7, -0.5, -1.02, -0.36);
+  g.closePath();
+  fillInk(g, upx, "#5d6470", 1.1);
+  // tile rows
+  g.strokeStyle = "rgba(20,24,30,.45)";
+  g.lineWidth = 0.8 / upx;
+  g.beginPath();
+  for (let k = -3; k <= 3; k++) { g.moveTo(k * 0.13, -0.84); g.lineTo(k * 0.21, -0.32); }
+  g.stroke();
+  // ridge
+  g.beginPath();
+  g.rect(-0.54, -0.93, 1.08, 0.09);
+  fillInk(g, upx, "#3f444e", 0.9);
+}
+
 function paintGantry(g, upx) {
   // pad
   poly(g, [-0.8, 0.36, -0.7, 0.2, 0.7, 0.2, 0.8, 0.36]);
@@ -1264,7 +1304,7 @@ const MOTIF_PAINT = {
   spire: (g, upx) => paintUniversity(g, upx, 2),
   statue: paintStatue, mission: paintMission, gantry: paintGantry, mound: paintMound, adobe: paintAdobe,
   ballpark: paintBallpark, brickhall: paintBrickHall, carved: paintCarved, quarter: paintQuarter, flight: paintFlight,
-  spike: paintSpike,
+  spike: paintSpike, pavilion: paintPavilion,
 };
 
 // --- plaques --------------------------------------------------------------------------------------------------------
