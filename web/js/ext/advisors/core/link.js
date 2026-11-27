@@ -8,6 +8,7 @@
 import { fin, withAlpha } from "./util.js";
 import { mapArea, frameBox, frameIfHidden } from "./frame.js";
 import { SANS } from "../../../fonts.js";
+import { tr } from "./words.js";
 
 const HOVER_COLOR = "#fff3c4";
 const GOLD = "#ffd36a";
@@ -130,7 +131,7 @@ export function createLinker(app) {
       ctx.stroke();
       ctx.fill();
       ctx.restore();
-      label(ctx, `${t.label} (off screen)`, ax, ay + (cy > ay ? -18 : 18), area);
+      label(ctx, tr("advisors.link_off_screen", { name: t.label }), ax, ay + (cy > ay ? -18 : 18), area);
     }
     ctx.restore();
   }

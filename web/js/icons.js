@@ -1,4 +1,4 @@
-// icons.js — single-source vector icon set for canvas and DOM.
+// icons.js: single-source vector icon set for canvas and DOM.
 //
 // Every icon is drawn in a 24x24 box as one or more SVG path strings. Filled
 // paths use the even-odd rule, so a sub-path inside another one cuts a hole
@@ -64,7 +64,7 @@ function gear(cx, cy, teeth, rOut, rIn, hole) {
   return poly(pts) + circle(cx, cy, hole);
 }
 
-/** Star polygon with n points, outer radius r, inner radius r·inner (first point straight up). */
+/** Star polygon with n points, outer radius r, inner radius r×inner (first point straight up). */
 function star(cx, cy, r, inner = 0.45, n = 5) {
   const pts = [];
   for (let k = 0; k < n * 2; k++) {

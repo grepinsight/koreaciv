@@ -91,7 +91,7 @@ const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h
  * Returns {set, focus(cell), landColor(key), dispose(), animates()}.
  */
 // The border glows and marches for a short while after a city opens, then rests on a still frame, so an idle map
-// draws nothing. The pulse period is 2π·520 ms; the animation stops one period plus a little in, where the pulse is
+// draws nothing. The pulse period is 2π×520 ms; the animation stops one period plus a little in, where the pulse is
 // 0.6 again (the still / reduced-motion value).
 const ANIM_MS = Math.round(520 * (2 * Math.PI + Math.asin(0.2))); // ≈ 3.37 s
 

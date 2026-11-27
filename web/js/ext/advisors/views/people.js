@@ -6,6 +6,7 @@ import { createScatter } from "../core/scatter.js";
 import { section, tiles, segmented, mapPicker, frameBtn, sourcesHtml, topBy } from "../core/view.js";
 import { rowsHighlight } from "../core/data.js";
 import { growthLens } from "../core/lenses.js";
+import { tr } from "../core/words.js";
 
 const METRO_MIN = 100000;
 
@@ -16,9 +17,9 @@ export function mount(ctx) {
   const yrs = n.growth_years || [];
 
   el.insertAdjacentHTML("beforeend", tiles([
-    { label: "Residents", value: count3(n.population), sub: data.vintage },
-    { label: `Growth ${yrs.join("–")}`, value: signedPct(n.growth, 2), sub: "registered residents" },
-    { label: "Cities", value: int(metros.rows.length), sub: counties ? `${int(counties.rows.length)} 시군구` : "" },
+    { label: tr("advisors.people_residents"), value: count3(n.population), sub: data.vintage },
+    { label: tr("advisors.people_growth", { yrs: yrs.join("–") }), value: signedPct(n.growth, 2), sub: tr("advisors.people_registered_residents") },
+    { label: tr("advisors.people_cities"), value: int(metros.rows.length), sub: counties ? tr("advisors.people_n_counties", { rows: int(counties.rows.length) }) : "" },
   ]));
 
   // --- the map: growth by default, so the map tells the same story as the first chart ---------------------------
@@ -30,16 +31,16 @@ export function mount(ctx) {
   const picker = mapPicker(ctx, mapRow, {
     value: "growth",
     options: [
-      { value: "growth", label: "Growth", lens: () => growthLens(data, gLevel) },
-      ...(counties ? [lensOpt("density", "Density", "density"), lensOpt("elderly", "Aged 65+", "elderly"), lensOpt("extinction_risk", "Extinction risk", "extinction_risk"), lensOpt("fertility", "Fertility", "fertility")] : []),
-      { value: "terrain", label: "Terrain", lens: () => null },
+      { value: "growth", label: tr("advisors.people_growth_2"), lens: () => growthLens(data, gLevel) },
+      ...(counties ? [lensOpt("density", tr("advisors.people_density"), "density"), lensOpt("elderly", tr("advisors.people_aged_65"), "elderly"), lensOpt("extinction_risk", tr("advisors.people_extinction_risk"), "extinction_risk"), lensOpt("fertility", tr("advisors.people_fertility"), "fertility")] : []),
+      { value: "terrain", label: tr("advisors.people_terrain"), lens: () => null },
     ],
   });
 
   // --- growth ---------------------------------------------------------------------------------------------------
-  const gBody = section(el, { title: "Who is growing, who is shrinking", note: `Change in registered residents ${yrs.join("–")} (행정안전부), on today's borders. Cities of ${count3(METRO_MIN)}+ people.` });
+  const gBody = section(el, { title: tr("advisors.people_who_is_growing_who"), note: tr("advisors.people_change_in_registered_residents", { yrs: yrs.join("–"), metro_min: count3(METRO_MIN) }) });
   const gHost = document.createElement("div");
-  segmented(gBody, { label: "Areas", value: gLevel, options: [{ value: "metros", label: "Cities" }, { value: "states", label: "시도" }], onChange: (v) => { gLevel = v; drawGrowth(); if (picker.value === "growth") picker.refresh(); } });
+  segmented(gBody, { label: tr("advisors.people_areas"), value: gLevel, options: [{ value: "metros", label: tr("advisors.people_cities") }, { value: "states", label: tr("common.term_state") }], onChange: (v) => { gLevel = v; drawGrowth(); if (picker.value === "growth") picker.refresh(); } });
   gBody.appendChild(gHost);
   function drawGrowth() {
     gHost.innerHTML = "";
@@ -54,30 +55,30 @@ export function mount(ctx) {
       onHover: (r) => link.hover(r ? rowsHighlight(lv, [r.row]) : null),
       onClick: (r) => lv.focus(r.row),
     };
-    gHost.insertAdjacentHTML("beforeend", `<h4 class="adv-h4">Fastest growing</h4>`);
-    barList(gHost, { ...opts, rows: mk(fast), ariaLabel: "Fastest growing" });
-    gHost.insertAdjacentHTML("beforeend", `<h4 class="adv-h4">${slow.every((x) => x.v < 0) ? "Shrinking" : "Slowest growing"}</h4>`);
-    barList(gHost, { ...opts, rows: mk(slow), ariaLabel: "Slowest growing" });
+    gHost.insertAdjacentHTML("beforeend", `<h4 class="adv-h4">${tr("advisors.people_fastest_growing")}</h4>`);
+    barList(gHost, { ...opts, rows: mk(fast), ariaLabel: tr("advisors.people_fastest_growing") });
+    gHost.insertAdjacentHTML("beforeend", `<h4 class="adv-h4">${slow.every((x) => x.v < 0) ? tr("advisors.people_shrinking") : tr("advisors.people_slowest_growing")}</h4>`);
+    barList(gHost, { ...opts, rows: mk(slow), ariaLabel: tr("advisors.people_slowest_growing") });
   }
   drawGrowth();
 
   if (!counties) {
-    el.insertAdjacentHTML("beforeend", `<p class="adv-empty pad">counties.json is not built, so the 시군구 charts are missing.</p>`);
+    el.insertAdjacentHTML("beforeend", `<p class="adv-empty pad">${tr("advisors.counties_missing")}</p>`);
     el.insertAdjacentHTML("beforeend", sourcesHtml(data, ["mois_population"], []));
     return {};
   }
 
   // --- density --------------------------------------------------------------------------------------------------
-  const dBody = section(el, { title: "How crowded", note: "시군구 by registered residents per km² (log scale). Switch to <i>people</i> to weight each 시군구 by its residents: most people live in the dense tail. Hover a bar to see those 시군구; click to keep them outlined." });
+  const dBody = section(el, { title: tr("advisors.people_how_crowded"), note: tr("advisors.people_crowded_note") });
   const dCtl = document.createElement("div");
   dCtl.className = "adv-row";
   dBody.appendChild(dCtl);
   let weighted = false, pinnedBin = null;
-  segmented(dCtl, { label: "Count", value: "counties", options: [{ value: "counties", label: "시군구" }, { value: "people", label: "People" }], onChange: (v) => { weighted = v === "people"; drawHist(); } });
+  segmented(dCtl, { label: tr("advisors.people_count"), value: "counties", options: [{ value: "counties", label: tr("common.term_county") }, { value: "people", label: tr("advisors.people_people") }], onChange: (v) => { weighted = v === "people"; drawHist(); } });
   const dLens = document.createElement("button");
   dLens.type = "button";
   dLens.className = "adv-mini";
-  dLens.textContent = "Colour the map by density";
+  dLens.textContent = tr("advisors.people_colour_the_map_by");
   dLens.addEventListener("click", () => picker.set("density"));
   dCtl.appendChild(dLens);
   const histHost = document.createElement("div");
@@ -95,16 +96,16 @@ export function mount(ctx) {
     const dom = [10, 30000];
     hist = histogram(histHost, {
       values: vals, log: true, bins: 30, domain: dom, weighted, height: 130,
-      fmt: (v) => fmtShort("float", v), unitLabel: "시군구", weightFmt: (w) => `${count3(w)} people`,
-      label: "Histogram of 시군구 population density",
+      fmt: (v) => fmtShort("float", v), unitLabel: tr("common.term_county"), weightFmt: (w) => `${count3(w)} people`,
+      label: tr("advisors.people_histogram_of_population_density"),
       colorOf: (_, t) => colorScale({ type: "seq", domain: [0, 1], ramp: densRamp })(t),
-      markers: [{ v: usDensity, label: "National average" }],
+      markers: [{ v: usDensity, label: tr("advisors.people_national_average") }],
       onHover: (bin) => link.hover(bin ? rowsHighlight(counties, bin.keys.map((k) => cByKey.get(k)), { dim: true }) : null),
       onClick: (bin) => {
         pinnedBin = pinnedBin === bin.i ? null : bin.i;
         const rows = pinnedBin != null ? bin.keys.map((k) => cByKey.get(k)) : [];
         link.base(rows.length ? rowsHighlight(counties, rows, { dim: true }) : null, { frame: rows.length > 1 });
-        binInfo.innerHTML = rows.length ? `<b>${int(rows.length)}</b> 시군구 of ${fmtShort("float", bin.x0)}–${fmtShort("float", bin.x1)} people/km² · ${count3(rows.reduce((a, r) => a + (r.v.population || 0), 0))} people ${frameBtn()}<button type="button" class="adv-mini" data-clear>Clear</button>` : "";
+        binInfo.innerHTML = rows.length ? `${tr("advisors.people_bin", { n: int(rows.length), lo: fmtShort("float", bin.x0), hi: fmtShort("float", bin.x1), pop: count3(rows.reduce((a, r) => a + (r.v.population || 0), 0)) })} ${frameBtn()}<button type="button" class="adv-mini" data-clear>${tr("advisors.clear")}</button>` : "";
       },
     });
   }
@@ -112,11 +113,11 @@ export function mount(ctx) {
   drawHist();
 
   // --- ageing and births ----------------------------------------------------------------------------------------
-  const aBody = section(el, { title: "Ageing and births", note: "Each dot is a 시군구: share aged 65 and over across, total fertility rate up, size = population, colour = density. Drag a rectangle to select 시군구; they light up on the map. Hover the map to find a 시군구 here." });
+  const aBody = section(el, { title: tr("advisors.people_ageing_and_births"), note: tr("advisors.people_each_dot_is_a") });
   const aCtl = document.createElement("div");
   aCtl.className = "adv-row";
   aBody.appendChild(aCtl);
-  aCtl.innerHTML = `<span class="adv-note">Colour the map by</span><button type="button" class="adv-mini" data-map="elderly">aged 65+</button><button type="button" class="adv-mini" data-map="fertility">fertility</button><button type="button" class="adv-mini" data-map="extinction_risk">extinction risk</button>`;
+  aCtl.innerHTML = `<span class="adv-note">${tr("advisors.people_colour_by")}</span><button type="button" class="adv-mini" data-map="elderly">${tr("advisors.people_by_elderly")}</button><button type="button" class="adv-mini" data-map="fertility">${tr("advisors.people_by_fertility")}</button><button type="button" class="adv-mini" data-map="extinction_risk">${tr("advisors.people_by_risk")}</button>`;
   aCtl.addEventListener("click", (e) => { const v = e.target.closest("[data-map]")?.dataset.map; if (v) picker.set(v); });
   const dDom = robustDomain(counties.rows.map((r) => r.v.density), 0.02, true) || [1, 2000];
   const dColor = colorScale({ type: "seq", domain: dDom, log: true, ramp: RAMPS.heat });
@@ -124,12 +125,12 @@ export function mount(ctx) {
   const scatter = createScatter(aBody, {
     height: 310,
     points: counties.rows.map((r) => ({ key: r.key, x: r.v.elderly, y: r.v.fertility, s: r.v.population, c: r.v.density, label: r.name, sub: r.sub, row: r })),
-    x: { label: "Aged 65+", fmt: (v) => fmtShort("pct", v) },
-    y: { label: "Fertility rate", fmt: (v) => v.toFixed(2) },
-    size: { label: "Population", fmt: count3, max: 14, min: 1.4 },
-    color: (c) => dColor(c), colorLabel: "Density", colorFmt: (v) => `${fmtValue("float", v)} /km²`,
+    x: { label: tr("advisors.people_aged_65"), fmt: (v) => fmtShort("pct", v) },
+    y: { label: tr("advisors.people_fertility_rate"), fmt: (v) => v.toFixed(2) },
+    size: { label: tr("advisors.people_population"), fmt: count3, max: 14, min: 1.4 },
+    color: (c) => dColor(c), colorLabel: tr("advisors.people_density"), colorFmt: (v) => `${fmtValue("float", v)} /km²`,
     labels: big,
-    refX: fin(medianOf(counties.rows, "elderly")) ? [{ v: medianOf(counties.rows, "elderly"), label: "median 시군구" }] : [],
+    refX: fin(medianOf(counties.rows, "elderly")) ? [{ v: medianOf(counties.rows, "elderly"), label: tr("advisors.people_median") }] : [],
     onHover: (p) => link.hover(p ? rowsHighlight(counties, [p.row]) : null),
     onClick: (p) => counties.focus(p.row),
     onBrush: (set) => {
@@ -138,22 +139,22 @@ export function mount(ctx) {
       selInfo.innerHTML = sel.length ? selSummary(sel) : "";
     },
   });
-  aBody.insertAdjacentHTML("beforeend", rampLegend({ ramp: RAMPS.heat, domain: dDom, log: true, fmt: (v) => fmtShort("float", v), label: "People per km²" }));
+  aBody.insertAdjacentHTML("beforeend", rampLegend({ ramp: RAMPS.heat, domain: dDom, log: true, fmt: (v) => fmtShort("float", v), label: tr("advisors.people_people_per_km") }));
   const selInfo = document.createElement("div");
   selInfo.className = "adv-brushinfo";
   aBody.appendChild(selInfo);
   function selSummary(sel) {
     const pop = sel.reduce((a, r) => a + (r.v.population || 0), 0);
     const top = [...sel].sort((a, b) => (b.v.population || 0) - (a.v.population || 0)).slice(0, 5);
-    return `<b>${int(sel.length)}</b> 시군구 · ${count3(pop)} people (${pct(pop / n.population)} of Korea)<br><span class="sub">Largest: ${top.map((r) => `${esc(r.name)}, ${esc(r.sub)}`).join(" · ")}</span> ${frameBtn()}<button type="button" class="adv-mini" data-clear>Clear</button>`;
+    return `${tr("advisors.people_sel", { n: int(sel.length), pop: count3(pop), share: pct(pop / n.population), list: top.map((r) => `${esc(r.name)} (${esc(r.sub)})`).join(", ") })} ${frameBtn()}<button type="button" class="adv-mini" data-clear>${tr("advisors.clear")}</button>`;
   }
   selInfo.addEventListener("click", (e) => { if (e.target.closest("[data-clear]")) { scatter.setSelected(null); link.base(null); selInfo.innerHTML = ""; } });
 
   el.insertAdjacentHTML("beforeend", sourcesHtml(data, ["mois_population", "kosis_births", "kr_boundaries"], [
-    "The growth map colours each city by its own change. Switch the chart to 시도 to colour every hex by its 시도.",
-    `Population and growth are registered residents (${esc(data.vintage)}): Korean nationals at their registered address. Foreign residents are not counted.`,
-    "The fertility rate of a small 군 moves with a few dozen births.",
-    ...(data.countiesOffMap ? [`${int(data.countiesOffMap)} of the smallest 구 are smaller than one hex, so selecting them outlines nothing on the map.`] : []),
+    tr("advisors.people_the_growth_map_colours"),
+    tr("advisors.people_population_and_growth_are", { vintage: esc(data.vintage) }),
+    tr("advisors.people_the_fertility_rate_of"),
+    ...(data.countiesOffMap ? [tr("advisors.people_of_the_smallest_are", { counties_off_map: int(data.countiesOffMap) })] : []),
   ]));
 
   return {

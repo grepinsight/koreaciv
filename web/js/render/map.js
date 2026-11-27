@@ -4,7 +4,7 @@
 //    offscreen cache and blits it.
 //  * drawOverlay(): hover and selection, drawn every frame on top.
 // `vp` is the static layer's viewport: {x0, y0, x1, y1} in km, `s` = css px per km, `dpr` = device pixel ratio.
-// World drawing uses transform dpr·s with the origin at (x0, y0); screen-space drawing uses dpr.
+// World drawing uses transform dpr×s with the origin at (x0, y0); screen-space drawing uses dpr.
 //
 // The tile ART lives in render/art/: terrain.js (cover + relief glyphs), city.js (city tiles, capital landmark)
 // and water.js (ocean texture, foam, lakes, rivers). This file orders the layers and draws the map furniture
@@ -656,7 +656,7 @@ const reducedMotion = (() => {
 })();
 
 // The selected state's border pulses for a short while after it is selected, then rests on a still frame, so an
-// idle map draws nothing. The pulse period is 2π·420 ms; the animation stops 1.5 periods in, where the pulse is
+// idle map draws nothing. The pulse period is 2π×420 ms; the animation stops 1.5 periods in, where the pulse is
 // back at 0.6 (the still / reduced-motion value), so the hand-off is seamless.
 const SELECT_ANIM_MS = Math.round(420 * (3 * Math.PI - Math.asin(0.2))); // ≈ 3.87 s
 let selAnim = { key: null, t0: 0 };

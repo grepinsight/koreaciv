@@ -8,6 +8,7 @@
 //   field = {key, label, format, unit, higher_is, source, description, lens?, group, derived?}
 import { fin, ratio } from "./util.js";
 import { frameBox } from "./frame.js";
+import { tr } from "./words.js";
 
 // 시군구 column → the lens of lenses.json that maps it.
 const COUNTY_LENS = {
@@ -27,7 +28,7 @@ const APPROX = new Set(ROLLUP.filter((k) => k !== "density"));
 const SUMS = [];
 const LAND_KEYS = ["forest", "crop", "pasture", "grass", "shrub", "wetland", "developed"];
 export const LAND_LABEL = {
-  forest: "Forest", crop: "Cropland", pasture: "Pasture", grass: "Grassland", shrub: "Scrub", wetland: "Wetland", developed: "Built-up",
+  get forest() { return tr("advisors.data_forest"); }, get crop() { return tr("advisors.data_cropland"); }, get pasture() { return tr("advisors.data_pasture"); }, get grass() { return tr("advisors.data_grassland"); }, get shrub() { return tr("advisors.data_scrub"); }, get wetland() { return tr("advisors.data_wetland"); }, get developed() { return tr("advisors.data_built_up"); },
 };
 export const LAND_COLOR = {
   forest: "#3f7a3a", crop: "#d2c457", pasture: "#93b852", grass: "#b9b06a", shrub: "#c9a874", wetland: "#4f9a86", developed: "#9a8f9e",
@@ -67,14 +68,14 @@ export function buildData(app) {
   const countyVintage = counties?.vintage || "";
 
   // --- fields ---------------------------------------------------------------------------------------------------
-  const F = (key, label, format, o = {}) => ({ key, label, format, unit: o.unit || null, higher_is: o.higher_is || "neutral", source: o.source || "", description: o.description || "", lens: o.lens || null, group: o.group || "Economy", derived: !!o.derived });
+  const F = (key, label, format, o = {}) => ({ key, label, format, unit: o.unit || null, higher_is: o.higher_is || "neutral", source: o.source || "", description: o.description || "", lens: o.lens || null, group: o.group || tr("advisors.data_economy"), derived: !!o.derived });
   const econFields = () => [
-    F("population", "Population", "int", { unit: "people", source: "mois_population", group: "People", description: `Registered residents (${vintage}).`, lens: "density" }),
-    F("growth", "Growth", "signed", { unit: "population change", higher_is: "neutral", source: "mois_population", group: "People", description: `Change in registered residents ${(nat.growth_years || []).join("–")}, on today's borders.` }),
-    F("gdp", "GDP", "money", { unit: "won per year", source: "kosis_grdp", description: `${nation.gdp_vintage || "GRDP"}: gross regional domestic product in current prices, counted where the work is done.` }),
-    F("gdp_pc", "GDP per person", "krw", { unit: "won per resident", higher_is: "good", source: "kosis_grdp", description: "GRDP ÷ registered residents. Output is counted at the workplace and residents at home." }),
-    F("employed", "Workers", "int", { unit: "workers at establishments", source: "kosis_jobs", description: `People working at establishments, where the establishment is (${nation.jobs_vintage || "사업체노동실태현황"}).` }),
-    ...(nation.yields || []).filter((y) => !["usd", "krw"].includes(y.unit)).map((y) => F(`y_${y.key}`, `${y.label} workers`, "int", { unit: "workers", source: y.key === "food" ? "kosis_farm" : "kosis_jobs", group: "Yields", description: y.description })),
+    F("population", tr("advisors.data_population"), "int", { unit: "people", source: "mois_population", group: tr("advisors.data_people"), description: tr("advisors.data_registered_residents", { vintage }), lens: "density" }),
+    F("growth", tr("advisors.data_growth"), "signed", { unit: tr("advisors.data_population_change"), higher_is: "neutral", source: "mois_population", group: tr("advisors.data_people"), description: tr("advisors.data_change_in_registered_residents", { growth_years: (nat.growth_years || []).join("–") }) }),
+    F("gdp", "GDP", "money", { unit: tr("advisors.data_won_per_year"), source: "kosis_grdp", description: tr("advisors.data_gross_regional_domestic_product", { gdp_vintage: nation.gdp_vintage || "GRDP" }) }),
+    F("gdp_pc", tr("advisors.data_gdp_per_person"), "krw", { unit: tr("advisors.data_won_per_resident"), higher_is: "good", source: "kosis_grdp", description: tr("advisors.data_grdp_registered_residents_output") }),
+    F("employed", tr("advisors.data_workers"), "int", { unit: tr("advisors.data_workers_at_establishments"), source: "kosis_jobs", description: tr("advisors.data_people_working_at_establishments_3", { jobs_vintage: nation.jobs_vintage || tr("advisors.data_jobs_survey") }) }),
+    ...(nation.yields || []).filter((y) => !["usd", "krw"].includes(y.unit)).map((y) => F(`y_${y.key}`, `${y.label} workers`, "int", { unit: "workers", source: y.key === "food" ? "kosis_farm" : "kosis_jobs", group: tr("advisors.data_yields"), description: y.description })),
   ];
   const rollupFields = () => counties ? [...ROLLUP.map((k) => {
     const f = counties.fields.find((x) => x.key === k);
@@ -82,16 +83,16 @@ export function buildData(app) {
     const approx = APPROX.has(k);
     return F(k, f.label + (approx ? " ≈" : ""), f.format, {
       unit: f.unit, higher_is: f.higher_is, source: f.source || "", group: groupOf(k), lens: COUNTY_LENS[k],
-      description: k === "density" ? `Registered residents ÷ area, summed over member 시군구 (${countyVintage}).`
-        : `${f.description} Rolled up from 시군구 as a mean weighted by residents${approx ? " (an approximation: not weighted by the measure's own base)" : ""}.`,
+      description: k === "density" ? tr("advisors.data_registered_residents_area_summed", { county_vintage: countyVintage })
+        : tr("advisors.data_rolled_up_from_as", { description: f.description, approx: approx ? tr("advisors.data_an_approximation_not_weighted") : "" }),
       derived: true,
     });
   }), ...SUMS.flatMap(([n, p]) => {
     const fn = counties.fields.find((x) => x.key === n), fp = counties.fields.find((x) => x.key === p);
     if (!fn || !fp) return [];
     return [
-      F(n, fn.label, fn.format, { unit: fn.unit, source: fn.source, group: groupOf(n), description: `${fn.description} Summed over member 시군구 (${countyVintage}).`, derived: true }),
-      F(p, fp.label, fp.format, { unit: fp.unit, source: fp.source, group: groupOf(p), lens: COUNTY_LENS[p], description: `${fp.description} Summed counts over member 시군구 ÷ their summed bases (${countyVintage}).`, derived: true }),
+      F(n, fn.label, fn.format, { unit: fn.unit, source: fn.source, group: groupOf(n), description: tr("advisors.data_summed_over_member", { description: fn.description, county_vintage: countyVintage }), derived: true }),
+      F(p, fp.label, fp.format, { unit: fp.unit, source: fp.source, group: groupOf(p), lens: COUNTY_LENS[p], description: tr("advisors.data_summed_counts_over_member", { description: fp.description, county_vintage: countyVintage }), derived: true }),
     ];
   })].filter(Boolean) : [];
 
@@ -177,12 +178,12 @@ export function buildData(app) {
       energy_mw: s.energy ? s.energy.total : null,
     },
   }));
-  const landFields = LAND_KEYS.map((k) => F(`land_${k}`, LAND_LABEL[k], "pct", { unit: "share of land", source: "modis_landcover", group: "Land", description: `Share of the land in ${LAND_LABEL[k].toLowerCase()} (MODIS land cover, mean over the area's hexes).`, lens: k === "forest" ? "forest" : k === "developed" ? "developed" : null }));
-  const energyField = F("energy_mw", "Mapped power", "mw", { unit: "MW of mapped sites", source: "", group: "Energy", description: "Capacity of the power sites mapped as resources (each type above its size threshold): not the total generating capacity." });
+  const landFields = LAND_KEYS.map((k) => F(`land_${k}`, LAND_LABEL[k], "pct", { unit: tr("advisors.data_share_of_land"), source: "modis_landcover", group: tr("advisors.data_land"), description: tr("advisors.data_share_of_the_land", { land_label: LAND_LABEL[k].toLowerCase() }), lens: k === "forest" ? "forest" : k === "developed" ? "developed" : null }));
+  const energyField = F("energy_mw", tr("advisors.data_mapped_power"), "mw", { unit: tr("advisors.data_mw_of_mapped_sites"), source: "", group: tr("advisors.data_energy"), description: tr("advisors.data_capacity_of_the_power") });
   const states_ = makeLevel({
-    id: "states", label: "시도", noun: "시도",
+    id: "states", label: tr("common.term_state"), noun: tr("common.term_state"),
     rows: stateRows,
-    fields: [F("name", "시도", "text", { group: "Name" }), ...econFields(), ...rollupFields(), F("land_km2", "Area", "km2", { unit: "km²", source: "kr_boundaries", group: "Land", derived: true }), ...landFields, energyField],
+    fields: [F("name", tr("common.term_state"), "text", { group: tr("advisors.data_name") }), ...econFields(), ...rollupFields(), F("land_km2", tr("advisors.data_area"), "km2", { unit: "km²", source: "kr_boundaries", group: tr("advisors.data_land"), derived: true }), ...landFields, energyField],
     highlight: (rows) => ({ states: new Set(rows.map((r) => r.ref)) }),
     rowAtCell: (cell, byKey) => (owner[cell] >= 0 ? stateRows[owner[cell]] || null : null),
     focus: (row) => app.selectState(row.ref, { fly: true }),
@@ -193,15 +194,15 @@ export function buildData(app) {
   const metroRows = cities.map((c) => ({
     key: c.id, name: c.name, sub: (c.states || []).join("–"), level: "metros", ref: c,
     v: {
-      name: c.name, states: (c.states || []).join("–"), kind: (c.counties || []).length > 1 ? "특별시, 광역시" : c.metro === false ? "군" : "시",
+      name: c.name, states: (c.states || []).join("–"), kind: (c.counties || []).length > 1 ? tr("advisors.data_kind_metro") : c.metro === false ? "군" : "시",
       ...econValues(c), ...rolled(roll.metros, c.id), energy_mw: mwByMetro.get(c.id) ?? 0,
     },
   }));
   const metroByCity = new Map(metroRows.map((r) => [r.ref, r]));
   const metros = makeLevel({
-    id: "metros", label: "Cities", noun: "city",
+    id: "metros", label: tr("advisors.data_cities"), noun: "city",
     rows: metroRows,
-    fields: [F("name", "City", "text", { group: "Name" }), F("states", "시도", "text", { group: "Name" }), F("kind", "Type", "text", { group: "Name", description: "A 특별시, 광역시 or 세종 (one city made of its 구 and 군), a 시, or a 군." }), ...econFields(), ...rollupFields(), F("land_km2", "Area", "km2", { unit: "km²", source: "kr_boundaries", group: "Land", derived: true }), energyField],
+    fields: [F("name", tr("advisors.data_city"), "text", { group: tr("advisors.data_name") }), F("states", tr("common.term_state"), "text", { group: tr("advisors.data_name") }), F("kind", tr("advisors.data_type"), "text", { group: tr("advisors.data_name"), description: tr("advisors.data_a_or_one_city") }), ...econFields(), ...rollupFields(), F("land_km2", tr("advisors.data_area"), "km2", { unit: "km²", source: "kr_boundaries", group: tr("advisors.data_land"), derived: true }), energyField],
     highlight: (rows, o = {}) => {
       const cells = new Set();
       for (const r of rows) for (const c of r.ref.footprint || [r.ref.cell]) cells.add(c);
@@ -233,11 +234,11 @@ export function buildData(app) {
     // A 구 smaller than a hex owns no cell: counties.json `cell` (the hex under the centre of its residents) stands in.
     const cellsOfRow = (r) => countyCells.get(r.ref) || (Number.isInteger(r.v.cell) ? [r.v.cell] : []);
     const fields = counties.fields.filter((f) => f.key !== "cbsa" && f.key !== "geoid" && f.key !== "cell").map((f) => ({
-      ...F(f.key, f.key === "name" ? "시군구" : f.label, f.format, { unit: f.unit, higher_is: f.higher_is, source: f.source, description: f.description, lens: COUNTY_LENS[f.key], group: groupOf(f.key) }),
+      ...F(f.key, f.key === "name" ? tr("common.term_county") : f.label, f.format, { unit: f.unit, higher_is: f.higher_is, source: f.source, description: f.description, lens: COUNTY_LENS[f.key], group: groupOf(f.key) }),
     }));
-    fields.splice(2, 0, F("metro", "City", "text", { group: "Name", description: "The city the 시군구 belongs to: its 특별시 or 광역시, otherwise itself." }));
+    fields.splice(2, 0, F("metro", tr("advisors.data_city"), "text", { group: tr("advisors.data_name"), description: tr("advisors.data_the_city_the_belongs") }));
     counties_ = makeLevel({
-      id: "counties", label: "시군구", noun: "시군구",
+      id: "counties", label: tr("common.term_county"), noun: tr("common.term_county"),
       rows: countyRows, fields,
       highlight: (rows) => {
         const cells = new Set();
@@ -278,15 +279,15 @@ export function shortCounty(name) {
 }
 
 function groupOf(k) {
-  if (["population", "density", "growth", "elderly", "children", "extinction_risk", "fertility", "foreign"].includes(k)) return "People";
-  if (["income", "gdp", "gdp_per_capita"].includes(k)) return "Prosperity";
-  if (["bachelors", "professionals", "farmers"].includes(k)) return "Knowledge";
-  if (["transit", "car", "long_commute"].includes(k)) return "Daily life";
-  if (["forest", "farmland", "developed", "land_km2"].includes(k)) return "Land";
-  if (["name", "state", "metro"].includes(k)) return "Name";
-  if (["religious", "buddhist", "protestant", "catholic", "religion"].includes(k)) return "Faith";
-  if (k.startsWith("vote_") || k === "turnout") return "Politics";
-  return "Other";
+  if (["population", "density", "growth", "elderly", "children", "extinction_risk", "fertility", "foreign"].includes(k)) return tr("advisors.data_people");
+  if (["income", "gdp", "gdp_per_capita"].includes(k)) return tr("advisors.data_prosperity");
+  if (["bachelors", "professionals", "farmers"].includes(k)) return tr("advisors.data_knowledge");
+  if (["transit", "car", "long_commute"].includes(k)) return tr("advisors.data_daily_life");
+  if (["forest", "farmland", "developed", "land_km2"].includes(k)) return tr("advisors.data_land");
+  if (["name", "state", "metro"].includes(k)) return tr("advisors.data_name");
+  if (["religious", "buddhist", "protestant", "catholic", "religion"].includes(k)) return tr("advisors.data_faith");
+  if (k.startsWith("vote_") || k === "turnout") return tr("advisors.data_politics");
+  return tr("advisors.data_other");
 }
 
 function makeLevel(def) {
@@ -312,7 +313,7 @@ function makeLevel(def) {
 // --- fields from files that load on demand ------------------------------------------------------------------------
 // extendData(data, names) loads the named files (districts, citizens) through app.loadData and adds their
 // columns to the levels once per data model. Missing files (null) add nothing. Returns the loaded files by name.
-const F4 = (key, label, format, o = {}) => ({ key, label, format, unit: o.unit || null, higher_is: o.higher_is || "neutral", source: o.source || "", description: o.description || "", lens: o.lens || null, group: o.group || "Other", derived: !!o.derived });
+const F4 = (key, label, format, o = {}) => ({ key, label, format, unit: o.unit || null, higher_is: o.higher_is || "neutral", source: o.source || "", description: o.description || "", lens: o.lens || null, group: o.group || tr("advisors.data_other"), derived: !!o.derived });
 
 export async function extendData(data, names) {
   const app = data.app;
@@ -337,12 +338,12 @@ function extendDistricts(data, d) {
   const vint = d.vintage || "";
   const src = d.sources?.[0] || "";
   metros.addFields([
-    F4("city_type", "City type", "text", { source: src, group: "Districts", description: `The city's badge: named after its strongest district, by its speciality when one is at least 3× the national share of jobs (${vint}). Blank: no district passes (a diversified economy).` }),
-    F4("districts", "Districts", "text", { source: src, group: "Districts", description: `Industry districts the city qualifies for, strongest first. ${d.rule?.text || ""}` }),
-    F4("n_districts", "Number of districts", "int", { source: src, group: "Districts", description: "How many districts pass the rule (up to 5)." }),
-    F4("census_jobs", "Jobs (census)", "int", { unit: "jobs, where the establishment is", source: src, group: "Districts", description: `People working at establishments, every industry (${vint}). The full census, unlike the yearly survey behind the yields.` }),
-    F4("top_industry", "Most specialised industry", "text", { source: src, group: "Districts", description: "The industry (of those this project fetches) with the highest location quotient and at least 500 jobs." }),
-    F4("top_lq", "Its location quotient", "lq", { unit: "× the national share of jobs", source: src, group: "Districts", description: "Location quotient of the most specialised industry: its share of the city's jobs ÷ its share of the nation's jobs." }),
+    F4("city_type", tr("advisors.data_city_type"), "text", { source: src, group: tr("advisors.data_districts"), description: tr("advisors.data_the_city_s_badge", { vint }) }),
+    F4("districts", tr("advisors.data_districts"), "text", { source: src, group: tr("advisors.data_districts"), description: tr("advisors.data_industry_districts_the_city", { text: d.rule?.text || "" }) }),
+    F4("n_districts", tr("advisors.data_number_of_districts"), "int", { source: src, group: tr("advisors.data_districts"), description: tr("advisors.data_how_many_districts_pass") }),
+    F4("census_jobs", tr("advisors.data_jobs_census"), "int", { unit: tr("advisors.data_jobs_where_the_establishment"), source: src, group: tr("advisors.data_districts"), description: tr("advisors.data_people_working_at_establishments_2", { vint }) }),
+    F4("top_industry", tr("advisors.data_most_specialised_industry"), "text", { source: src, group: tr("advisors.data_districts"), description: tr("advisors.data_the_industry_of_those") }),
+    F4("top_lq", tr("advisors.data_its_location_quotient"), "lq", { unit: tr("advisors.data_the_national_share_of"), source: src, group: tr("advisors.data_districts"), description: tr("advisors.data_location_quotient_of_the") }),
   ]);
   for (const r of metros.rows) {
     const c = d.cities?.[r.key];
@@ -359,8 +360,8 @@ function extendDistricts(data, d) {
   // A file without 시군구 rows (or a 시군구 without districts) adds blanks, never zeros.
   if (counties && d.counties) {
     counties.addFields([
-      F4("districts", "Districts", "text", { source: src, group: "Districts", description: `Industry districts the 시군구 qualifies for, strongest first (${vint}). ${d.rule?.county_note || ""}` }),
-      F4("census_jobs", "Jobs (census)", "int", { unit: "jobs, where the establishment is", source: src, group: "Districts", description: `People working at establishments, every industry (${vint}).` }),
+      F4("districts", tr("advisors.data_districts"), "text", { source: src, group: tr("advisors.data_districts"), description: tr("advisors.data_industry_districts_the_qualifies", { vint, county_note: d.rule?.county_note || "" }) }),
+      F4("census_jobs", tr("advisors.data_jobs_census"), "int", { unit: tr("advisors.data_jobs_where_the_establishment"), source: src, group: tr("advisors.data_districts"), description: tr("advisors.data_people_working_at_establishments", { vint }) }),
     ]);
     for (const r of counties.rows) {
       const c = d.counties[r.key];
@@ -372,34 +373,34 @@ function extendDistricts(data, d) {
 
 // Citizens: a few telling shares of each row (the City View draws the whole mix as person icons).
 const CZ = [
-  ["workforce", "professional", "Managers & professionals"], ["workforce", "office", "Office workers"], ["workforce", "service_sales", "Service & sales workers"],
-  ["workforce", "farming", "Farm & fishery workers"], ["workforce", "craft", "Craft workers & machine operators"], ["workforce", "labourer", "Labourers"],
-  ["age", "child", "Children under 15"], ["age", "young", "Young adults 15–34"], ["age", "elder", "Elders 65+"],
-  ["commute", "car", "Drive to work"], ["commute", "transit", "Bus, subway or rail"], ["commute", "mixed", "Two or more means"], ["commute", "walk", "Walk to work"],
-  ["commute", "shuttle", "Company shuttle"],
-  ["education", "graduate", "Graduate school"],
-  ["religion", "none", "No religion"], ["religion", "protestant", "Protestant"], ["religion", "buddhist", "Buddhist"], ["religion", "catholic", "Catholic"],
+  ["workforce", "professional", "advisors.data_managers_professionals"], ["workforce", "office", "advisors.data_office_workers"], ["workforce", "service_sales", "advisors.data_service_sales_workers"],
+  ["workforce", "farming", "advisors.data_farm_fishery_workers"], ["workforce", "craft", "advisors.data_craft_workers_machine_operators"], ["workforce", "labourer", "advisors.data_labourers"],
+  ["age", "child", "advisors.data_children_under_15"], ["age", "young", "advisors.data_young_adults_15_34"], ["age", "elder", "advisors.data_elders_65"],
+  ["commute", "car", "advisors.data_drive_to_work"], ["commute", "transit", "advisors.data_bus_subway_or_rail"], ["commute", "mixed", "advisors.data_two_or_more_means"], ["commute", "walk", "advisors.data_walk_to_work"],
+  ["commute", "shuttle", "advisors.data_company_shuttle"],
+  ["education", "graduate", "advisors.data_graduate_school"],
+  ["religion", "none", "advisors.data_no_religion"], ["religion", "protestant", "advisors.data_protestant"], ["religion", "buddhist", "advisors.data_buddhist"], ["religion", "catholic", "advisors.data_catholic"],
 ];
 function extendCitizens(data, cz) {
   const { metros } = data.levels;
   const label = new Map(Object.entries(cz.groups || {}).flatMap(([row, list]) => list.map((g) => [`${row}.${g.key}`, g.label])));
   const rowDesc = cz.rows || {};
   const rowSrc = cz.row_sources || {};
-  const grp = { workforce: "Citizens: work", age: "Citizens: age", commute: "Citizens: commute", education: "Citizens: education", religion: "Citizens: religion" };
+  const grp = { workforce: tr("advisors.data_citizens_work"), age: tr("advisors.data_citizens_age"), commute: tr("advisors.data_citizens_commute"), education: tr("advisors.data_citizens_education"), religion: tr("advisors.data_citizens_religion") };
   metros.addFields([
-    ...CZ.map(([row, key, lbl]) => F4(`cz_${row}_${key}`, lbl, "pct", {
-      unit: "share of the row", source: rowSrc[row] || "", group: grp[row],
-      description: `${label.get(`${row}.${key}`) || lbl}: share of ${rowDesc[row] || row}. The city's own figure: its member 시군구 added up.${row === "commute" ? " Shares of people who travel to work, not of all residents." : ""}`,
+    ...CZ.map(([row, key, id]) => [row, key, tr(id)]).map(([row, key, lbl]) => F4(`cz_${row}_${key}`, lbl, "pct", {
+      unit: tr("advisors.data_share_of_the_row"), source: rowSrc[row] || "", group: grp[row],
+      description: tr("advisors.data_share_of_the_city", { lbl: label.get(`${row}.${key}`) || lbl, row_desc: rowDesc[row] || row, note: row === "commute" ? tr("advisors.data_shares_of_people_who") : "" }),
     })),
-    F4("cz_degree", "University or more (city)", "pct", { unit: "of people 15+", source: rowSrc.education || "", group: grp.education, description: `People aged 15 and over who went to a four-year university or graduate school: ${rowDesc.education || ""}. The city's own figure, unlike the 시군구 roll-up.` }),
-    F4("cz_specialist", "Most over-represented citizen", "text", { source: rowSrc.workforce || "", group: "Citizens", description: `The category most over-represented against the national share (at least 1.5×). ${cz.rule?.text || ""}` }),
+    F4("cz_degree", tr("advisors.data_university_or_more_city"), "pct", { unit: tr("advisors.data_of_people_15"), source: rowSrc.education || "", group: grp.education, description: tr("advisors.data_people_aged_15_and", { education: rowDesc.education || "" }) }),
+    F4("cz_specialist", tr("advisors.data_most_over_represented_citizen"), "text", { source: rowSrc.workforce || "", group: tr("advisors.data_citizens"), description: tr("advisors.data_the_category_most_over", { text: cz.rule?.text || "" }) }),
   ]);
   for (const r of metros.rows) {
     const c = cz.cities?.[r.key];
     for (const [row, key] of CZ) r.v[`cz_${row}_${key}`] = c?.[row]?.shares?.[key] ?? null;
     r.v.cz_degree = c?.education?.bachelors_plus ?? null;
     const sp = (c?.specialists || []).find((s) => s.ratio >= 1);
-    r.v.cz_specialist = sp ? `${label.get(`${sp.row}.${sp.key}`) || sp.key} ×${sp.ratio.toFixed(1)}${c.reliable === false ? " (small city: rough)" : ""}` : null;
+    r.v.cz_specialist = sp ? `${label.get(`${sp.row}.${sp.key}`) || sp.key} ×${sp.ratio.toFixed(1)}${c.reliable === false ? tr("advisors.data_small_city_rough") : ""}` : null;
   }
 }
 

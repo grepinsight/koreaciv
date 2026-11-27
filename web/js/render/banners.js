@@ -3,7 +3,7 @@
 //   ┌────────────┬────────────────────────────┬───┐
 //   │ 4.9M ▲    ›  ★ PHOENIX        +9.0%      │ ⚙ │   upper tier: bevelled bronze frame, state-coloured cap with
 //   └────────────┴────────────────────────────┴───┘   the population and a growth chevron (▲, ▲▲, ▼, ▼▼ or ◆ flat),
-//          └─ 🌾 12K · ⚙ 310K · 💰 420B · … ─┘           name in small caps, the most specialised industry as a medallion
+//          └─ 🌾 12K, ⚙ 310K, 💰 420B, … ─┘           name in small caps, the most specialised industry as a medallion
 //                        ▾                               lower tier (zoomed in, big cities only): the yield row
 //
 //        ╭──────────╮

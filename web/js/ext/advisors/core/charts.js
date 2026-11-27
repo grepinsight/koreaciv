@@ -9,6 +9,7 @@
 //   rampLegend / swatchLegend / sizeLegend → HTML strings
 // Every chart calls opts.onHover(item | null) and opts.onClick(item) and returns {setHot(key), el, ...}.
 import { esc, fin, clamp, scale, ticks, logTicks, rampColor } from "./util.js";
+import { tr } from "./words.js";
 
 /** Delegated hover / focus / click on [data-key] children. */
 function wire(root, find, { onHover, onClick }) {
@@ -62,12 +63,12 @@ export function barList(host, opts) {
     const neg = fin(r.value) && r.value < 0;
     const style = opts.diverging ? `${neg ? "right:50%" : "left:50%"};width:${wv.toFixed(2)}%` : `width:${wv.toFixed(2)}%`;
     const color = r.color ? `background:${esc(r.color)}` : "";
-    return `<button type="button" role="listitem" class="adv-bar${r.key === opts.selected ? " sel" : ""}" data-key="${esc(r.key)}" title="${esc([r.full || r.label, r.sub, r.text].filter(Boolean).join(" · "))}">
+    return `<button type="button" role="listitem" class="adv-bar${r.key === opts.selected ? " sel" : ""}" data-key="${esc(r.key)}" title="${esc([r.full || r.label, r.sub, r.text].filter(Boolean).join(", "))}">
       ${opts.rank ? `<span class="rk">${i + 1}</span>` : ""}${r.icon ? `<span class="ic" aria-hidden="true">${r.icon}</span>` : ""}
       <span class="lb">${esc(r.label)}${r.sub ? ` <span class="sub">${esc(r.sub)}</span>` : ""}</span>
       <span class="vl${r.tone ? " " + r.tone : ""}">${esc(r.text ?? "")}</span>
       <span class="tr"><i class="${neg ? "neg" : ""}${r.tone ? " " + r.tone : ""}" style="${style};${color}"></i></span></button>`;
-  }).join("") : `<p class="adv-empty">No data.</p>`;
+  }).join("") : `<p class="adv-empty">${tr("advisors.no_data")}</p>`;
   host.appendChild(root);
   const byKey = new Map(rows.map((r) => [String(r.key), r]));
   wire(root, (t) => byKey.get(t.dataset.key), opts);
@@ -105,7 +106,7 @@ export function stackedBars(host, opts) {
     return `<button type="button" role="listitem" class="adv-srow" data-key="${esc(r.key)}" aria-label="${esc(`${r.label}: ${r.text ?? ""}`)}">
       <span class="lb">${esc(r.label)}${r.sub ? ` <span class="sub">${esc(r.sub)}</span>` : ""}</span>
       <span class="st">${segs}</span><span class="vl">${esc(r.text ?? "")}</span></button>`;
-  }).join("") || `<p class="adv-empty">No data.</p>`;
+  }).join("") || `<p class="adv-empty">${tr("advisors.no_data")}</p>`;
   host.appendChild(root);
   const byKey = new Map(rows.map((r) => [String(r.key), r]));
   let lastPart = null;
@@ -197,7 +198,7 @@ export function histogram(host, opts) {
   const root = document.createElement("div");
   root.className = "adv-hist";
   host.appendChild(root);
-  if (!vals.length) { root.innerHTML = `<p class="adv-empty">No data.</p>`; return { el: root, setHot() {} }; }
+  if (!vals.length) { root.innerHTML = `<p class="adv-empty">${tr("advisors.no_data")}</p>`; return { el: root, setHot() {} }; }
   let [d0, d1] = opts.domain || [Math.min(...vals.map((d) => d.v)), Math.max(...vals.map((d) => d.v))];
   if (!(d1 > d0)) d1 = d0 + 1;
   const nb = opts.bins || 28;
@@ -217,7 +218,7 @@ export function histogram(host, opts) {
   const tk = opts.log ? logTicks(d0, d1) : ticks(d0, d1, 5);
   const fmt = opts.fmt || ((v) => String(v));
   const color = opts.color || "#c9a45c";
-  root.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.label || "Histogram")}">
+  root.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.label || tr("advisors.charts_histogram"))}">
     ${bins.map((bn) => {
       const v = opts.weighted ? bn.weight : bn.count;
       const h = (v / ymax) * (H - m.t - m.b);

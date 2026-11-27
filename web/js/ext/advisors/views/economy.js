@@ -8,6 +8,7 @@ import { section, tiles, segmented, selectBox, sourcesHtml, frameBtn } from "../
 import { rowsHighlight } from "../core/data.js";
 import { icon } from "../../../ui/icon.js";
 import { hasIcon } from "../../../icons.js";
+import { tr } from "../core/words.js";
 
 export const METRO_MIN = 100000;
 const short = (s) => String(s || "").replace(/\s*\(.*\)\s*$/, "");
@@ -25,20 +26,20 @@ export function mount(ctx) {
   // --- headline -------------------------------------------------------------------------------------------------
   const topInd = Object.entries(gdpInd).filter(([, v]) => fin(v)).sort((a, b) => b[1] - a[1])[0];
   el.insertAdjacentHTML("beforeend", tiles([
-    { label: `GDP ${n.gdp_year || ""}`, value: money(n.gdp), sub: "current prices" },
-    { label: "Per person", value: money(ratio(n.gdp, n.population)), sub: "GDP ÷ residents" },
-    { label: "Top industry", value: topInd ? short(nation.gdp_industries?.[topInd[0]] || topInd[0]) : "–", sub: topInd ? `${pct(topInd[1] / n.gdp)} of GDP` : "" },
+    { label: `GDP ${n.gdp_year || ""}`, value: money(n.gdp), sub: tr("advisors.economy_current_prices") },
+    { label: tr("advisors.economy_per_person"), value: money(ratio(n.gdp, n.population)), sub: tr("advisors.economy_gdp_residents") },
+    { label: tr("advisors.economy_top_industry"), value: topInd ? short(nation.gdp_industries?.[topInd[0]] || topInd[0]) : "–", sub: topInd ? tr("advisors.economy_of_gdp", { gdp: pct(topInd[1] / n.gdp) }) : "" },
   ]));
 
   // --- GDP by industry ------------------------------------------------------------------------------------------
   const stRows = data.levels.states.rows;
-  const indBody = section(el, { title: "GDP by industry", kicker: "South Korea", note: "Value added by each industry, where the work is done. Hover an industry to light up the 시도 where it is the biggest share of the economy; click it to rank the metros that specialise in it." });
+  const indBody = section(el, { title: tr("advisors.economy_gdp_by_industry"), kicker: tr("advisors.economy_south_korea"), note: tr("advisors.economy_value_added_by_each") });
   const indRows = Object.entries(gdpInd).filter(([, v]) => fin(v)).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({
     key: k, label: short(nation.gdp_industries?.[k] || k), full: nation.gdp_industries?.[k], value: v, text: money(v), sub: pct(v / n.gdp), icon: indIcon(k),
   }));
   const states = app.data.states || [];
   const indBars = barList(indBody, {
-    rows: indRows, ariaLabel: "GDP by industry",
+    rows: indRows, ariaLabel: tr("advisors.economy_gdp_by_industry"),
     onHover: (r) => {
       if (!r) return link.hover(null);
       const top = states.map((s, i) => ({ i, v: ratio(s.gdp_by_industry?.[r.key], s.gdp) })).filter((x) => fin(x.v)).sort((a, b) => b.v - a.v).slice(0, 8);
@@ -48,13 +49,13 @@ export function mount(ctx) {
   });
 
   // --- map: metro GDP circles -----------------------------------------------------------------------------------
-  const mapBody = section(el, { title: "City economies on the map", note: "Each circle is a city: its area is the city's GRDP, its colour GRDP per person. Hover a circle for numbers; click to open the city." });
+  const mapBody = section(el, { title: tr("advisors.economy_city_economies_on_the"), note: tr("advisors.economy_each_circle_is_a") });
   const ppDomain = robustDomain(rows.filter((r) => r.v.population >= 100000).map((r) => r.v.gdp_pc), 0.03, true) || [30000, 120000];
   const ppColor = colorScale({ type: "seq", domain: ppDomain, ramp: RAMPS.gold });
   const gMax = Math.max(...rows.map((r) => r.v.gdp || 0));
   const bubbles = ctx.bubbles("gdp", {
     rMax: 30, minR: 1.5, alpha: 0.6,
-    tip: (b) => `<b>${esc(b.row.name)}</b> <span class="sub">${esc(b.row.sub)}</span><br>GDP <b>${money(b.row.v.gdp)}</b> · per person <b>${money(b.row.v.gdp_pc)}</b><br>${count3(b.row.v.population)} people`,
+    tip: (b) => `<b>${esc(b.row.name)}</b> <span class="sub">${esc(b.row.sub)}</span><br>${tr("advisors.economy_tip", { gdp: money(b.row.v.gdp), pc: money(b.row.v.gdp_pc), pop: count3(b.row.v.population) })}`,
     onHover: (b) => { table.setHot(b ? b.key : null); scatter.setHot(b ? b.key : null); link.hover(b ? rowsHighlight(metros, [b.row]) : null); },
     onClick: (b) => app.selectCity(b.row.ref),
   });
@@ -62,38 +63,38 @@ export function mount(ctx) {
   bubbles.set(bubbleItems, { vMax: gMax });
   const showBubbles = document.createElement("label");
   showBubbles.className = "adv-check";
-  showBubbles.innerHTML = `<input type="checkbox" checked> Show GDP circles`;
+  showBubbles.innerHTML = `<input type="checkbox" checked> ${tr("advisors.economy_show_circles")}`;
   showBubbles.querySelector("input").addEventListener("change", (e) => bubbles.set(e.target.checked ? bubbleItems : [], { vMax: gMax }));
   mapBody.appendChild(showBubbles);
-  mapBody.insertAdjacentHTML("beforeend", rampLegend({ ramp: RAMPS.gold, domain: ppDomain, fmt: money, label: "GDP per person" })
-    + sizeLegend([1e10, 1e11, 1e12].filter((v) => v <= gMax), (v) => 30 * Math.sqrt(v / gMax) , money, "Circle area = GDP (at the home zoom)"));
+  mapBody.insertAdjacentHTML("beforeend", rampLegend({ ramp: RAMPS.gold, domain: ppDomain, fmt: money, label: tr("advisors.economy_gdp_per_person") })
+    + sizeLegend([1e10, 1e11, 1e12].filter((v) => v <= gMax), (v) => 30 * Math.sqrt(v / gMax) , money, tr("advisors.economy_circle_area_gdp_at")));
 
   // --- leaders --------------------------------------------------------------------------------------------------
-  const lBody = section(el, { title: "Leading cities", note: `GDP per person ranks only cities of ${count3(METRO_MIN)}+ people (a small 군 with one big plant swings wildly).` });
+  const lBody = section(el, { title: tr("advisors.economy_leading_cities"), note: tr("advisors.economy_gdp_per_person_ranks", { metro_min: count3(METRO_MIN) }) });
   const big = rows.filter((r) => (r.v.population || 0) >= METRO_MIN);
   segmented(lBody, {
-    label: "Rank by", value: "gdp",
-    options: [{ value: "gdp", label: "Largest GDP" }, { value: "gdp_pc", label: "GDP per person" }, { value: "growth", label: "Fastest growing" }],
+    label: tr("advisors.economy_rank_by"), value: "gdp",
+    options: [{ value: "gdp", label: tr("advisors.economy_largest_gdp") }, { value: "gdp_pc", label: tr("advisors.economy_gdp_per_person") }, { value: "growth", label: tr("advisors.economy_fastest_growing") }],
     onChange: (v) => { table.setRows(v === "gdp" ? rows : big); table.setColumns(cols, { key: v, dir: "desc" }); },
   });
   const cols = [
-    { key: "name", label: "City", align: "l", value: (r) => r.name, html: (r) => `${esc(r.name)} <span class="sub">${esc(r.sub)}</span>` },
+    { key: "name", label: tr("advisors.economy_city"), align: "l", value: (r) => r.name, html: (r) => `${esc(r.name)} <span class="sub">${esc(r.sub)}</span>` },
     { key: "gdp", label: "GDP", value: (r) => r.v.gdp, text: (r) => money(r.v.gdp), bar: { max: gMax, color: "rgba(224,181,76,.35)" } },
-    { key: "gdp_pc", label: "Per person", value: (r) => r.v.gdp_pc, text: (r) => money(r.v.gdp_pc) },
-    { key: "growth", label: "Growth", value: (r) => r.v.growth, text: (r) => signedPct(r.v.growth) },
+    { key: "gdp_pc", label: tr("advisors.economy_per_person"), value: (r) => r.v.gdp_pc, text: (r) => money(r.v.gdp_pc) },
+    { key: "growth", label: tr("advisors.economy_growth"), value: (r) => r.v.growth, text: (r) => signedPct(r.v.growth) },
   ];
   const table = createTable(lBody, {
-    caption: "Cities by GDP", columns: cols, rows, sort: { key: "gdp", dir: "desc" }, rank: true, maxHeight: 280,
-    search: "Search cities",
+    caption: tr("advisors.economy_cities_by_gdp"), columns: cols, rows, sort: { key: "gdp", dir: "desc" }, rank: true, maxHeight: 280,
+    search: tr("advisors.economy_search_cities"),
     onHover: (r) => { link.hover(r ? rowsHighlight(metros, [r]) : null); bubbles.setHot(r ? r.key : null); scatter.setHot(r ? r.key : null); },
     onClick: (r) => app.selectCity(r.ref),
   });
 
   // --- specialisation -------------------------------------------------------------------------------------------
-  const specBody = section(el, { title: "Who specialises in what", note: `Location quotient: the share of a city's workers at establishments in the industry ÷ the national share (the yearly survey's 18 KSIC sections). ×2 means twice as concentrated as the country. Cities of ${count3(METRO_MIN)}+ people; the 15 most specialised are outlined on the map. The City View's districts go finer, on the economic census.` });
+  const specBody = section(el, { title: tr("advisors.economy_who_specialises_in_what"), note: tr("advisors.economy_location_quotient_the_share", { metro_min: count3(METRO_MIN) }) });
   let industry = params.industry && jobInd.includes(params.industry) ? params.industry : "manufacturing";
   const indSel = selectBox(specBody, {
-    label: "Industry", value: industry,
+    label: tr("advisors.economy_industry"), value: industry,
     options: jobInd.map((k) => ({ value: k, label: short(nation.industries[k]) })),
     onChange: (v) => setIndustry(v),
   });
@@ -106,12 +107,12 @@ export function mount(ctx) {
     return us ? ratio(ratio(o.jobs?.[k], o.employed), us) : null;
   };
   const specTable = createTable(specBody, {
-    caption: "Most specialised cities", rank: true, maxHeight: 260, rows: [],
+    caption: tr("advisors.economy_most_specialised_cities"), rank: true, maxHeight: 260, rows: [],
     columns: [
-      { key: "name", label: "City", align: "l", value: (r) => r.name, html: (r) => `${esc(r.name)} <span class="sub">${esc(r.sub)}</span>` },
-      { key: "share", label: "Share of jobs", value: (r) => ratio(r.ref.jobs?.[industry], r.ref.employed), text: (r) => pct(ratio(r.ref.jobs?.[industry], r.ref.employed)) },
+      { key: "name", label: tr("advisors.economy_city"), align: "l", value: (r) => r.name, html: (r) => `${esc(r.name)} <span class="sub">${esc(r.sub)}</span>` },
+      { key: "share", label: tr("advisors.economy_share_of_jobs"), value: (r) => ratio(r.ref.jobs?.[industry], r.ref.employed), text: (r) => pct(ratio(r.ref.jobs?.[industry], r.ref.employed)) },
       { key: "lq", label: "LQ", value: (r) => lq(r), text: (r) => (fin(lq(r)) ? `×${lq(r).toFixed(2)}` : "–"), bar: { max: 1, color: "rgba(74,134,214,.4)" } },
-      { key: "workers", label: "Workers", value: (r) => r.ref.jobs?.[industry], text: (r) => count3(r.ref.jobs?.[industry]) },
+      { key: "workers", label: tr("advisors.economy_workers"), value: (r) => r.ref.jobs?.[industry], text: (r) => count3(r.ref.jobs?.[industry]) },
     ],
     sort: { key: "lq", dir: "desc" },
     onHover: (r) => { link.hover(r ? rowsHighlight(metros, [r]) : null); scatter.setHot(r ? r.key : null); bubbles.setHot(r ? r.key : null); },
@@ -119,24 +120,24 @@ export function mount(ctx) {
   });
 
   // --- scatter --------------------------------------------------------------------------------------------------
-  const scBody = section(el, { title: "Growth vs output", note: "Each dot is a city: GDP per person across, population growth up, size = population. Drag a rectangle to select cities and outline them on the map." });
+  const scBody = section(el, { title: tr("advisors.economy_growth_vs_output"), note: tr("advisors.economy_each_dot_is_a") });
   const scCtl = document.createElement("div");
   scCtl.className = "adv-row";
   scBody.appendChild(scCtl);
   let colorBy = "lq", allMetros = false;
   selectBox(scCtl, {
-    label: "Colour", value: colorBy,
-    options: [{ value: "lq", label: "Specialisation (chosen industry)" }, { value: "elderly", label: "Aged 65+" }, { value: "income", label: "Wage income" }, { value: "none", label: "None" }],
+    label: tr("advisors.economy_colour"), value: colorBy,
+    options: [{ value: "lq", label: tr("advisors.economy_specialisation_chosen_industry") }, { value: "elderly", label: tr("advisors.economy_aged_65") }, { value: "income", label: tr("advisors.economy_wage_income") }, { value: "none", label: tr("advisors.economy_none") }],
     onChange: (v) => { colorBy = v; drawScatter(); },
   });
-  segmented(scCtl, { label: "Cities", value: "big", options: [{ value: "big", label: `${count3(METRO_MIN)}+` }, { value: "all", label: "All" }], onChange: (v) => { allMetros = v === "all"; drawScatter(); } });
+  segmented(scCtl, { label: tr("advisors.economy_cities"), value: "big", options: [{ value: "big", label: `${count3(METRO_MIN)}+` }, { value: "all", label: "All" }], onChange: (v) => { allMetros = v === "all"; drawScatter(); } });
   const legendEl = document.createElement("div");
   const scatter = createScatter(scBody, {
     points: [], height: 300,
-    x: { label: "GDP per person", fmt: (v) => money(v), log: true },
-    y: { label: "Population growth", fmt: (v) => fmtShort("signed", v) },
-    size: { label: "Population", fmt: count3, max: 15, min: 2 },
-    refY: [{ v: n.growth ?? 0, label: `Korea ${signedPct(n.growth)}` }],
+    x: { label: tr("advisors.economy_gdp_per_person"), fmt: (v) => money(v), log: true },
+    y: { label: tr("advisors.economy_population_growth"), fmt: (v) => fmtShort("signed", v) },
+    size: { label: tr("advisors.economy_population"), fmt: count3, max: 15, min: 2 },
+    refY: [{ v: n.growth ?? 0, label: tr("advisors.economy_korea", { growth: signedPct(n.growth) }) }],
     onHover: (p) => { link.hover(p ? rowsHighlight(metros, [p.row]) : null); bubbles.setHot(p ? p.key : null); table.setHot(p ? p.key : null, false); },
     onClick: (p) => app.selectCity(p.row.ref),
     onBrush: (set) => {
@@ -153,7 +154,7 @@ export function mount(ctx) {
   function brushSummary(sel) {
     const pop = sel.reduce((a, r) => a + (r.v.population || 0), 0);
     const gdp = sel.reduce((a, r) => a + (r.v.gdp || 0), 0);
-    return `<b>${sel.length}</b> cities selected · ${count3(pop)} people · ${money(gdp)} GDP (${pct(gdp / n.gdp)} of Korea) ${frameBtn()}<button type="button" class="adv-mini" data-clear>Clear</button>`;
+    return `${tr("advisors.economy_selected", { n: sel.length, pop: count3(pop), gdp: money(gdp), share: pct(gdp / n.gdp) })} ${frameBtn()}<button type="button" class="adv-mini" data-clear>${tr("advisors.clear")}</button>`;
   }
   brushInfo.addEventListener("click", (e) => { if (e.target.closest("[data-clear]")) { scatter.setSelected(null); link.base(specHighlight()); bubbles.setSelected(null); brushInfo.innerHTML = ""; } });
 
@@ -167,12 +168,12 @@ export function mount(ctx) {
       const cs = colorScale(spec);
       color = (c) => cs(c);
       const f = colorBy === "lq" ? (v) => `×${v.toFixed(1)}` : colorBy === "elderly" ? (v) => pct(v) : money;
-      legend = rampLegend({ ramp: spec.ramp, domain: spec.domain, fmt: f, log: spec.log, label: colorBy === "lq" ? `Specialisation in ${short(nation.industries[industry]).toLowerCase()}` : colorBy === "elderly" ? "Residents aged 65 and over ≈" : "Wage income per employee ≈" });
+      legend = rampLegend({ ramp: spec.ramp, domain: spec.domain, fmt: f, log: spec.log, label: colorBy === "lq" ? tr("advisors.economy_specialisation_in", { industry: short(nation.industries[industry]).toLowerCase() }) : colorBy === "elderly" ? tr("advisors.economy_residents_aged_65_and") : tr("advisors.economy_wage_income_per_employee") });
     }
     const labels = [...list].sort((a, b) => (b.v.population || 0) - (a.v.population || 0)).slice(0, 8).map((r) => r.key);
     scatter.update({
       points: list.filter((r) => fin(r.v.gdp_pc) && fin(r.v.growth)).map((r) => ({ key: r.key, x: r.v.gdp_pc, y: r.v.growth, s: r.v.population, c: cv(r), label: r.name, sub: r.sub, row: r })),
-      color, labels, colorLabel: colorBy === "none" ? null : colorBy === "lq" ? "LQ" : colorBy === "elderly" ? "Aged 65+" : "Wage income",
+      color, labels, colorLabel: colorBy === "none" ? null : colorBy === "lq" ? "LQ" : colorBy === "elderly" ? tr("advisors.economy_aged_65") : tr("advisors.economy_wage_income"),
       colorFmt: colorBy === "lq" ? (v) => `×${(+v).toFixed(2)}` : colorBy === "elderly" ? pct : moneyFull,
     });
     legendEl.innerHTML = legend;
@@ -187,14 +188,14 @@ export function mount(ctx) {
     specTop = list.slice(0, 15);
     const maxLq = Math.max(1, ...list.slice(0, 40).map((r) => lq(r)));
     specTable.setColumns([
-      { key: "name", label: "City", align: "l", value: (r) => r.name, html: (r) => `${esc(r.name)} <span class="sub">${esc(r.sub)}</span>` },
-      { key: "share", label: "Share of jobs", value: (r) => ratio(r.ref.jobs?.[industry], r.ref.employed), text: (r) => pct(ratio(r.ref.jobs?.[industry], r.ref.employed)) },
+      { key: "name", label: tr("advisors.economy_city"), align: "l", value: (r) => r.name, html: (r) => `${esc(r.name)} <span class="sub">${esc(r.sub)}</span>` },
+      { key: "share", label: tr("advisors.economy_share_of_jobs"), value: (r) => ratio(r.ref.jobs?.[industry], r.ref.employed), text: (r) => pct(ratio(r.ref.jobs?.[industry], r.ref.employed)) },
       { key: "lq", label: "LQ", value: (r) => lq(r), text: (r) => (fin(lq(r)) ? `×${lq(r).toFixed(2)}` : "–"), bar: { max: maxLq, color: "rgba(74,134,214,.45)" } },
-      { key: "workers", label: "Workers", value: (r) => r.ref.jobs?.[industry], text: (r) => count3(r.ref.jobs?.[industry]) },
+      { key: "workers", label: tr("advisors.economy_workers"), value: (r) => r.ref.jobs?.[industry], text: (r) => count3(r.ref.jobs?.[industry]) },
     ], { key: "lq", dir: "desc" });
     specTable.setRows(list);
     const us = ratio(n.jobs?.[k], n.employed);
-    specInfo.innerHTML = `Korea: <b>${pct(us)}</b> of employed residents (${count3(n.jobs?.[k])} people) work in ${esc(short(nation.industries[k]).toLowerCase())}.`;
+    specInfo.innerHTML = tr("advisors.economy_spec_info", { share: pct(us), n: count3(n.jobs?.[k]), industry: esc(short(nation.industries[k]).toLowerCase()) });
     if (!scatter.selected) link.base(specHighlight());
     indBars.setSelected(k === "public_admin" ? "government" : k);
     drawScatter();
@@ -202,9 +203,9 @@ export function mount(ctx) {
   setIndustry(industry);
 
   el.insertAdjacentHTML("beforeend", sourcesHtml(data, ["kosis_grdp", "kosis_jobs", "mois_population"], [
-    "GRDP and workers are both counted where the work is done; residents are counted where they are registered.",
-    `GRDP is ${esc(nation.gdp_vintage || "")} while population is ${esc(nation.vintage || "")}: per-person figures divide numbers two years apart.`,
-    "A city's GRDP sums its member 시군구. The workers by industry come from a survey that covers about three quarters of the full establishment census and has no public administration.",
+    tr("advisors.economy_grdp_and_workers_are"),
+    tr("advisors.economy_grdp_is_while_population", { gdp_vintage: esc(nation.gdp_vintage || ""), vintage: esc(nation.vintage || "") }),
+    tr("advisors.economy_a_city_s_grdp"),
   ]));
 
   return {

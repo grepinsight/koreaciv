@@ -6,18 +6,19 @@ import { createTable } from "../core/table.js";
 import { section, tiles, chips, sourcesHtml } from "../core/view.js";
 import { frameBox, focusPoint } from "../core/frame.js";
 import { glyph } from "../../../ui/icon.js";
+import { tr } from "../core/words.js";
 
 const GROUPS = [
-  { id: "thermal", label: "Nuclear & thermal", types: ["nuclear", "coal_plant", "gas_plant", "oil_plant"] },
-  { id: "water", label: "Hydro & tidal", types: ["hydro", "pumped_storage", "tidal"] },
-  { id: "renew", label: "Wind, solar & biomass", types: ["wind", "solar", "biomass", "waste"] },
+  { id: "thermal", get label() { return tr("advisors.energy_nuclear_thermal"); }, types: ["nuclear", "coal_plant", "gas_plant", "oil_plant"] },
+  { id: "water", get label() { return tr("advisors.energy_hydro_tidal"); }, types: ["hydro", "pumped_storage", "tidal"] },
+  { id: "renew", get label() { return tr("advisors.energy_wind_solar_biomass"); }, types: ["wind", "solar", "biomass", "waste"] },
 ];
 
 export function mount(ctx) {
   const { app, data, el, link } = ctx;
   const res = app.data.resources;
   if (!res) {
-    el.innerHTML = `<p class="adv-empty pad">resources.json is not built, so there is nothing to show here.</p>`;
+    el.innerHTML = `<p class="adv-empty pad">${tr("advisors.energy_not_built")}</p>`;
     return {};
   }
   const types = res.types;
@@ -32,7 +33,7 @@ export function mount(ctx) {
   const listed = new Set(GROUPS.flatMap((g) => g.types));
   const groups = GROUPS.map((g) => ({ ...g, types: g.types.filter((t) => typeById.has(t)) })).filter((g) => g.types.length);
   const extra = types.filter((t) => !listed.has(t.id)).map((t) => t.id);
-  if (extra.length) groups.push({ id: "other", label: "Other", types: extra });
+  if (extra.length) groups.push({ id: "other", label: tr("advisors.energy_other"), types: extra });
 
   const st = { on: new Set(types.map((t) => t.id)), min: 0, state: null };
   ctx.setShowResources(true);
@@ -45,13 +46,13 @@ export function mount(ctx) {
   const pubYear = res.summary?.published_year;
   const pubTotal = published[pubYear];
   top.innerHTML = tiles([
-    { label: "Mapped power", value: mw(totalMW), sub: `${int(sites)} sites` },
-    { label: "National capacity", value: fin(pubTotal) ? mw(pubTotal) : "–", sub: fin(pubTotal) ? `published, end of ${pubYear}` : "not published in this build" },
-    { label: "Nuclear", value: mw(nat.nuclear?.value || 0), sub: `${int(nat.nuclear?.count || 0)} sites, current units` },
-  ]) + `<p class="adv-callout">${esc(res.summary?.note || "Totals of the mapped sites only.")}</p>`;
+    { label: tr("advisors.energy_mapped_power"), value: mw(totalMW), sub: `${int(sites)} sites` },
+    { label: tr("advisors.energy_national_capacity"), value: fin(pubTotal) ? mw(pubTotal) : "–", sub: fin(pubTotal) ? tr("advisors.energy_published_end_of", { pub_year: pubYear }) : tr("advisors.energy_not_published_in_this") },
+    { label: tr("advisors.energy_nuclear"), value: mw(nat.nuclear?.value || 0), sub: tr("advisors.energy_sites_current_units", { count: int(nat.nuclear?.count || 0) }) },
+  ]) + `<p class="adv-callout">${esc(res.summary?.note || tr("advisors.energy_totals_of_the_mapped"))}</p>`;
 
   // --- national mix ---------------------------------------------------------------------------------------------
-  const mixBody = section(el, { title: "The national power mix", kicker: "Mapped sites above thresholds", note: "Capacity of the power sites on the map, by type. Small plants are not mapped and the plant list stops at about 2019 (nuclear is current), so this is <b>not</b> the country's total generating capacity: it shows where the large sites are and what they run on." });
+  const mixBody = section(el, { title: tr("advisors.energy_the_national_power_mix"), kicker: tr("advisors.energy_mapped_sites_above_thresholds"), note: tr("advisors.energy_mix_note") });
   const mixParts = mwTypes.map((t) => ({ key: t.id, label: t.name, value: nat[t.id]?.value || 0, color: t.color, text: mw(nat[t.id]?.value), icon: glyph(t, 14) })).sort((a, b) => b.value - a.value);
   const mixHover = (p) => {
     if (!p) { link.hover(null); bubbles.setSelected(null); return; }
@@ -68,13 +69,13 @@ export function mount(ctx) {
   shareBar(mixBody, { parts: mixParts, legend: false, onHover: mixHover, onClick: (p) => solo(p.key) });
   const mixBars = barList(mixBody, {
     rows: mixParts.map((p) => ({ ...p, sub: `${int(nat[p.key]?.count || 0)} sites` })),
-    onHover: mixHover, onClick: (p) => solo(p.key), ariaLabel: "Mapped capacity by type",
+    onHover: mixHover, onClick: (p) => solo(p.key), ariaLabel: tr("advisors.energy_mapped_capacity_by_type"),
   });
 
   // --- filters --------------------------------------------------------------------------------------------------
-  const fBody = section(el, { title: "Filter the map", note: "Toggle types (Alt-click to show only one). The map dims the terrain and draws each power site as a circle sized by its capacity." });
+  const fBody = section(el, { title: tr("advisors.energy_filter_the_map"), note: tr("advisors.energy_toggle_types_alt_click") });
   const typeChips = chips(fBody, {
-    label: "Resource types",
+    label: tr("advisors.energy_resource_types"),
     items: groups.flatMap((g) => g.types.map((t) => {
       const ty = typeById.get(t);
       return { key: t, label: ty.name, color: ty.color, icon: glyph(ty, 13), count: nat[t]?.count ?? null };
@@ -84,7 +85,7 @@ export function mount(ctx) {
   const quick = document.createElement("div");
   quick.className = "adv-row";
   quick.innerHTML = groups.map((g) => `<button type="button" class="adv-mini" data-g="${g.id}">${esc(g.label)}</button>`).join("") +
-    `<button type="button" class="adv-mini" data-g="all">All</button><button type="button" class="adv-mini" data-g="none">None</button>`;
+    `<button type="button" class="adv-mini" data-g="all">${tr("advisors.energy_all")}</button><button type="button" class="adv-mini" data-g="none">${tr("advisors.energy_none")}</button>`;
   fBody.appendChild(quick);
   quick.addEventListener("click", (e) => {
     const g = e.target.closest("[data-g]")?.dataset.g;
@@ -95,12 +96,12 @@ export function mount(ctx) {
   });
   const slider = document.createElement("div");
   slider.className = "adv-slider";
-  slider.innerHTML = `<label><span>Minimum size</span><input type="range" min="0" max="3000" step="100" value="0" aria-label="Minimum power-site capacity in MW"><b>Any size</b></label>`;
+  slider.innerHTML = `<label><span>${tr("advisors.energy_min_size")}</span><input type="range" min="0" max="3000" step="100" value="0" aria-label="${tr("advisors.energy_min_aria")}"><b>${tr("advisors.energy_any_size")}</b></label>`;
   fBody.appendChild(slider);
   const range = slider.querySelector("input");
   range.addEventListener("input", () => {
     st.min = +range.value;
-    slider.querySelector("b").textContent = st.min ? `≥ ${int(st.min)} MW` : "Any size";
+    slider.querySelector("b").textContent = st.min ? `≥ ${int(st.min)} MW` : tr("advisors.energy_any_size");
     apply();
   });
   const stateChip = document.createElement("div");
@@ -111,18 +112,18 @@ export function mount(ctx) {
   fBody.appendChild(legendBox);
 
   // --- top sites ------------------------------------------------------------------------------------------------
-  const tBody = section(el, { title: "Sites", note: "Every mapped site that passes the filters. Hover to find it on the map; click to fly there." });
+  const tBody = section(el, { title: tr("advisors.energy_sites"), note: tr("advisors.energy_every_mapped_site_that") });
   const sizeSort = (r) => (isMW(r.type) && fin(r.value) ? r.value : null);
   const table = createTable(tBody, {
-    caption: "Mapped resource sites",
-    search: "Search sites, 시도, operators",
+    caption: tr("advisors.energy_mapped_resource_sites"),
+    search: tr("advisors.energy_search_sites_operators"),
     searchText: (r) => `${r.name} ${r.place || r.state || ""} ${r.detail || ""} ${typeById.get(r.type)?.name || ""}`,
     rank: true,
     columns: [
-      { key: "name", label: "Site", align: "l", width: "minmax(0,1.7fr)", value: (r) => r.name, html: (r) => `<span class="ic">${glyph(typeById.get(r.type), 13)}</span>${esc(r.name)}` },
-      { key: "type", label: "Type", align: "l", width: "minmax(0,1fr)", value: (r) => typeById.get(r.type)?.name, text: (r) => typeById.get(r.type)?.name || r.type },
-      { key: "state", label: "Where", align: "l", width: "minmax(0,.9fr)", value: (r) => r.place || r.state, text: (r) => r.place || r.state || "–" },
-      { key: "value", label: "Size", width: "minmax(0,.95fr)", value: sizeSort, text: (r) => sizeText(r), title: "Sort by capacity (MW; other units sort last)" },
+      { key: "name", label: tr("advisors.energy_site"), align: "l", width: "minmax(0,1.7fr)", value: (r) => r.name, html: (r) => `<span class="ic">${glyph(typeById.get(r.type), 13)}</span>${esc(r.name)}` },
+      { key: "type", label: tr("advisors.energy_type"), align: "l", width: "minmax(0,1fr)", value: (r) => typeById.get(r.type)?.name, text: (r) => typeById.get(r.type)?.name || r.type },
+      { key: "state", label: tr("advisors.energy_where"), align: "l", width: "minmax(0,.9fr)", value: (r) => r.place || r.state, text: (r) => r.place || r.state || "–" },
+      { key: "value", label: tr("advisors.energy_size"), width: "minmax(0,.95fr)", value: sizeSort, text: (r) => sizeText(r), title: tr("advisors.energy_sort_by_capacity_mw") },
     ],
     rows: [],
     sort: { key: "value", dir: "desc" },
@@ -142,14 +143,14 @@ export function mount(ctx) {
   }
 
   // --- per state ------------------------------------------------------------------------------------------------
-  const sBody = section(el, { title: "Power by 시도", note: "Mapped capacity per 시도, by type. Click a 시도 to filter everything to it; click it again to clear." });
+  const sBody = section(el, { title: tr("advisors.energy_power_by"), note: tr("advisors.energy_mapped_capacity_per_by") });
   const stateRows = states
     .map((s, i) => ({ key: s.abbr, label: s.name, idx: i, parts: s.energy?.by_type || {}, total: s.energy?.total || 0, text: mw(s.energy?.total) }))
     .filter((r) => r.total > 0)
     .sort((a, b) => b.total - a.total);
   const stacks = stackedBars(sBody, {
     rows: stateRows, keys: mwTypes.map((t) => ({ key: t.id, label: t.name, color: t.color })), fmt: (v) => mw(v),
-    ariaLabel: "Mapped power capacity by 시도",
+    ariaLabel: tr("advisors.energy_mapped_power_capacity_by"),
     onHover: (x) => {
       if (!x) return link.hover(null);
       const sIdx = x.row.idx;
@@ -159,26 +160,26 @@ export function mount(ctx) {
     onClick: (x) => setState(st.state === x.row.key ? null : x.row.key, true),
   });
   const noPower = states.filter((s) => !(s.energy?.total > 0)).map((s) => s.abbr);
-  if (noPower.length) sBody.insertAdjacentHTML("beforeend", `<p class="adv-note">No mapped power site: ${esc(noPower.join(", "))}.</p>`);
+  if (noPower.length) sBody.insertAdjacentHTML("beforeend", `<p class="adv-note">${tr("advisors.energy_no_power", { list: esc(noPower.join(", ")) })}</p>`);
 
   // --- explainer ------------------------------------------------------------------------------------------------
-  const eBody = section(el, { title: "What the symbols mean", note: "Each resource type, the threshold a site must pass to be mapped, and where the data comes from." });
+  const eBody = section(el, { title: tr("advisors.energy_what_the_symbols_mean"), note: tr("advisors.energy_each_resource_type_the") });
   eBody.innerHTML = groups.map((g) => `<h4 class="adv-h4">${esc(g.label)}</h4>${g.types.map((t) => {
     const ty = typeById.get(t);
     const s = nat[t] || {};
     const src = data.source(ty.source);
     const total = fin(s.value) ? (ty.unit === "MW" ? mw(s.value) : `${count3(s.value)} ${ty.unit}`) : "";
     return `<div class="adv-explain" style="--cc:${esc(ty.color)}"><span class="ic">${glyph(ty, 22)}</span><div>
-      <b>${esc(ty.name)}</b> <span class="sub">${int(s.count || 0)} mapped${total ? ` · ${esc(total)}` : ""} · measured in ${esc(ty.unit)}</span>
-      <p>${esc(ty.description)}</p><span class="src">Source: ${esc(src ? `${src.title} (${src.vintage || src.publisher})` : ty.source)}</span></div></div>`;
+      <b>${esc(ty.name)}</b> <span class="sub">${tr(total ? "advisors.energy_explain_total" : "advisors.energy_explain", { n: int(s.count || 0), total: esc(total), unit: esc(ty.unit) })}</span>
+      <p>${esc(ty.description)}</p><span class="src">${tr("report.source", { source: esc(src ? `${src.title} (${src.vintage || src.publisher})` : ty.source) })}</span></div></div>`;
   }).join("")}`).join("");
 
-  const pubLine = Object.keys(published).sort().map((y) => `${mw(published[y])} at the end of ${y}`).join(", ");
+  const pubLine = Object.keys(published).sort().map((y) => tr("advisors.energy_at_the_end_of", { published: mw(published[y]), year: y })).join(", ");
   el.insertAdjacentHTML("beforeend", sourcesHtml(data, res.sources || [], [
-    "Only hexes above each type's floor are mapped (for example gas plants where a hex totals 500 MW or more), so totals are <b>not</b> a 시도's or the nation's capacity.",
-    pubLine ? `Published national capacity: ${esc(pubLine)} (전력거래소). The mapped ${esc(mw(totalMW))} is what the plant list holds above the floors.` : "",
-    "Capacity is installed capacity (MW), not how much electricity a site produces: a 1,000 MW solar farm generates far less in a year than a 1,000 MW nuclear plant.",
-    "Nuclear sites use the regulator's current unit list. Every other plant comes from a database that stops at about 2019: plants opened or closed since are not reflected, and most solar and wind farms are missing.",
+    tr("advisors.energy_floor_caveat"),
+    pubLine ? tr("advisors.energy_published_national_capacity_the", { pub_line: esc(pubLine), total_mw: esc(mw(totalMW)) }) : "",
+    tr("advisors.energy_capacity_is_installed_capacity"),
+    tr("advisors.energy_nuclear_sites_use_the"),
     esc(res.notes || ""),
   ].filter(Boolean)));
 
@@ -187,7 +188,7 @@ export function mount(ctx) {
     rMax: 24,
     tip: (b) => {
       const it = b.it, t = typeById.get(it.type);
-      return `<b>${esc(it.name)}</b><br>${esc(t.name)} · <b>${esc(mw(it.value))}</b>${it.place || it.state ? ` · ${esc(it.place || it.state)}` : ""}${it.detail ? `<br><span class="sub">${esc(it.detail)}</span>` : ""}`;
+      return `<b>${esc(it.name)}</b><br>${esc(t.name)}, <b>${esc(mw(it.value))}</b>${it.place || it.state ? `, ${esc(it.place || it.state)}` : ""}${it.detail ? `<br><span class="sub">${esc(it.detail)}</span>` : ""}`;
     },
     onHover: (b) => table.setHot(b ? b.key : null),
     onClick: (b) => { table.setHot(b.key); flyTo(b.it); },
@@ -219,10 +220,10 @@ export function mount(ctx) {
     const sIdx = st.state ? stateIdx.get(st.state) : null;
     link.base({ dimOthers: true, states: sIdx != null ? new Set([sIdx]) : undefined });
     stateChip.innerHTML = st.state
-      ? `<span class="adv-fchip">시도: <b>${esc(states[sIdx]?.name || st.state)}</b> · ${int(vis.length)} sites<button type="button" data-clear-state aria-label="Clear the 시도 filter">✕</button></span>`
+      ? `<span class="adv-fchip">${tr("advisors.energy_state_chip", { name: esc(states[sIdx]?.name || st.state), n: int(vis.length) })}<button type="button" data-clear-state aria-label="${tr("advisors.energy_clear_state")}">✕</button></span>`
       : "";
     const r = (v) => 24 * Math.sqrt(v / vMax);
-    legendBox.innerHTML = sizeLegend([250, 1000, 4000].filter((v) => v <= vMax * 1.2), r, (v) => `${int(v)} MW`, "Circle area = capacity");
+    legendBox.innerHTML = sizeLegend([250, 1000, 4000].filter((v) => v <= vMax * 1.2), r, (v) => `${int(v)} MW`, tr("advisors.energy_circle_area_capacity"));
     mixBars.setSelected(st.on.size === 1 ? [...st.on][0] : null);
   }
   apply();

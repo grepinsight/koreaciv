@@ -6,13 +6,14 @@
 //   x / y: {label, fmt(v), log, domain?}            axes (non-positive values are dropped on a log axis)
 //   size: {label, fmt, max = 13, min = 2} | null    radius ∝ √s
 //   color: (c, point) → css | null                  default: gold
-//   refLines: [{k, label}]                          lines y = k·x (e.g. affordability ratios)
+//   refLines: [{k, label}]                          lines y = k×x (e.g. affordability ratios)
 //   refX / refY: [{v, label}]                       vertical / horizontal reference lines
 //   labels: [key]                                   points to label with their name
 //   height = 300, ariaLabel
 //   onHover(point|null), onClick(point), onBrush(Set<key>|null)
 import { esc, fin, clamp, scale, ticks, logTicks, pad, extent, sizeCanvas, onWidth } from "./util.js";
 import { SERIF, SANS } from "../../../fonts.js";
+import { tr } from "./words.js";
 
 const M = { l: 52, r: 12, t: 10, b: 38 };
 
@@ -56,8 +57,8 @@ export function createScatter(host, opts) {
       r: o.size ? rmin + (rmax - rmin) * Math.sqrt(clamp((fin(p.s) ? p.s : 0) / smax, 0, 1)) : o.radius || 3,
     })).sort((a, b) => b.r - a.r);
     root._count = valid.length;
-    cv.setAttribute("aria-label", o.ariaLabel || `Scatter plot of ${valid.length} points: ${o.y?.label || "y"} against ${o.x?.label || "x"}`);
-    hint.textContent = o.brush === false ? "" : `${valid.length.toLocaleString("en-US")} points · drag to select`;
+    cv.setAttribute("aria-label", o.ariaLabel || tr("advisors.scatter_scatter_plot_of_points", { valid: valid.length, y: o.y?.label || "y", x: o.x?.label || "x" }));
+    hint.textContent = o.brush === false ? "" : tr("advisors.scatter_points_drag_to_select", { n: valid.length.toLocaleString("en-US") });
     draw();
   }
 

@@ -1363,7 +1363,7 @@ export const SUBURB_ART = Object.freeze({
 });
 
 // --- sprite cache --------------------------------------------------------------------------------------------------
-// Sprites cover x ∈ [-SX·R, SX·R] and y ∈ [-SY0·R, SY1·R] around the hex centre (towers rise above the hex).
+// Sprites cover x ∈ [-SX×R, SX×R] and y ∈ [-SY0×R, SY1×R] around the hex centre (towers rise above the hex).
 const SX = 1.0, SY0 = 1.55, SY1 = 1.0;
 const MAX_SPRITE_RPX = 220; // device px; tiles up to this size share the main sprite cache
 // Bigger tiles (close zoom on a dpr-2/3 screen) get their own small cache, so panning there blits instead of

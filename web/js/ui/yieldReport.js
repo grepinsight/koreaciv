@@ -28,7 +28,7 @@ const ADVISOR_FOR = {
   culture: [{ id: "economy", industry: "arts" }],
   unemployment: [{ id: "prosperity" }],
 };
-const advisorName = (a) => t(`advisors.name_${a.id}`);
+const advisorName = (a) => t(`advisors.main_${a.id}`);
 const advisorLabel = (a) => (a.industry ? t("report.adv_with_focus", { name: advisorName(a), focus: t(`report.focus_${a.industry}`) }) : advisorName(a));
 const advisorApp = () => (typeof window !== "undefined" && window.__app?.hasMode?.("advisor") ? window.__app : null);
 

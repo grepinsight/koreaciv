@@ -2,6 +2,7 @@
 // Each is an ordinary lens object ({id, name, ramp, domain, scale, format, values: per cell}) that app.setLens()
 // accepts; they are built once per data model and cached, so the lens dock's histogram cache stays valid.
 import { fin, quantile } from "./util.js";
+import { tr } from "./words.js";
 
 // Diverging: shrinking (brick) ← no change (parchment) → growing (teal). Dark ends so the extremes read on the map.
 const GROWTH_RAMP = ["#7a1f2b", "#c2463d", "#e8a07a", "#efe6d2", "#8fcbb8", "#2e9c8a", "#0f5e57"];
@@ -44,12 +45,12 @@ export function growthLens(data, by = "metros") {
       vals = data.levels.metros.rows.map((r) => r.v.growth);
     }
     return {
-      id: `adv-growth-${by}`, group: "people", name: by === "states" ? "Growth by 시도" : "Growth by city",
-      icon: "l-people", emoji: "📈", unit: "population change", format: "pct", scale: "linear",
+      id: `adv-growth-${by}`, group: "people", name: by === "states" ? tr("advisors.lenses_growth_by") : tr("advisors.lenses_growth_by_city"),
+      icon: "l-people", emoji: "📈", unit: tr("advisors.lenses_population_change"), format: "pct", scale: "linear",
       domain: symDomain(vals), ramp: GROWTH_RAMP, higher_is: "neutral", source: "mois_population",
       description: by === "states"
-        ? `Change in registered residents ${yrs} by 시도.`
-        : `Change in registered residents ${yrs} by city.`,
+        ? tr("advisors.lenses_change_in_registered_residents_2", { yrs })
+        : tr("advisors.lenses_change_in_registered_residents", { yrs }),
       values,
     };
   });
@@ -65,10 +66,10 @@ export function scienceLens(data) {
     for (const [cell, city] of cellMetro) if (owner[cell] >= 0) values[cell] = share(city);
     const sci = app.data.nation?.yields?.find((y) => y.key === "science");
     return {
-      id: "adv-science-share", group: "knowledge", name: "Science jobs",
-      icon: "l-degrees", emoji: "🔬", unit: "of workers at establishments", format: "pct", scale: "linear",
+      id: "adv-science-share", group: "knowledge", name: tr("advisors.lenses_science_jobs"),
+      icon: "l-degrees", emoji: "🔬", unit: tr("advisors.lenses_of_workers_at_establishments"), format: "pct", scale: "linear",
       domain: robust(data.levels.metros.rows.map((r) => share(r.ref))), ramp: SCIENCE_RAMP, higher_is: "neutral", source: "kosis_jobs",
-      description: `${sci?.label || "Science"} workers as a share of all workers at establishments, by city (counted where the establishment is).`,
+      description: tr("advisors.lenses_workers_as_a_share", { sci: sci?.label || tr("advisors.lenses_science") }),
       values,
     };
   });

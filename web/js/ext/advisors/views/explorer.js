@@ -7,6 +7,7 @@ import { createTable } from "../core/table.js";
 import { createScatter } from "../core/scatter.js";
 import { section, segmented, selectBox, sourcesHtml, frameBtn } from "../core/view.js";
 import { rowsHighlight, extendData } from "../core/data.js";
+import { tr } from "../core/words.js";
 
 const DEFAULT_COLS = {
   states: ["population", "growth", "gdp_pc", "income", "elderly"],
@@ -20,14 +21,14 @@ const DEFAULT_XY = {
 };
 // Table headers: short enough for a ~60 px column (they wrap to two lines; &shy; marks where a long word may break).
 const SHORT = {
-  population: "People", gdp_pc: "GDP per person", gdp_per_capita: "GRDP per resident", land_km2: "Area", energy_mw: "Mapped power",
-  income: "Wage income", elderly: "65+", children: "Under 15", extinction_risk: "Extinction risk", fertility: "Fertility",
-  foreign: "Foreign residents", bachelors: "Degrees", professionals: "Profes&shy;sionals", farmers: "Farm workers",
-  transit: "Public transport", car: "Drive", long_commute: "Long commute", religion: "Largest religion",
-  vote_lee_jm: "Lee Jae-myung", vote_kim_ms: "Kim Moon-soo", vote_lee_js: "Lee Jun-seok", vote_margin: "Margin",
+  get population() { return tr("advisors.explorer_people"); }, get gdp_pc() { return tr("advisors.explorer_gdp_per_person"); }, get gdp_per_capita() { return tr("advisors.explorer_grdp_per_resident"); }, get land_km2() { return tr("advisors.explorer_area"); }, get energy_mw() { return tr("advisors.explorer_mapped_power"); },
+  get income() { return tr("advisors.explorer_wage_income"); }, elderly: "65+", get children() { return tr("advisors.explorer_under_15"); }, get extinction_risk() { return tr("advisors.explorer_extinction_risk"); }, get fertility() { return tr("advisors.explorer_fertility"); },
+  get foreign() { return tr("advisors.explorer_foreign_residents"); }, get bachelors() { return tr("advisors.explorer_degrees"); }, get professionals() { return tr("advisors.explorer_profes_shy_sionals"); }, get farmers() { return tr("advisors.explorer_farm_workers"); },
+  get transit() { return tr("advisors.explorer_public_transport"); }, get car() { return tr("advisors.explorer_drive"); }, get long_commute() { return tr("advisors.explorer_long_commute"); }, get religion() { return tr("advisors.explorer_largest_religion"); },
+  get vote_lee_jm() { return tr("advisors.explorer_lee_jae_myung"); }, get vote_kim_ms() { return tr("advisors.explorer_kim_moon_soo"); }, get vote_lee_js() { return tr("advisors.explorer_lee_jun_seok"); }, get vote_margin() { return tr("advisors.explorer_margin"); },
   // industry districts, citizens
-  city_type: "City type", n_districts: "Districts (n)",
-  census_jobs: "Jobs (census)", top_industry: "Top industry", top_lq: "Top LQ", cz_degree: "University (city)", cz_specialist: "Top citizen",
+  get city_type() { return tr("advisors.explorer_city_type"); }, get n_districts() { return tr("advisors.explorer_districts_n"); },
+  get census_jobs() { return tr("advisors.explorer_jobs_census"); }, get top_industry() { return tr("advisors.explorer_top_industry"); }, get top_lq() { return tr("advisors.explorer_top_lq"); }, get cz_degree() { return tr("advisors.explorer_university_city"); }, get cz_specialist() { return tr("advisors.explorer_top_citizen"); },
 };
 const OPS = { num: [">", "≥", "<", "≤", "="], text: ["=", "contains", "≠"] };
 
@@ -55,7 +56,7 @@ export async function mount(ctx) {
   const L = () => data.levels[st.level];
 
   // --- controls -------------------------------------------------------------------------------------------------
-  const top = section(el, { title: "Explore the data", note: "Choose what to compare, filter it, sort the table, and plot any two columns. Hover a row or a point to see it on the map; drag across the chart to select a group." });
+  const top = section(el, { title: tr("advisors.explorer_explore_the_data"), note: tr("advisors.explorer_choose_what_to_compare") });
   const lvRow = document.createElement("div");
   lvRow.className = "adv-row";
   top.appendChild(lvRow);
@@ -79,7 +80,7 @@ export async function mount(ctx) {
   top.appendChild(summary);
 
   // --- table ----------------------------------------------------------------------------------------------------
-  const tBody = section(el, { title: "Table" });
+  const tBody = section(el, { title: tr("advisors.explorer_table") });
   const selRow = document.createElement("div");
   selRow.className = "adv-row";
   tBody.appendChild(selRow);
@@ -88,7 +89,7 @@ export async function mount(ctx) {
   let table = null;
 
   // --- chart ----------------------------------------------------------------------------------------------------
-  const cBody = section(el, { title: "Chart" });
+  const cBody = section(el, { title: tr("advisors.explorer_chart") });
   const axes = document.createElement("div");
   axes.className = "adv-axes";
   cBody.appendChild(axes);
@@ -114,7 +115,7 @@ export async function mount(ctx) {
   // --- logic ----------------------------------------------------------------------------------------------------
   const fieldOpts = (withNone = false, numeric = true) => {
     const fs = L().fields.filter((f) => (numeric ? f.format !== "text" : f.key !== "name"));
-    return [...(withNone ? [{ value: "", label: "None" }] : []), ...fs.map((f) => ({ value: f.key, label: f.label, group: f.group }))];
+    return [...(withNone ? [{ value: "", label: tr("advisors.explorer_none") }] : []), ...fs.map((f) => ({ value: f.key, label: f.label, group: f.group }))];
   };
   const numeric = (f) => f && f.format !== "text";
   const val = (r, k) => r.v[k] ?? null;
@@ -152,14 +153,14 @@ export async function mount(ctx) {
       if (!groups.has(f.group)) groups.set(f.group, []);
       groups.get(f.group).push(f);
     }
-    colsBox.innerHTML = `<summary class="adv-mini">Columns (${on.size})</summary><div class="adv-cols-pop">${[...groups].map(([g, list]) => `<fieldset><legend>${esc(g)}</legend>${list.map((f) => `<label title="${esc(f.description)}"><input type="checkbox" value="${esc(f.key)}"${on.has(f.key) ? " checked" : ""}> ${esc(f.label)}</label>`).join("")}</fieldset>`).join("")}</div>`;
+    colsBox.innerHTML = `<summary class="adv-mini">${tr("advisors.explorer_columns", { n: on.size })}</summary><div class="adv-cols-pop">${[...groups].map(([g, list]) => `<fieldset><legend>${esc(g)}</legend>${list.map((f) => `<label title="${esc(f.description)}"><input type="checkbox" value="${esc(f.key)}"${on.has(f.key) ? " checked" : ""}> ${esc(f.label)}</label>`).join("")}</fieldset>`).join("")}</div>`;
   }
   colsBox.addEventListener("change", (e) => {
     const k = e.target.value;
     const list = st.cols[st.level].filter((x) => x !== k);
     if (e.target.checked) list.push(k);
     st.cols = { ...st.cols, [st.level]: list };
-    colsBox.querySelector("summary").textContent = `Columns (${list.length})`;
+    colsBox.querySelector("summary").textContent = tr("advisors.explorer_columns", { n: list.length });
     persist();
     buildTable();
   });
@@ -167,20 +168,20 @@ export async function mount(ctx) {
   function renderFilterBuilder() {
     fRow.innerHTML = "";
     const fs = L().fields;
-    const fsel = selectBox(fRow, { label: "Filter", value: fs.find((f) => f.key === "population")?.key || fs[0].key, options: fs.map((f) => ({ value: f.key, label: f.label, group: f.group })) });
+    const fsel = selectBox(fRow, { label: tr("advisors.explorer_filter"), value: fs.find((f) => f.key === "population")?.key || fs[0].key, options: fs.map((f) => ({ value: f.key, label: f.label, group: f.group })) });
     const ops = document.createElement("select");
-    ops.setAttribute("aria-label", "Comparison");
+    ops.setAttribute("aria-label", tr("advisors.explorer_comparison"));
     const valIn = document.createElement("input");
     valIn.type = "text";
     valIn.placeholder = "e.g. 1M, 25%, TX";
-    valIn.setAttribute("aria-label", "Value");
+    valIn.setAttribute("aria-label", tr("advisors.explorer_value"));
     const add = document.createElement("button");
     add.type = "button";
     add.className = "adv-mini";
-    add.textContent = "Add";
+    add.textContent = tr("advisors.explorer_add");
     const syncOps = () => {
       const f = L().field(fsel.value);
-      ops.innerHTML = (numeric(f) ? OPS.num : OPS.text).map((o) => `<option>${esc(o)}</option>`).join("");
+      ops.innerHTML = (numeric(f) ? OPS.num : OPS.text).map((o) => `<option value="${esc(o)}">${esc(o === "contains" ? tr("advisors.explorer_op_contains") : o)}</option>`).join("");
       valIn.placeholder = numeric(f) ? (f.format === "pct" || f.format === "signed" ? "e.g. 25%" : f.format === "usd" || f.format === "money" ? "e.g. 80K" : "e.g. 1M") : st.level === "counties" ? "e.g. TX" : "text";
     };
     fsel.select.addEventListener("change", syncOps);
@@ -189,7 +190,7 @@ export async function mount(ctx) {
       const f = L().field(fsel.value);
       if (!f || !valIn.value.trim()) return;
       const v = numeric(f) ? parseNum(valIn.value, f.format) : valIn.value.trim();
-      if (v == null) { valIn.setCustomValidity("Not a number"); valIn.reportValidity(); return; }
+      if (v == null) { valIn.setCustomValidity(tr("advisors.explorer_not_a_number")); valIn.reportValidity(); return; }
       valIn.setCustomValidity("");
       st.filters.push({ key: f.key, op: ops.value, value: v });
       valIn.value = "";
@@ -218,8 +219,8 @@ export async function mount(ctx) {
     chipsRow.innerHTML = st.filters.map((f, i) => {
       const fd = L().field(f.key);
       const txt = `${fd?.label || f.key} ${f.op} ${numeric(fd) ? fmtShort(fd.format, f.value) : f.value}`;
-      return `<span class="adv-fchip">${esc(txt)}<button type="button" data-rm="${i}" aria-label="Remove filter ${esc(txt)}">✕</button></span>`;
-    }).join("") + (st.filters.length > 1 ? `<button type="button" class="adv-mini" data-rm="all">Clear all</button>` : "") + (st.filters.length && filterHighlight() ? frameBtn() : "");
+      return `<span class="adv-fchip">${esc(txt)}<button type="button" data-rm="${i}" aria-label="${esc(tr("advisors.explorer_remove_filter", { filter: txt }))}">✕</button></span>`;
+    }).join("") + (st.filters.length > 1 ? `<button type="button" class="adv-mini" data-rm="all">${tr("advisors.explorer_clear_all")}</button>` : "") + (st.filters.length && filterHighlight() ? frameBtn() : "");
   }
   chipsRow.addEventListener("click", (e) => {
     const i = e.target.closest("[data-rm]")?.dataset.rm;
@@ -235,10 +236,10 @@ export async function mount(ctx) {
     const sortKey = keys.includes("population") ? "population" : keys[0] || "name";
     const maxOf = (k) => { const e = extent(lv.rows.map((r) => val(r, k))); return e ? Math.max(Math.abs(e[0]), Math.abs(e[1])) : 1; };
     const cols = [
-      { key: "name", label: lv.field("name")?.label || "Name", align: "l", width: "minmax(92px,1.7fr)", value: (r) => r.name, html: (r) => `${esc(r.name)}${st.level !== "states" && r.sub ? ` <span class="sub">${esc(r.sub)}</span>` : ""}` },
+      { key: "name", label: lv.field("name")?.label || tr("advisors.explorer_name"), align: "l", width: "minmax(92px,1.7fr)", value: (r) => r.name, html: (r) => `${esc(r.name)}${st.level !== "states" && r.sub ? ` <span class="sub">${esc(r.sub)}</span>` : ""}` },
       ...keys.map((k) => {
         const f = lv.field(k);
-        const title = `${f.label}${f.unit ? ` (${f.unit})` : ""}. Click to sort.`;
+        const title = tr("advisors.explorer_click_to_sort", { column: f.label, unit: f.unit ? ` (${f.unit})` : "" });
         const short = SHORT[k] || (k.startsWith("y_") ? esc(f.label.replace(/ workers$/, "")) : null);
         // The name column already carries the state as a suffix, so a state column goes first when space is short.
         const isState = k === "state" || k === "states";
@@ -250,7 +251,7 @@ export async function mount(ctx) {
     if (!table) {
       table = createTable(tableHost, {
         caption: `${lv.label} table`, columns: cols, rows: [], sort: { key: sortKey, dir: "desc" }, rank: true, maxHeight: 360,
-        search: `Search ${lv.label.toLowerCase()}`,
+        search: tr("advisors.explorer_search", { level: lv.label.toLowerCase() }),
         onHover: (r) => { link.hover(r ? rowsHighlight(L(), [r]) : null); scatter.setHot(r ? r.key : null); },
         onClick: (r) => L().focus(r),
       });
@@ -272,11 +273,11 @@ export async function mount(ctx) {
     });
     mk("x", "X", false);
     mk("y", "Y", false);
-    mk("s", "Size", true);
-    mk("c", "Colour", true);
+    mk("s", tr("advisors.explorer_size"), true);
+    mk("c", tr("advisors.explorer_colour"), true);
     const logs = document.createElement("span");
     logs.className = "adv-logs";
-    logs.innerHTML = `<label class="adv-check"><input type="checkbox" data-log="x"> log X</label><label class="adv-check"><input type="checkbox" data-log="y"> log Y</label>`;
+    logs.innerHTML = `<label class="adv-check"><input type="checkbox" data-log="x"> ${tr("advisors.explorer_log_x")}</label><label class="adv-check"><input type="checkbox" data-log="y"> ${tr("advisors.explorer_log_y")}</label>`;
     axes.appendChild(logs);
     logs.addEventListener("change", (e) => {
       const a = e.target.dataset.log;
@@ -343,18 +344,18 @@ export async function mount(ctx) {
       b.className = "adv-lensbtn";
       const on = app.state.lens?.id === lens.id;
       b.setAttribute("aria-pressed", String(on));
-      b.textContent = on ? `Showing the ${lens.name} lens` : `Show ${f.label} on the map as a lens`;
+      b.textContent = on ? tr("advisors.explorer_showing_the_lens", { lens: lens.name }) : tr("advisors.explorer_show_on_the_map", { column: f.label });
       b.addEventListener("click", () => { app.setLens(app.state.lens?.id === lens.id ? null : lens.id); drawScatter(); });
       lensRow.appendChild(b);
     }
-    if (!lensFields.length) lensRow.innerHTML = `<span class="adv-note">No map lens for these columns: hover and brush to see places on the map.</span>`;
+    if (!lensFields.length) lensRow.innerHTML = `<span class="adv-note">${tr("advisors.explorer_no_lens")}</span>`;
     fieldInfo.innerHTML = [fx, fy, fs, fc].filter((f, i, a) => f && a.indexOf(f) === i).map((f) => `<p><b>${esc(f.label)}</b>${f.unit ? ` <span class="sub">${esc(f.unit)}</span>` : ""}: ${esc(f.description || "")}</p>`).join("");
     const srcIds = [fx, fy, fs, fc].filter(Boolean).map((f) => f.source).filter(Boolean);
     srcEl.innerHTML = sourcesHtml(data, [...srcIds, "mois_population"], [
-      "Columns marked ≈ are 시군구 values averaged by residents: a fair guide, not the area's own figure.",
-      `Population is ${esc(data.vintage)}. GRDP and jobs are counted where the work is done; wage income, education, commuting and votes where people live.`,
-      "A 특별시 or 광역시 is one city; its 구 and 군 are rows of the 시군구 level.",
-      ...(st.level === "counties" && data.countiesOffMap ? [`${int(data.countiesOffMap)} 구 are smaller than one hex: they are in the table and chart but cannot be outlined on the map.`] : []),
+      tr("advisors.explorer_columns_marked_are_values"),
+      tr("advisors.explorer_population_is_grdp_and", { vintage: esc(data.vintage) }),
+      tr("advisors.explorer_a_or_is_one"),
+      ...(st.level === "counties" && data.countiesOffMap ? [tr("advisors.explorer_are_smaller_than_one", { counties_off_map: int(data.countiesOffMap) })] : []),
     ]);
   }
 
@@ -363,8 +364,8 @@ export async function mount(ctx) {
     const sel = st.sel ? lv.rows.filter((r) => st.sel.has(r.key)) : [];
     link.base(sel.length ? rowsHighlight(lv, sel, { dim: true }) : filterHighlight(), { frame: sel.length > 1 || (!sel.length && st.filters.length > 0) });
     table?.setSelected(st.sel);
-    selRow.innerHTML = st.sel ? `<span class="adv-fchip">${int(st.sel.size)} selected on the chart<button type="button" data-clear-sel aria-label="Clear the selection">✕</button></span>${frameBtn()}
-      <label class="adv-check"><input type="checkbox" data-only${st.onlySel ? " checked" : ""}> Only show the selection</label>` : `<span class="adv-note">Tip: drag across the chart below to select a group.</span>`;
+    selRow.innerHTML = st.sel ? `<span class="adv-fchip">${tr("advisors.explorer_selected", { n: int(st.sel.size) })}<button type="button" data-clear-sel aria-label="${tr("advisors.explorer_clear_sel")}">✕</button></span>${frameBtn()}
+      <label class="adv-check"><input type="checkbox" data-only${st.onlySel ? " checked" : ""}> ${tr("advisors.explorer_only_sel")}</label>` : `<span class="adv-note">${tr("advisors.explorer_tip")}</span>`;
     refreshRows();
     updateSummary();
   }
@@ -388,7 +389,7 @@ export async function mount(ctx) {
   function updateSummary() {
     const rows = filtered();
     const pop = rows.reduce((a, r) => a + (val(r, "population") || 0), 0);
-    summary.innerHTML = `<b>${int(rows.length)}</b> of ${int(L().rows.length)} ${esc(L().label.toLowerCase())} · ${count3(pop)} people${st.sel ? ` · <b>${int(st.sel.size)}</b> selected` : ""}`;
+    summary.innerHTML = tr(st.sel ? "advisors.explorer_summary_sel" : "advisors.explorer_summary", { n: int(rows.length), total: int(L().rows.length), level: esc(L().label.toLowerCase()), pop: count3(pop), sel: st.sel ? int(st.sel.size) : "" });
   }
   function refresh() {
     renderChips();

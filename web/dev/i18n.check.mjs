@@ -113,26 +113,33 @@ const CODE_BEFORE = new RegExp(
   "console\\.\\w+|Error|matchMedia|localStorage\\.\\w+|getItem|setItem|register\\w*|import|startsWith|endsWith|includes|" +
   "split|join|replace(?:All)?|test|createEvent|dispatchEvent|CustomEvent|URLSearchParams|toLocaleString|normalize|" +
   "getPropertyValue|setProperty|insertAdjacentHTML|on|off|emit|has|get|set|hasData|loadData|icon|glyph)\\s*\\(\\s*$" +
-  "|(?:className|font|fillStyle|strokeStyle|textAlign|textBaseline|lineCap|lineJoin|globalCompositeOperation|cssText|" +
-  "type|kind|id|key|mode|role|shadowColor|filter|letterSpacing|cursor|display|position)\\s*[:=!]+=*\\s*\\(?\\s*$" +
+  "|(?<![\\w$])(?:className|font|fillStyle|strokeStyle|textAlign|textBaseline|lineCap|lineJoin|globalCompositeOperation|cssText|" +
+  "type|kind|id|key|mode|shadowColor|filter|letterSpacing|cursor|display|position)\\s*[:=!]+=*\\s*\\(?\\s*$" +
   "|\\b(?:from|import|case|typeof\\s+[\\w.]+\\s*[!=]==?)\\s*$" +
   "|[!=]==?\\s*$",
 );
+// One word that is an identifier: lower-case or camelCase ("density", "aria-label", "ArrowLeft"), a constant ("INPUT"),
+// or the name of a key on the keyboard. A capitalised word on its own ("Energy") is a label.
+const KEY_NAMES = /^(?:Enter|Escape|Tab|Home|End|Alt|Shift|Control|Meta|Backspace|Delete|Space|Infinity|Object|Array|String|Number|Boolean|Map|Set|Promise|Symbol)$/;
+// A list of class names: every word lower-case, at least one with a hyphen ("adv-sec adv-mapsec").
+const CLASS_LIST = /^(?=.*-)[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?:\s+[a-z][a-z0-9]*(?:-[a-z0-9]+)*)*$/;
 const CODE_TEXT = [
-  /^\s*$/, /^[\w$-]+$/, /\d(?:px|em|rem|ms|deg|%)\b/, /^(?:rgba?|hsla?|url|translate|scale|rotate|calc|var)\(/, /^#[0-9a-f]{3,8}$/i,
+  /^\s*$/, /^[a-z0-9$_][\w$-]*$/, /^[A-Z0-9_$-]+$/, /^[A-Z][a-z0-9]+[A-Z]\w*$/, KEY_NAMES, /\d(?:px|em|rem|ms|deg|%)\b/, /^(?:rgba?|hsla?|url|translate\w*|scale\w*|rotate\w*|calc|var)\(/, /:\w+\(|\[[\w-]+(?:[~|^$*]?=[^\]]*)?\]/, /^#[0-9a-f]{3,8}$/i,
   /^[.#\[][\w-]/, /^\.{0,2}\//, /^[MmLlHhVvCcSsQqTtAaZz][\d\s.,\-MmLlHhVvCcSsQqTtAaZzeE]+$/, /^[\w-]+(?:\s+[\w-]+)*\s*\{/,
   /^(?:bold|italic|normal|[1-9]00)\s/, /^[a-z-]+:\s*[^ ]+;?$/, /(?:^|, )(?:serif|sans-serif|system-ui)$/,
 ];
 
 function shown(text) {
   const parts = [];
-  if (/<[a-zA-Z!/]/.test(text) || /^[^<]*>/.test(text) && /[a-z-]+=["']/.test(text)) {
+  // Markup, the tail of a tag, or a bare run of attributes (role="img" aria-label="...").
+  const attrs = /^\s*(?:[a-z-]+="[^"]*"\s*)+$/.test(text);
+  if (attrs || /<[a-zA-Z!/]/.test(text) || /^[^<]*>/.test(text) && /[a-z-]+=["']/.test(text)) {
     for (const m of text.matchAll(SHOWN_ATTR)) parts.push(m[1] ?? m[2]);
     let body = text.replace(/<style[\s\S]*?<\/style>/g, " ");
     const firstClose = body.indexOf(">"), firstOpen = body.indexOf("<");
     if (firstClose >= 0 && (firstOpen < 0 || firstClose < firstOpen)) body = body.slice(firstClose + 1);
     body = body.replace(/<[^>]*>/g, " ").replace(/<[^>]*$/, " ");
-    parts.push(body);
+    if (!attrs) parts.push(body);
     return { html: true, parts };
   }
   return { html: false, parts: [text] };
@@ -149,7 +156,8 @@ function isInterfaceText(lit) {
     if (!words.length) continue;
     if (html) return true;
     if (CODE_BEFORE.test(lit.before) || CODE_TEXT.some((re) => re.test(s))) continue;
-    if (/^[A-Z][a-z]+$/.test(s.trim()) || /[A-Za-z]{2,}[,.:;!?]?\s+[A-Za-z(]/.test(s)) return true;
+    if (CLASS_LIST.test(s.trim())) continue;
+    if (/^[A-Z][a-z]+(?:-[a-z]+)*\W*$/.test(s.trim()) || /^[A-Z][a-z]+\s/.test(s.trim()) || /[A-Za-z]{2,}[^A-Za-z\s]*\s+(?:[^A-Za-z\s]+\s+)?[A-Za-z(]/.test(s)) return true;
   }
   return false;
 }

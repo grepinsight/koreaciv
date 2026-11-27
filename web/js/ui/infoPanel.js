@@ -99,7 +99,7 @@ export const gdpRow = (o) =>
     ? `<div class="stat-row"><span class="sl">${icon("y-gold", "💰", { size: 14 })}${o.gdp_year ? t("panel.gdp_year", { year: o.gdp_year }) : t("panel.gdp")}</span><span><b>${money(o.gdp)}</b></span></div>`
     : "";
 
-// " · ▲ 3.4% since 2021" from growth / growth_years (cities and states), compared with the nation in the tooltip.
+// "▲ 3.4% since 2021" from growth / growth_years (cities and states), compared with the nation in the tooltip.
 // Empty when growth is missing (null means "not measured", never zero).
 export function growthSpan(o, n = null) {
   if (!Number.isFinite(o?.growth)) return "";

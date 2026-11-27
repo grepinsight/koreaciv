@@ -187,7 +187,7 @@ export async function install(app) {
   }
 
   // --- map legend (schematic note) --------------------------------------------------------------------------------
-  // One line (swatch · NAME · N hexes · ⓘ); the ⓘ opens the key and the note on the schematic districts. On
+  // One line (swatch, NAME, N hexes, ⓘ); the ⓘ opens the key and the note on the schematic districts. On
   // desktop the "districts are schematic" line stays visible while folded; on phones only the one line shows.
   const LEGEND_KEY = "cityview.legendOpen";
   let legendOpen = null; // null: not chosen by the viewer yet

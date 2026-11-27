@@ -64,7 +64,7 @@ function tierBlock(host, title, note = "") {
   return d;
 }
 
-const tierName = (Rpx) => `${lodFor(Rpx)} · R ${Rpx}px`;
+const tierName = (Rpx) => `${lodFor(Rpx)}, R ${Rpx}px`;
 
 function text(ctx, str, x, y, { font = LABEL, color = inkColor(), align = "center", base = "middle" } = {}) {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -262,7 +262,7 @@ function renderCities() {
     "At small zoom a city is a dot (<code>cityIsDot</code>) or hidden (<code>cityTileVisible</code>).");
   // One population per size class (render/art/city.js cityClass), labelled with the class.
   const pops = [8e4, 2.5e5, 8e5, 3e6, 2e7];
-  const specs = pops.map((p, k) => ({ id: `c${k}`, name: `${p}`, population: p, capital: false, label: `${cityClass(p).id} · ${fmtPop(p)}` }));
+  const specs = pops.map((p, k) => ({ id: `c${k}`, name: `${p}`, population: p, capital: false, label: `${cityClass(p).id}, ${fmtPop(p)}` }));
   specs.push({ id: "cap", name: "Capital", population: 6.3e6, capital: true, label: "Capital (6.3M)" });
   const grass = "rgb(150,170,92)";
   for (const Rpx of TIERS) {
@@ -356,7 +356,7 @@ function renderWater() {
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     ctx.fillStyle = w.colors[kinds.length - 1];
     ctx.fillRect(x0, y0, riverW, h);
-    text(ctx, "Rivers, rank 1 · 3 · 5 · 8", x0 + riverW / 2, 10, { color: dimColor() });
+    text(ctx, "Rivers, rank 1, 3, 5, 8", x0 + riverW / 2, 10, { color: dimColor() });
     const ranks = [1, 3, 5, 8];
     const fake = {
       raw: {
@@ -530,7 +530,7 @@ function renderLayers() {
     const ctx = makeCanvas(tierBlock(sec, tierName(Rpx), Rpx >= 44 ? "centre crop" : ""), cssW, cssH);
     const T = {};
     drawStatic(ctx, { ...crop, s, dpr: DPR, cssW, cssH }, w, { lens: null, showResources: false, edgeFog: false, labels: true, layers, timings: T });
-    const ms = Object.entries(T).filter(([k]) => k.startsWith("layer:")).map(([k, v]) => `${k.slice(6)} ${v.toFixed(1)}`).join(" · ");
+    const ms = Object.entries(T).filter(([k]) => k.startsWith("layer:")).map(([k, v]) => `${k.slice(6)} ${v.toFixed(1)}`).join(", ");
     ctx.canvas.title = `layer ms (first paint, includes sprite painting): ${ms}`;
   }
 }
@@ -654,7 +654,7 @@ async function renderAll() {
   const st = document.getElementById("status");
   const ts = terrainArtStats();
   const mb = ((ts.pixels || 0) * 4) / 1e6;
-  if (st) st.textContent = `Rendered in ${Math.round(performance.now() - t0)} ms · device pixel ratio ${DPR} · terrain sprites: ${ts.count ?? "?"} (${mb.toFixed(1)} MB, ${Math.round(ts.painted || 0)} ms painting). Edit render/art/*.js or icons.js and press Reload art.`;
+  if (st) st.textContent = `Rendered in ${Math.round(performance.now() - t0)} ms, device pixel ratio ${DPR}, terrain sprites: ${ts.count ?? "?"} (${mb.toFixed(1)} MB, ${Math.round(ts.painted || 0)} ms painting). Edit render/art/*.js or icons.js and press Reload art.`;
 }
 
 const bind = (id, fn) => document.getElementById(id)?.addEventListener("change", (e) => fn(e.target.checked));

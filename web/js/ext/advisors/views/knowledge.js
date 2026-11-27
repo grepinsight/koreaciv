@@ -7,6 +7,7 @@ import { createScatter } from "../core/scatter.js";
 import { section, tiles, segmented, mapPicker, frameBtn, sourcesHtml, topBy } from "../core/view.js";
 import { rowsHighlight } from "../core/data.js";
 import { scienceLens } from "../core/lenses.js";
+import { tr } from "../core/words.js";
 
 const METRO_MIN = 100000;
 
@@ -26,9 +27,9 @@ export function mount(ctx) {
   };
 
   el.insertAdjacentHTML("beforeend", tiles([
-    { label: "Science workers", value: count3(usSci), sub: `${pct(usShare)} of workers`, color: sci?.color },
-    { label: "Went to university ≈", value: pct(wavg("bachelors")), sub: "of people 15+, 시군구 averaged" },
-    { label: "Professionals ≈", value: pct(wavg("professionals")), sub: "of employed residents" },
+    { label: tr("advisors.knowledge_science_workers"), value: count3(usSci), sub: tr("advisors.knowledge_of_workers", { us_share: pct(usShare) }), color: sci?.color },
+    { label: tr("advisors.knowledge_went_to_university_2"), value: pct(wavg("bachelors")), sub: tr("advisors.knowledge_of_people_15_averaged") },
+    { label: tr("advisors.knowledge_professionals_2"), value: pct(wavg("professionals")), sub: tr("advisors.knowledge_of_employed_residents") },
   ]));
 
   // --- the map: degrees by default (the scatter's x axis), or the Science yield's share by city -----------------
@@ -38,22 +39,22 @@ export function mount(ctx) {
   const picker = mapPicker(ctx, mapRow, {
     value: counties ? "bachelors" : "science",
     options: [
-      ...(counties ? [{ value: "bachelors", label: "Degrees", lens: () => "bachelors" }] : []),
-      { value: "science", label: "Science jobs", lens: () => scienceLens(data) },
-      ...(counties ? [{ value: "professionals", label: "Professionals", lens: () => "professionals" }] : []),
-      { value: "terrain", label: "Terrain", lens: () => null },
+      ...(counties ? [{ value: "bachelors", label: tr("advisors.knowledge_degrees"), lens: () => "bachelors" }] : []),
+      { value: "science", label: tr("advisors.knowledge_science_jobs"), lens: () => scienceLens(data) },
+      ...(counties ? [{ value: "professionals", label: tr("advisors.knowledge_professionals"), lens: () => "professionals" }] : []),
+      { value: "terrain", label: tr("advisors.knowledge_terrain"), lens: () => null },
     ],
   });
 
   // --- science yield --------------------------------------------------------------------------------------------
-  const sBody = section(el, { title: "The Science yield", note: `${esc(sci?.description || "Workers in professional, scientific & technical services and information.")} Cities of ${count3(METRO_MIN)}+ people for the share ranking.` });
+  const sBody = section(el, { title: tr("advisors.knowledge_the_science_yield"), note: tr("advisors.knowledge_cities_of_people_for", { description: esc(sci?.description || tr("advisors.knowledge_workers_in_professional_scientific")), metro_min: count3(METRO_MIN) }) });
   const sHost = document.createElement("div");
   let mode = "share";
-  segmented(sBody, { label: "Rank by", value: mode, options: [{ value: "share", label: "Share of jobs" }, { value: "abs", label: "Most workers" }], onChange: (v) => { mode = v; drawSci(); } });
+  segmented(sBody, { label: tr("advisors.knowledge_rank_by"), value: mode, options: [{ value: "share", label: tr("advisors.knowledge_share_of_jobs") }, { value: "abs", label: tr("advisors.knowledge_most_workers") }], onChange: (v) => { mode = v; drawSci(); } });
   const sMap = document.createElement("button");
   sMap.type = "button";
   sMap.className = "adv-mini";
-  sMap.textContent = "Colour the map by science jobs";
+  sMap.textContent = tr("advisors.knowledge_colour_the_map_by");
   sMap.addEventListener("click", () => picker.set("science"));
   sBody.querySelector(".adv-seg")?.after(sMap);
   sBody.appendChild(sHost);
@@ -62,7 +63,7 @@ export function mount(ctx) {
     sHost.innerHTML = "";
     const list = mode === "abs" ? topBy(metros.rows, (r) => r.v.y_science, { n: 12 }) : topBy(metros.rows, share, { n: 12, min: METRO_MIN });
     barList(sHost, {
-      rank: true, ariaLabel: "Science leaders",
+      rank: true, ariaLabel: tr("advisors.knowledge_science_leaders"),
       rows: list.map((x) => ({ key: x.r.key, label: x.r.name, sub: mode === "abs" ? pct(share(x.r)) : `×${(share(x.r) / usShare).toFixed(2)} KR`, value: x.v, text: mode === "abs" ? count3(x.v) : pct(x.v), color: sci?.color, row: x.r })),
       onHover: (r) => link.hover(r ? rowsHighlight(metros, [r.row]) : null),
       onClick: (r) => metros.focus(r.row),
@@ -71,37 +72,37 @@ export function mount(ctx) {
   drawSci();
 
   if (!counties) {
-    el.insertAdjacentHTML("beforeend", `<p class="adv-empty pad">counties.json is not built, so the 시군구 charts are missing.</p>`);
+    el.insertAdjacentHTML("beforeend", `<p class="adv-empty pad">${tr("advisors.counties_missing")}</p>`);
     el.insertAdjacentHTML("beforeend", sourcesHtml(data, ["kosis_jobs"], []));
     return {};
   }
 
   // --- degrees vs income ----------------------------------------------------------------------------------------
-  const dBody = section(el, { title: "Degrees and income", note: "Share of people 15 and over who went to a four-year university or graduate school, against the average wage of resident employees; colour = managers and professionals among employed residents. Drag to select; hover the map to find a place." });
+  const dBody = section(el, { title: tr("advisors.knowledge_degrees_and_income"), note: tr("advisors.knowledge_share_of_people_15") });
   const dCtl = document.createElement("div");
   dCtl.className = "adv-row";
   dBody.appendChild(dCtl);
   let level = "counties";
-  segmented(dCtl, { label: "Places", value: level, options: [{ value: "counties", label: "시군구" }, { value: "metros", label: "Cities" }], onChange: (v) => { level = v; drawDeg(); } });
+  segmented(dCtl, { label: tr("advisors.knowledge_places"), value: level, options: [{ value: "counties", label: tr("common.term_county") }, { value: "metros", label: tr("advisors.knowledge_cities") }], onChange: (v) => { level = v; drawDeg(); } });
   const lv = () => data.levels[level];
   const inc = (r) => r.v.income;
   const bbDom = robustDomain(counties.rows.map((r) => r.v.professionals), 0.02) || [0.05, 0.4];
   const bbColor = colorScale({ type: "seq", domain: bbDom, ramp: RAMPS.seq });
   const scatter = createScatter(dBody, {
     height: 300, points: [],
-    x: { label: "Went to university", fmt: (v) => fmtShort("pct", v) },
-    y: { label: "Wage income per employee", fmt: money },
-    size: { label: "Population", fmt: count3, max: 14, min: 1.4 },
-    color: (c) => bbColor(c), colorLabel: "Professionals", colorFmt: (v) => pct(v),
+    x: { label: tr("advisors.knowledge_went_to_university"), fmt: (v) => fmtShort("pct", v) },
+    y: { label: tr("advisors.knowledge_wage_income_per_employee"), fmt: money },
+    size: { label: tr("advisors.knowledge_population"), fmt: count3, max: 14, min: 1.4 },
+    color: (c) => bbColor(c), colorLabel: tr("advisors.knowledge_professionals"), colorFmt: (v) => pct(v),
     onHover: (p) => link.hover(p ? rowsHighlight(lv(), [p.row]) : null),
     onClick: (p) => lv().focus(p.row),
     onBrush: (set) => {
       const sel = set ? lv().rows.filter((r) => set.has(r.key)) : [];
       link.base(sel.length ? rowsHighlight(lv(), sel, { dim: true }) : null, { frame: sel.length > 1 });
-      selInfo.innerHTML = sel.length ? `<b>${int(sel.length)}</b> ${esc(lv().label)} · ${count3(sel.reduce((a, r) => a + (r.v.population || 0), 0))} people ${frameBtn()}<button type="button" class="adv-mini" data-clear>Clear</button>` : "";
+      selInfo.innerHTML = sel.length ? `${tr("advisors.sel_summary", { n: int(sel.length), level: esc(lv().label), pop: count3(sel.reduce((a, r) => a + (r.v.population || 0), 0)) })} ${frameBtn()}<button type="button" class="adv-mini" data-clear>${tr("advisors.clear")}</button>` : "";
     },
   });
-  dBody.insertAdjacentHTML("beforeend", rampLegend({ ramp: RAMPS.seq, domain: bbDom, fmt: (v) => fmtShort("pct", v), label: "Managers and professionals among employed residents" }));
+  dBody.insertAdjacentHTML("beforeend", rampLegend({ ramp: RAMPS.seq, domain: bbDom, fmt: (v) => fmtShort("pct", v), label: tr("advisors.knowledge_managers_and_professionals_among") }));
   const selInfo = document.createElement("div");
   selInfo.className = "adv-brushinfo";
   dBody.appendChild(selInfo);
@@ -118,23 +119,23 @@ export function mount(ctx) {
   drawDeg();
 
   // --- degrees across the 시군구 ---------------------------------------------------------------------------------
-  const bBody = section(el, { title: "Where the graduates live", note: "시군구 by the share of people 15 and over who went to a four-year university or graduate school. Hover a bar to outline those 시군구." });
+  const bBody = section(el, { title: tr("advisors.knowledge_where_the_graduates_live"), note: tr("advisors.knowledge_by_the_share_of") });
   const bHost = document.createElement("div");
   bBody.appendChild(bHost);
   const bbHist = histogram(bHost, {
     values: counties.rows.map((r) => ({ key: r.key, v: r.v.bachelors, w: r.v.population })), bins: 30, domain: [0.1, 0.75], height: 120,
-    fmt: (v) => fmtShort("pct", v), unitLabel: "시군구", label: "Histogram of 시군구 degree shares",
+    fmt: (v) => fmtShort("pct", v), unitLabel: tr("common.term_county"), label: tr("advisors.knowledge_histogram_of_degree_shares"),
     colorOf: (_, t) => colorScale({ type: "seq", domain: [0, 1], ramp: RAMPS.seq })(t),
     onHover: (bin) => link.hover(bin ? rowsHighlight(counties, bin.keys.map((k) => counties.byKey.get(k)), { dim: true }) : null),
   });
   const degTable = createTable(bBody, {
-    caption: "시군구 degrees and occupations", rank: true, maxHeight: 240, search: "Search 시군구",
+    caption: tr("advisors.knowledge_degrees_and_occupations"), rank: true, maxHeight: 240, search: tr("advisors.knowledge_search"),
     rows: counties.rows.filter((r) => fin(r.v.bachelors)),
     columns: [
-      { key: "name", label: "시군구", align: "l", value: (r) => r.name, html: (r) => `${esc(r.name)} <span class="sub">${esc(r.sub)}</span>` },
-      { key: "population", label: "People", value: (r) => r.v.population, text: (r) => count3(r.v.population) },
-      { key: "bachelors", label: "Degrees", value: (r) => r.v.bachelors, text: (r) => pct(r.v.bachelors), bar: { max: 0.75, color: "rgba(74,134,214,.4)" } },
-      { key: "professionals", label: "Professionals", value: (r) => r.v.professionals, text: (r) => pct(r.v.professionals) },
+      { key: "name", label: tr("common.term_county"), align: "l", value: (r) => r.name, html: (r) => `${esc(r.name)} <span class="sub">${esc(r.sub)}</span>` },
+      { key: "population", label: tr("advisors.knowledge_people"), value: (r) => r.v.population, text: (r) => count3(r.v.population) },
+      { key: "bachelors", label: tr("advisors.knowledge_degrees"), value: (r) => r.v.bachelors, text: (r) => pct(r.v.bachelors), bar: { max: 0.75, color: "rgba(74,134,214,.4)" } },
+      { key: "professionals", label: tr("advisors.knowledge_professionals"), value: (r) => r.v.professionals, text: (r) => pct(r.v.professionals) },
     ],
     sort: { key: "bachelors", dir: "desc" },
     onHover: (r) => link.hover(r ? rowsHighlight(counties, [r]) : null),
@@ -143,10 +144,10 @@ export function mount(ctx) {
   ctx.cleanup(() => degTable.destroy());
 
   el.insertAdjacentHTML("beforeend", sourcesHtml(data, ["kosis_jobs", "kosis_census", "kosis_occupation", "nts_income"], [
-    "Science workers are counted where the establishment is, and cover whole industries (a law firm's receptionist counts; a hospital's researcher does not).",
-    `Degrees are the census's highest school attended, so students still enrolled count. City values here are their 시군구 averaged by residents.`,
-    "Occupation shares come from a sample survey published in thousands: coarse in a small 군.",
-    ...(data.countiesOffMap ? [`${int(data.countiesOffMap)} of the smallest 구 are smaller than one hex, so selecting them outlines nothing on the map.`] : []),
+    tr("advisors.knowledge_science_workers_are_counted"),
+    tr("advisors.knowledge_degrees_are_the_census"),
+    tr("advisors.knowledge_occupation_shares_come_from"),
+    ...(data.countiesOffMap ? [tr("advisors.knowledge_of_the_smallest_are", { counties_off_map: int(data.countiesOffMap) })] : []),
   ]));
 
   return {
