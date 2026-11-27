@@ -558,9 +558,17 @@ function drawBandEdge(ctx, w, r0, r1, c0, c1, s) {
 
 // --- state names (screen space) ------------------------------------------------------------------------------------
 
-export function stateLabelAlpha(lbl, Rpx, s) {
+// 시도 names belong to the whole-country view. They fade out between LABEL_FADE_ZOOM[0] and [1] times the home zoom,
+// so they are gone before city banners and terrain art take over. The fade is tied to the home zoom, not to a fixed
+// hex size: usaciv faded at a hex radius of 13 to 22 px, about twice its home view, but Korea's home view shows hexes
+// of under 4 px, so that range kept letters 80 px tall on screen over the capital region.
+export const LABEL_FADE_ZOOM = [1.5, 2.4];
+const HOME_RPX = 3.75; // the home view's hex radius on a 1440 x 900 window, used when a viewport does not say its fit
+
+export function stateLabelAlpha(lbl, Rpx, s, fit = null) {
   const px = lbl.size * s;
-  return smoothstep(8, 13, px) * (1 - smoothstep(13, 22, Rpx));
+  const zoom = fit > 0 ? s / fit : Rpx / HOME_RPX;
+  return smoothstep(8, 13, px) * (1 - smoothstep(LABEL_FADE_ZOOM[0], LABEL_FADE_ZOOM[1], zoom));
 }
 
 // Cells per state (for sizing short-name labels of small states). Cached on w.
@@ -584,7 +592,7 @@ function drawStateLabels(ctx, vp, w, Rpx) {
   const order = [...w.stateLabels].sort((a, b) => b.size - a.size);
   const placed = [];
   for (const lbl of order) {
-    let a = stateLabelAlpha(lbl, Rpx, s);
+    let a = stateLabelAlpha(lbl, Rpx, s, vp.fit);
     if (a < 0.02) continue;
     let px = Math.min(lbl.size * s, 110);
     const abbr = lbl.short;

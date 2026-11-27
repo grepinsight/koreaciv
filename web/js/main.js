@@ -49,7 +49,8 @@ const START_DATA = {
   states: () => null,
 };
 const START_SHAPE = { cities: Array.isArray, lenses: (d) => Array.isArray(d?.lenses), sources: Array.isArray, states: Array.isArray };
-const EAGER_DATA = ["infrastructure", "military", "wonders", "trade"];
+// military.json and trade.json have no Korean builder, so they are not asked for (a request would only log a 404).
+const EAGER_DATA = ["infrastructure", "wonders"];
 const DATA_NAME = /^[a-z0-9_-]+$/;
 
 // render/snapshot.js draws a whole view into any canvas; optional, with a local fallback.
@@ -154,6 +155,7 @@ async function main() {
     const vp = {
       x0: v.x0 - m + ox, y0: v.y0 - m + oy, x1: v.x1 + m + ox, y1: v.y1 + m + oy, s, dpr,
       cssW: cam.w + 2 * CACHE_MARGIN, cssH: cam.h + 2 * CACHE_MARGIN,
+      fit: cam.fitScale, // the home view's scale: 시도 names fade relative to it (render/map.js)
     };
     const W = Math.ceil(vp.cssW * dpr), H = Math.ceil(vp.cssH * dpr);
     if (cache.cv.width !== W || cache.cv.height !== H) {

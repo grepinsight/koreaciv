@@ -41,7 +41,7 @@ export function renderToCanvas(target, cam, w, state, nation, opts = {}) {
   tmp.y = opts.y ?? cam.y;
 
   const v = tmp.view();
-  const vp = { ...v, s: tmp.scale, dpr, cssW, cssH };
+  const vp = { ...v, s: tmp.scale, dpr, cssW, cssH, fit: cam.fitScale * k };
   ctx.save();
   const hitsOut = {};
   const app = opts.app ?? null;
