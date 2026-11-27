@@ -12,6 +12,7 @@ import { popSeries, rankCount, resourceValue, LAND } from "./model.js";
 import { citizensHtml, mountCitizens } from "./citizens.js";
 import { badgeHtml, cityDistricts, districtsHtml } from "./districts.js";
 import { rankButton } from "../../ui/listing.js";
+import { sectionsFor } from "../../app/placeSections.js";
 import { t, placeName } from "../../i18n.js";
 import { NATION, TERMS } from "../../locale.js";
 
@@ -23,6 +24,7 @@ const TABS = [
   ["economy", "y-gold"],
   ["workforce", "y-production"],
   ["resources", "resources"],
+  ["moves", "l-net_migration", "flows.tab_moves"],
   ["compare", "layers"],
 ];
 
@@ -96,7 +98,7 @@ function header(m) {
     </div>
   </header>
   <nav class="cv-tabs" aria-label="${t("city.tabs_label")}">
-    ${TABS.map(([id, ic]) => `<button type="button" data-tab="${id}">${icon(ic, "•", { size: 14 })}<span>${t(`city.tab_${id}`)}</span></button>`).join("")}
+    ${TABS.map(([id, ic, key]) => `<button type="button" data-tab="${id}">${icon(ic, "•", { size: 14 })}<span>${t(key || `city.tab_${id}`)}</span></button>`).join("")}
   </nav>`;
 }
 
@@ -322,6 +324,16 @@ function compare(m) {
   </section>`;
 }
 
+// --- moves ---------------------------------------------------------------------------------------------------------
+// Migration and the subway: sections that extensions supply (app/placeSections.js), filled when their files arrive.
+function moves() {
+  return `
+  <section class="cv-sec cv-moves" id="cv-moves" data-sec="moves" aria-labelledby="cv-h-moves">
+    <h3 id="cv-h-moves">${icon("l-net_migration", "•", { size: 15 })}${t("flows.tab_moves")}</h3>
+    <div data-moves></div>
+  </section>`;
+}
+
 function footer(m) {
   const nat = m.nation;
   return `<div class="cv-foot">${nat.gdp_vintage ? t("city.foot_gdp", { vintage: esc(nat.vintage), gdp: esc(nat.gdp_vintage) }) : t("city.foot", { vintage: esc(nat.vintage) })}
@@ -365,7 +377,7 @@ export function goToSection(el, id) {
 export function render(el, m, h) {
   el.classList.add("cv-dock");
   el.style.setProperty("--sc", css(m.stateRGB));
-  el.innerHTML = header(m) + citizens(m) + districts(m) + economy(m) + workforce(m) + resources(m) + compare(m) + footer(m);
+  el.innerHTML = header(m) + citizens(m) + districts(m) + economy(m) + workforce(m) + resources(m) + moves() + compare(m) + footer(m);
   el.scrollTop = 0;
 
   el.querySelector("[data-close]").onclick = () => h.onClose();
@@ -402,7 +414,7 @@ export function render(el, m, h) {
   const spy = () => {
     const y = el.scrollTop + nav.offsetHeight + 24;
     let k = 0;
-    secs.forEach((s, j) => { if (s.offsetTop <= y) k = j; });
+    secs.forEach((s, j) => { if (s.isConnected && s.offsetTop <= y) k = j; });
     if (el.scrollTop + el.clientHeight >= el.scrollHeight - 4) k = secs.length - 1;
     tabs.forEach((t, j) => t.classList.toggle("on", j === k));
   };
@@ -424,6 +436,18 @@ export function render(el, m, h) {
     typeSlot.innerHTML = badgeHtml(m, dd ?? null);
     h.onDistricts?.(dd ? cityDistricts(dd, m.city.id) : []);
   }, () => { if (dHost.isConnected) dHost.innerHTML = districtsHtml(m, null); });
+
+  // Migration and the subway arrive with their files; a city with neither loses the tab.
+  const mvHost = el.querySelector("[data-moves]");
+  sectionsFor("city", m.city).then((list) => {
+    if (!mvHost.isConnected) return;
+    if (!list.length) {
+      el.querySelector('[data-sec="moves"]').remove();
+      el.querySelector('[data-tab="moves"]').remove();
+      return;
+    }
+    mvHost.innerHTML = list.map((s) => `<div class="mv-sec" data-ext-sec="${esc(s.key)}"><h4 class="cv-h4">${icon(s.icon, "•", { size: 13 })} ${esc(s.title)}</h4>${s.html}</div>`).join("");
+  });
 
   // Member 시군구 arrive with counties.json (loaded once, on demand).
   const host = el.querySelector("[data-counties]");
