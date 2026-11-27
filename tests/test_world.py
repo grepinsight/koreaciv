@@ -126,6 +126,22 @@ class LandRuleTest(unittest.TestCase):
         self.assertAlmostEqual(dense, 2000, delta=30)
         self.assertEqual(empty, 0)
 
+    def test_the_four_doubtful_hexes_are_as_the_water_note_says(self):
+        try:
+            w = json.loads((WEB_DATA / "world.json").read_text())
+        except FileNotFoundError as exc:
+            self.skipTest(f"web/data is not built: {exc}")
+        grid, proj = HexGrid(**w["grid"]), MapProjection(**w["projection"])
+        places = {"김제시": (126.758, 35.790), "부안군": (126.616, 35.587), "김포시": (126.650, 37.771)}
+        for unit, (lon, lat) in places.items():
+            cell = grid.cell_at(*proj(lon, lat))
+            self.assertEqual((w["water"][cell], w["counties"][w["county"][cell]]["name"]), (world.LAND, unit))
+            self.assertIn(unit[:2], world.KNOWN_APPROXIMATIONS["en"])
+        songsan = grid.cell_at(*proj(126.659, 36.962))
+        self.assertNotEqual(w["water"][songsan], world.LAND)
+        self.assertIn("당진 송산면", world.KNOWN_APPROXIMATIONS["ko"])
+        self.assertIn(world.KNOWN_APPROXIMATIONS["en"], w["tables"]["notes"]["water"]["en"])
+
     def test_the_published_rule_states_the_thresholds(self):
         rule = world.WATER_TABLE[world.LAND]["rule"]
         self.assertEqual(len(world.hex_lattice(world.HEX_RADIUS_UNITS, world.units(world.COVER_STEP_KM))), 92)

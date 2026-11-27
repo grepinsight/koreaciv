@@ -262,6 +262,13 @@ coast and elevation is not asked. `hex_owner()` in `pipeline/build/world.py` is 
    requires it) counts as ground, and in a hex that is land only for this reason as built-up land (`cover` urban,
    `pct.developed`). Three hexes today: two in 송도 and the 인천항 hex beside it.
 
+Known approximations, published in `tables.notes.water` and pinned by a test (`KNOWN_APPROXIMATIONS`): cells 11709
+(동진강 mouth inside 새만금, 김제, 34% ground), 12427 (곰소만, 부안, 43%) and 4652 (한강 estuary, 김포 하성면, 41%) are land
+with under half of the hex as ground, and each has registered residents on it (295, 1,375 and 884). Cell 7532 (당진
+송산면) is water although all 7 samples are in the 면: MODIS calls 46 of its 92 points open water, which is exactly
+the half that step 2 needs. Elevation cannot break that tie, since it also reads 영암호 and the water behind the
+새만금 dike as low ground, so the rule is left alone.
+
 Islands under about half a hex (12 km²) have no land hex. **Named islands** are the exception:
 `NAMED_ISLANDS` in `pipeline/build/world.py` (today 독도 only) lists islands that get the one hex they stand in as land of
 their own 시군구 and 시도, drawn as barren rock, with a single `county_samples` entry (the island's 시군구; the other six

@@ -91,6 +91,21 @@ NAMED_ISLAND_RULE = bi(
 )
 NAMED_ISLAND_COVER = 10  # barren
 
+# Four hexes where the rule's answer is doubtful, looked at one by one (2026-11-27) and left as they are: no
+# single change of the thresholds fixes the fourth without undoing a case the tests pin (elevation cannot break
+# the tie, because it also calls 영암호 and the 새만금 water low ground).
+KNOWN_APPROXIMATIONS = bi(
+    "Known approximations at the shore. Three hexes are land with under half of their area as ground, because the "
+    "ground they have is farmed and lived on: the mouth of the 동진강 inside the 새만금 dike (김제, 34% ground), 곰소만 "
+    "(부안, 43%) and the 한강 estuary at 김포 하성면 (41%). One hex in 당진 송산면 is drawn as water although all 7 of "
+    "its sample points are inside the 면: the land cover's water mask covers exactly half of it. Ground reclaimed "
+    "for industry after the mask was drawn, where few people are registered, is the likely reason.",
+    "해안의 알려진 근사입니다. 육각형 세 칸은 땅이 면적의 절반에 못 미치지만 그 땅에 논밭과 마을이 있어 육지로 둡니다. "
+    "새만금 방조제 안쪽 동진강 하구(김제, 땅 34%), 곰소만(부안, 43%), 김포 하성면의 한강 하구(41%)입니다. 당진 송산면의 "
+    "한 칸은 표본점 7개가 모두 면 안에 있는데도 물로 그립니다. 토지피복의 수면 자료가 정확히 절반을 덮기 때문입니다. "
+    "수면 자료가 만들어진 뒤 산업용으로 매립되었고 주민등록 인구가 적은 땅이기 때문으로 보입니다.",
+)
+
 WATER_NOTE = join([
     bi("South Korea's coast is the outline of its 행정동 (2025-12-31); the North and Japan come from Natural Earth 1:10m. "
        "The 행정동 outlines stop at the shore: tidal flats, bays and the water behind the 새만금 and 시화 dikes lie "
@@ -117,6 +132,7 @@ WATER_NOTE = join([
        "행정동 경계와 Natural Earth는 비무장지대에서 정확히 맞물리지 않습니다. 그래서 ETOPO 2022 평균이 해수면보다 높고 "
        "해수면 아래 표본이 절반에 못 미치는 바다 육각형은, 이웃 6칸 가운데 4칸 이상이 육지이거나 한국 육지와 외국 육지에 "
        "모두 닿아 있으면 육지로 바꾸고 이웃 가운데 다수인 쪽에 속하게 합니다."),
+    KNOWN_APPROXIMATIONS,
     NAMED_ISLAND_RULE,
     bi("A sea hex's elevation is the mean of its ETOPO samples below sea level (its water depth).",
        "바다 육각형의 고도는 해수면 아래 ETOPO 표본의 평균, 곧 수심입니다."),
