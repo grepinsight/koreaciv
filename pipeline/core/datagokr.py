@@ -24,7 +24,8 @@ BASE = "https://www.data.go.kr"
 PAUSE = 1.5
 TIMEOUT = 120
 _KEY = re.compile(r"fn_fileDataDown\('(\d+)',\s*'(uddi:[^']+)'")
-_UPDATED = re.compile(r"수정일[\s\S]{0,200}?<td[^>]*>([\s\S]*?)</td>")
+# The page writes its metadata as <strong class="key">수정일</strong><div class="value">…</div>; older pages used th/td.
+_UPDATED = re.compile(r"수정일\s*</(?:strong|th)>\s*<(?:div|td)[^>]*>([\s\S]*?)</(?:div|td)>")
 
 
 def page_url(pk: str) -> str:
@@ -70,7 +71,7 @@ def download(source_id: str, pk: str, rel_path: str, *, force: bool = False) -> 
             meta = json.loads(r.read())
         if not meta.get("atchFileId"):
             raise fetch.UnexpectedContentError(f"data.go.kr {pk}: no file id in {str(meta)[:200]}")
-        extra["original_name"] = meta.get("orginlFileNm")
+        extra["original_name"] = meta.get("orginlFileNm") or (meta.get("fileDataRegistVO") or {}).get("orginlFileNm")
         time.sleep(PAUSE)
         return request(f"{BASE}/cmm/cmm/fileDownload.do?atchFileId={meta['atchFileId']}"
                        f"&fileDetailSn={meta['fileDetailSn']}&insertDataPrcus=N")

@@ -161,6 +161,12 @@ class SmallFilesTest(unittest.TestCase):
         with self.assertRaises(Exception):
             datagokr.file_key("<html>link dataset</html>")
 
+    def test_datagokr_page_as_the_site_serves_it(self):
+        html = (Path(__file__).parent / "fixtures" / "datagokr_page_15002503_cut.html").read_text(encoding="utf-8")
+        self.assertEqual(datagokr.updated(html), "2026-11-18")
+        self.assertEqual(datagokr.file_key(html), "uddi:1ee1821a-d231-4be7-950d-8b73e7599a68")
+        self.assertIsNone(datagokr.updated("<strong class=\"key\">등록일</strong><div class=\"value\">2020-01-01</div>"))
+
 
 if __name__ == "__main__":
     unittest.main()
