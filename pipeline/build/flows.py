@@ -270,7 +270,6 @@ def check(web_dir) -> list[tuple[str, str]]:
     if missing:
         return [("FAIL", f"flows.json: missing keys {missing}")]
     flows, cities, totals, series = doc["flows"], doc["cities"], doc["totals"], doc["series"]
-    before = len(out)
 
     lost = {k: v for k, v in doc["conservation"].items() if k not in ("published", "matrix") and v}
     if lost:
@@ -358,7 +357,7 @@ def check(web_dir) -> list[tuple[str, str]]:
     if counties_path.exists():
         out += _check_county_columns(json.loads(counties_path.read_text()), series)
 
-    if len(out) == before + 1 and out[before][0] == "PASS":
+    if not any(level == "FAIL" for level, _ in out):
         def name(cid: str) -> str:
             return names.get(cid, cid)
 
