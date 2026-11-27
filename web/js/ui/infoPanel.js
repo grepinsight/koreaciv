@@ -128,7 +128,7 @@ export function sourceLine(nation) {
 
 /**
  * Fill and show the panel.
- * spec: {kind: "city"|"state", kindLabel?, stripe, title, sub, headExtra, sections: [{title, html}], foot, onClose,
+ * spec: {kind: "city"|"state", kindLabel?, stripe, title, sub, headExtra, sections: [{title, html, key?}], foot, onClose,
  * onPedia, wire(panel)}
  */
 export function showPanel(spec) {
@@ -146,7 +146,7 @@ export function showPanel(spec) {
       ${spec.sub ? `<div class="cp-full">${spec.sub}</div>` : ""}
       ${spec.headExtra || ""}
     </div>
-    ${spec.sections.filter(Boolean).map((s) => `<section class="cp-section"><h3>${s.title}</h3>${s.html}</section>`).join("")}
+    ${spec.sections.filter(Boolean).map((s) => `<section class="cp-section"${s.key ? ` data-sec="${s.key}"` : ""}><h3>${s.title}</h3>${s.html}</section>`).join("")}
     <div class="cp-foot">${spec.foot || ""} <a href="#" data-pedia>${t("panel.almanac_link")}</a></div>`;
   panel.hidden = false;
   panel.scrollTop = 0;

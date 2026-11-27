@@ -5,7 +5,7 @@
 //
 //   prepareCellSet(w, cells) → {path: Path2D, edges: Path2D, bbox}   hex area and its outer boundary, world km
 //   drawProtected(ctx, set, vp, o)                               protected land: soft green wash + dotted boundary
-//   WONDER_KINDS, WONDER_MOTIFS, MOTIF_LABELS, drawWonder(ctx, kind, x, y, size, {rank, motif, variant})
+//   WONDER_KINDS, WONDER_MOTIFS, drawWonder(ctx, kind, x, y, size, {rank, motif, variant})
 //   drawPlaque(ctx, text, x, y, {kind, sub, scale})              screen-space name plate (css px)
 import { bucketPx, deviceScale, getSprite, drawSprite } from "./sprites.js";
 import { SERIF, SANS } from "../../fonts.js";
@@ -93,9 +93,9 @@ export function drawProtected(ctx, sets, vp, o) {
 // --- wonders --------------------------------------------------------------------------------------------------------
 
 export const WONDER_KINDS = {
-  natural: { name: "National park", ring: "#8fd07a", base: "#3f6a34", icon: "w-park" },
-  university: { name: "University", ring: "#8fb8ec", base: "#2c4a78", icon: "w-university" },
-  landmark: { name: "World Heritage site", ring: "#ecc46a", base: "#6a4a1c", icon: "w-landmark" },
+  natural: { ring: "#8fd07a", base: "#3f6a34", icon: "w-park" },
+  university: { ring: "#8fb8ec", base: "#2c4a78", icon: "w-university" },
+  landmark: { ring: "#ecc46a", base: "#6a4a1c", icon: "w-landmark" },
 };
 
 /**
@@ -107,10 +107,6 @@ export const WONDER_MOTIFS = {
   university: ["hall", "redhall", "spire"],
   landmark: ["pavilion", "mound", "carved"],
 };
-export const MOTIF_LABELS = {
-  peak: "Snow peak", forest: "Forest", coast: "Coast & lighthouse", hall: "Domed hall", redhall: "Domed hall (red)",
-  spire: "Bell tower", mound: "Earth mound", carved: "Carved rock", pavilion: "Tiled-roof hall",
-};
 const FALLBACK = { natural: ["peak", "forest", "peak"], university: ["hall", "redhall", "spire"], landmark: ["pavilion", "pavilion", "pavilion"] };
 
 /**
@@ -119,7 +115,7 @@ const FALLBACK = { natural: ["peak", "forest", "peak"], university: ["hall", "re
  */
 export function drawWonder(ctx, kind, x, y, size, { variant = 0, rank = null, motif = null } = {}) {
   const fb = FALLBACK[kind] || FALLBACK.landmark;
-  const mo = motif && MOTIF_LABELS[motif] ? motif : fb[((variant % 3) + 3) % 3];
+  const mo = motif && MOTIF_PAINT[motif] ? motif : fb[((variant % 3) + 3) % 3];
   const top = rank != null && rank <= 3 ? 1 : 0;
   stamp(ctx, `site:wonder:${kind}:${mo}:${top}`, x, y, size, { x0: -1.2, y0: -1.45, x1: 1.2, y1: 1.1 }, (g, upx) => paintWonder(g, upx, kind, mo, top));
 }

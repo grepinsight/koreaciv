@@ -34,7 +34,7 @@ export function openCityPanel(city, ctx) {
     sections: [
       { title: t("panel.sec_yields"), html: `<div class="yield-grid">${yieldGrid(nation, city.yields)}</div>` },
       { title: t("panel.sec_economy"), html: gdpRow(city) + economyRows(city, n) + amenities(city, n) },
-      { title: t("panel.sec_jobs_city"), html: industries(city, nation) },
+      { key: "jobs", title: t("panel.sec_jobs_city"), html: industries(city, nation) },
     ],
     foot: `${sourceLine(nation)} ${t("panel.foot_lq")}`,
     onClose: ctx.onClose,

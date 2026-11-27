@@ -1,38 +1,41 @@
 // City View data model: everything the city screen and its map layer show, derived from cities.json,
 // nation.json, lenses.json, world.json and resources.json. Pure functions over app.data / app.w (no DOM).
+import { t, hasKey } from "../../i18n.js";
 
-// Industry → short label, district colour (the medallion behind its icon) and icon id (icons.js i-<key>).
+// Industry → district colour (the medallion behind its icon); its icon id is i-<key> (icons.js).
 export const INDUSTRY = {
-  agriculture: { short: "Agriculture", color: "#4f7a2a" },
-  mining: { short: "Mining", color: "#6a5038" },
-  construction: { short: "Construction", color: "#8a5426" },
-  manufacturing: { short: "Manufacturing", color: "#9a5a22" },
-  wholesale: { short: "Wholesale", color: "#7a6420" },
-  retail: { short: "Retail", color: "#8a6a1e" },
-  transportation: { short: "Logistics", color: "#3d5f73" },
-  utilities: { short: "Utilities", color: "#2a5f86" },
-  information: { short: "Information", color: "#25557e" },
-  finance: { short: "Finance", color: "#7a6420" },
-  real_estate: { short: "Real estate", color: "#6b4a2f" },
-  professional: { short: "Professional", color: "#2b4f8a" },
-  management: { short: "Management", color: "#4a4a7a" },
-  admin: { short: "Admin services", color: "#4b5a68" },
-  education: { short: "Education", color: "#2a3f7a" },
-  health: { short: "Health care", color: "#7a2f2f" },
-  arts: { short: "Arts", color: "#5b3a7e" },
-  accommodation: { short: "Hospitality", color: "#6e3a5e" },
-  other: { short: "Other services", color: "#4b4b4b" },
-  public_admin: { short: "Government", color: "#3a5a4a" },
-  government: { short: "Government", color: "#3a5a4a" },
+  agriculture: { color: "#4f7a2a" },
+  mining: { color: "#6a5038" },
+  construction: { color: "#8a5426" },
+  manufacturing: { color: "#9a5a22" },
+  wholesale: { color: "#7a6420" },
+  retail: { color: "#8a6a1e" },
+  transportation: { color: "#3d5f73" },
+  utilities: { color: "#2a5f86" },
+  information: { color: "#25557e" },
+  finance: { color: "#7a6420" },
+  real_estate: { color: "#6b4a2f" },
+  professional: { color: "#2b4f8a" },
+  management: { color: "#4a4a7a" },
+  admin: { color: "#4b5a68" },
+  education: { color: "#2a3f7a" },
+  health: { color: "#7a2f2f" },
+  arts: { color: "#5b3a7e" },
+  accommodation: { color: "#6e3a5e" },
+  other: { color: "#4b4b4b" },
+  public_admin: { color: "#3a5a4a" },
+  government: { color: "#3a5a4a" },
 };
+/** The short industry name (i18n/city.js ind_<key>), or the key itself for an industry the dictionary lacks. */
+export const industryShort = (key) => (hasKey(`city.ind_${key}`) ? t(`city.ind_${key}`) : key);
 export const industryIcon = (k) => `i-${k === "government" ? "public_admin" : k}`;
 
 // Land-use groups shown as a hex's "tile yield" (world.json pct keys → group). Cover ids give the map colour.
 export const LAND = [
-  { key: "built", label: "Built-up", icon: "l-developed", cover: 9, keys: ["developed"] },
-  { key: "farm", label: "Farmland", icon: "l-farmland", cover: 7, keys: ["crop", "pasture"] },
-  { key: "forest", label: "Forest", icon: "l-forest", cover: 3, keys: ["forest"] },
-  { key: "open", label: "Open land", icon: null, cover: 4, keys: ["grass", "shrub", "wetland"] },
+  { key: "built", icon: "l-developed", cover: 9, keys: ["developed"] },
+  { key: "farm", icon: "l-farmland", cover: 7, keys: ["crop", "pasture"] },
+  { key: "forest", icon: "l-forest", cover: 3, keys: ["forest"] },
+  { key: "open", icon: null, cover: 4, keys: ["grass", "shrub", "wetland"] },
 ];
 
 const sum = (o) => Object.values(o || {}).reduce((a, v) => a + (Number.isFinite(v) ? v : 0), 0);
@@ -49,7 +52,7 @@ export function jobIndustries(city, nation) {
       const natShare = (n.jobs?.[key] || 0) / nTotal;
       return {
         key, jobs, share, natShare, lq: natShare > 0 ? share / natShare : null,
-        label: nation.industries?.[key] || key, short: INDUSTRY[key]?.short || key,
+        label: nation.industries?.[key] || key, short: industryShort(key),
         color: INDUSTRY[key]?.color || "#3a4a5e", icon: industryIcon(key),
       };
     })
@@ -72,8 +75,8 @@ export function gdpIndustries(city, nation) {
       const share = value / total, natShare = (ng[key] || 0) / nTotal;
       return {
         key, value, share, natShare, lq: natShare > 0 ? share / natShare : null, estimated: est.has(key),
-        label: key === "government" ? "Government" : nation.industries?.[key] || key,
-        short: INDUSTRY[key]?.short || key, color: INDUSTRY[key]?.color || "#3a4a5e", icon: industryIcon(key),
+        label: key === "government" ? industryShort(key) : nation.industries?.[key] || key,
+        short: industryShort(key), color: INDUSTRY[key]?.color || "#3a4a5e", icon: industryIcon(key),
       };
     })
     .sort((a, b) => b.value - a.value);
@@ -84,7 +87,7 @@ export function gdpIndustries(city, nation) {
     const missing = Object.entries(g).filter(([, v]) => v == null).map(([k]) => k);
     rows.push({
       key: "undisclosed", value: und, share: und / total, natShare: 0, lq: null, undisclosed: true, missing,
-      label: "Not broken down", short: "Undisclosed", color: "#4a5260", icon: "lock",
+      label: t("city.und_label"), short: t("city.und_short"), color: "#4a5260", icon: "lock",
     });
   }
   return rows;
@@ -223,14 +226,11 @@ export function rankCount(cities, key) {
   return n;
 }
 
-/** A resource value with its unit, short ("3.9 GW", "878 jobs"). */
+/** A resource value with its unit, short ("3.9 GW"). */
 export function resourceValue(item, type, compact) {
   const v = item.value;
   if (!Number.isFinite(v)) return "";
   const u = type?.unit || "";
   if (u === "MW") return v >= 1000 ? `${(v / 1000).toFixed(v >= 10000 ? 0 : 1)} GW` : `${Math.round(v)} MW`;
-  if (u === "employees") return `${compact(v)} workers`;
-  if (/tons/.test(u)) return `${compact(v)} t/yr`;
-  if (/km²/.test(u)) return `${compact(v)} km² play`;
   return `${compact(v)} ${u}`.trim();
 }

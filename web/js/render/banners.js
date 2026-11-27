@@ -21,6 +21,7 @@
 import { css, luminance, shade } from "../color.js";
 import { drawIcon, hasIcon } from "../icons.js";
 import { popShort, yieldBare } from "../format.js";
+import { onLangChange } from "../i18n.js";
 import { isCapital } from "../world.js";
 import { cityIsDot } from "./art/city.js";
 import { SERIF, SANS } from "../fonts.js";
@@ -542,6 +543,13 @@ function inFocus(focus, city, sel) {
 }
 
 const badgeRGB = new Map(); // "#rrggbb" → [r, g, b]
+
+// Plates hold formatted numbers and badge words, and both follow the language.
+onLangChange(() => {
+  metrics.clear();
+  sprites.clear();
+  tabWidths.clear();
+});
 /** The city's type badge from state.cityBadges, with its colour as rgb; null when it has none. */
 function badgeFor(badges, city) {
   const b = badges.get?.(city.id);

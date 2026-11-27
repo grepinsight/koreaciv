@@ -71,12 +71,17 @@ function lookup(key, l) {
 export function t(key, params) {
   const s = lookup(key, lang) ?? lookup(key, "en") ?? key;
   if (!params) return s;
-  return s.replace(HOLE, (whole, name, one, other) => {
+  const out = s.replace(HOLE, (whole, name, one, other) => {
     if (!(name in params)) return whole;
     if (other !== undefined) return Number(params[name]) === 1 ? one : other;
     return String(params[name]);
   });
+  return lang === "ko" ? out.replace(COUNTER_AFTER_UNIT, "$1 ") : out;
 }
+
+// Korean spacing: a counter word stands apart from 만, 억 or 조 ("5,112만 명") and joins a bare number ("8,500명").
+// Templates write "{n}명"; which case applies depends on the number that fills it.
+const COUNTER_AFTER_UNIT = /(\d[만억조])(?=[명개곳칸편톤])/g;
 
 /** True when `key` has a string in English (for ids that come from data and may have no entry). */
 export const hasKey = (key) => lookup(key, "en") !== undefined;

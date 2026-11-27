@@ -4,10 +4,11 @@
 // What it reads: every string and template literal in web/js (dictionaries excluded), and web/index.html.
 // What counts as interface text:
 //   * in a literal that holds markup: the text between tags and the values of title, aria-label, placeholder and alt,
-//     when they hold a word of two or more Latin letters or any Hangul;
-//   * in a literal without markup: a capitalised word, or two or more words separated by a space, or any Hangul.
-// What it cannot see: a single lower-case word in a literal without markup ("people"), text assembled from
-// variables, text in a data file, and a literal on a line marked `i18n-ok` (each mark names its reason).
+//     when they hold a word of two or more Latin letters or of two or more Hangul syllables;
+//   * in a literal without markup: a capitalised word, two or more words separated by a space, or a Hangul word.
+// What it cannot see: a single lower-case word in a literal without markup ("people"), a single Hangul syllable
+// ("군"), text assembled from variables, text in a data file, text in CSS (content: "..."), and a literal on a line
+// marked `i18n-ok` (each mark names its reason).
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -97,11 +98,13 @@ function literals(src) {
 
 // --- what a reader would see ----------------------------------------------------------------------------------------
 
-const HANGUL = /[ㄱ-ㆎ가-힣]/;
+// Two syllables in a row: a word. A lone syllable is a unit of counting (만, 억, 조) and bare consonants are the
+// search table for 초성 queries; both read the same in either language.
+const HANGUL = /[\uac00-\ud7a3]{2}/;
 const WORD = /[A-Za-z]{2,}/;
 // Symbols that read the same in both languages: units, key names on a keyboard, and the product's own name.
 const NEUTRAL = new Set(["km", "MW", "GW", "GWh", "TWh", "kWh", "ha", "Esc", "Shift", "Ctrl", "WASD", "koreaciv", "usaciv", "px", "KRW", "USD", "GDP", "GRDP", "OK"]);
-const SHOWN_ATTR = /\b(?:title|aria-label|aria-description|placeholder|alt)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+const SHOWN_ATTR = /(?<![\w-])(?:title|aria-label|aria-description|placeholder|alt)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
 
 // Code that takes a string no reader sees: selectors, class names, event names, module paths, messages for a developer.
 const CODE_BEFORE = new RegExp(
@@ -118,7 +121,7 @@ const CODE_BEFORE = new RegExp(
 const CODE_TEXT = [
   /^\s*$/, /^[\w$-]+$/, /\d(?:px|em|rem|ms|deg|%)\b/, /^(?:rgba?|hsla?|url|translate|scale|rotate|calc|var)\(/, /^#[0-9a-f]{3,8}$/i,
   /^[.#\[][\w-]/, /^\.{0,2}\//, /^[MmLlHhVvCcSsQqTtAaZz][\d\s.,\-MmLlHhVvCcSsQqTtAaZzeE]+$/, /^[\w-]+(?:\s+[\w-]+)*\s*\{/,
-  /^(?:bold|italic|normal|[1-9]00)\s/, /^[a-z-]+:\s*[^ ]+;?$/,
+  /^(?:bold|italic|normal|[1-9]00)\s/, /^[a-z-]+:\s*[^ ]+;?$/, /(?:^|, )(?:serif|sans-serif|system-ui)$/,
 ];
 
 function shown(text) {
@@ -166,14 +169,10 @@ for (const f of files) {
 // index.html: text and shown attributes in <body> come from the dictionary (data-i18n, data-i18n-<attr>); a literal
 // there would stay in one language. The <head> is written in both languages on purpose (a crawler runs no script).
 const page = readFileSync(join(web, "index.html"), "utf8");
-const body = page.slice(page.indexOf("<body"));
-const bodyLine = page.slice(0, page.indexOf("<body")).split("\n").length;
-body.split("\n").forEach((ln, k) => {
-  if (/<script|<noscript/.test(ln)) return;
-  const attrs = [...ln.matchAll(SHOWN_ATTR)].map((m) => m[1] ?? m[2]);
-  const text = ln.replace(/<[^>]*>/g, " ");
-  if ([...attrs, text].some((s) => WORD.test(clean(s)) || HANGUL.test(s))) findings.push(`index.html:${bodyLine + k}: ${ln.trim().slice(0, 110)}`);
-});
+const body = page.slice(page.indexOf("<body")).replace(/<(script|noscript)[\s\S]*?<\/\1>/g, " ");
+const hasWords = (x) => WORD.test(clean(x)) || HANGUL.test(x);
+for (const m of body.matchAll(SHOWN_ATTR)) if (hasWords(m[1] ?? m[2])) findings.push(`index.html: ${m[0].slice(0, 110)}`);
+for (const text of body.replace(/<[^>]*>/g, "\n").split("\n")) if (hasWords(text)) findings.push(`index.html: ${text.trim().slice(0, 110)}`);
 
 if (findings.length) {
   if (list) console.error(findings.join("\n"));

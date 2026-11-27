@@ -17,7 +17,7 @@ import { lodFor } from "../js/render/art/lod.js";
 import { drawIcon, ICON_IDS, ALIASES } from "../js/icons.js";
 import { drawBanners } from "../js/render/banners.js";
 import { drawPort, drawAirport } from "../js/render/art/improvements.js";
-import { drawWonder, drawPlaque, WONDER_MOTIFS, MOTIF_LABELS } from "../js/render/art/sites.js";
+import { drawWonder, drawPlaque, WONDER_MOTIFS } from "../js/render/art/sites.js";
 import { drawCitizen, citizenSVG, CITIZEN_KINDS, CITIZEN_ROWS } from "../js/render/art/people.js";
 import { createModel, SITE_RULES } from "../js/ext/layers/model.js";
 import { makeLayers } from "../js/ext/layers/layers.js";
@@ -545,7 +545,7 @@ function renderSites() {
     { name: "Wonders", items: [
       // every motif once, under the kind that uses it on the map (ext/layers/model.js WONDER_MOTIF_BY_ID)
       ...Object.entries(WONDER_MOTIFS).flatMap(([k, motifs]) =>
-        motifs.map((mo, j) => ({ label: MOTIF_LABELS[mo] || mo, kind: "wonder", w: k, motif: mo, rank: j === 0 ? 1 : 9 }))),
+        motifs.map((mo, j) => ({ label: mo, kind: "wonder", w: k, motif: mo, rank: j === 0 ? 1 : 9 }))),
     ] },
     { name: "Ports & airports", items: [
       ...[0, 1, 2].map((t) => ({ label: `port tier ${t}`, kind: "port", tier: t })),
@@ -617,7 +617,7 @@ function renderCitizens() {
         drawCitizen(ctx, kind, x + sz / 2, y0 + 66 - sz / 2, sz);
         x += sz + 4;
       }
-      text(ctx, CITIZEN_KINDS[kind].label, x0, y0 + 76, { color: dimColor(), align: "left", font: "10.5px -apple-system, system-ui, sans-serif" });
+      text(ctx, kind, x0, y0 + 76, { color: dimColor(), align: "left", font: "10.5px -apple-system, system-ui, sans-serif" });
     });
     // variants, dim and disk
     const c2 = makeCanvas(block, kinds.length * 7 * 30 + 20, 40);
@@ -631,7 +631,7 @@ function renderCitizens() {
     const html = document.createElement("div");
     html.className = "scroll";
     html.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:4px";
-    html.innerHTML = kinds.map((kind, k) => citizenSVG(kind, { size: 28, title: CITIZEN_KINDS[kind].label })).join("");
+    html.innerHTML = kinds.map((kind, k) => citizenSVG(kind, { size: 28, title: kind })).join("");
     block.appendChild(html);
   }
 }

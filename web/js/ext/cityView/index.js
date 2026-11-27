@@ -17,6 +17,7 @@ import { createBannerFocus } from "./bannerFocus.js";
 import { render, goToSection } from "./screen.js";
 import { icon } from "../../ui/icon.js";
 import { esc } from "../../format.js";
+import { t } from "../../i18n.js";
 
 const MODE = "city";
 const CSS_HREF = new URL("../../../css/cityview.css", import.meta.url).href;
@@ -56,8 +57,8 @@ export async function install(app) {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "cv-open";
-    b.innerHTML = `<span class="cv-open-ic" aria-hidden="true">${icon("layers", "▦", { size: 15 })}</span><span>Open City View</span><span class="cv-open-go" aria-hidden="true">›</span>`;
-    b.title = `Open ${city.name} in the City View: the city on the map, citizens, economy, workforce, resources and peers`;
+    b.innerHTML = `<span class="cv-open-ic" aria-hidden="true">${icon("layers", "▦", { size: 15 })}</span><span>${t("city.open")}</span><span class="cv-open-go" aria-hidden="true">›</span>`;
+    b.title = t("city.open_title", { city: city.name });
     b.onclick = () => openCityView(city);
     head.appendChild(b);
     addDistrictsLink(panel, city);
@@ -66,11 +67,11 @@ export async function install(app) {
   // The quick panel's industry list (the yearly establishment survey, 18 sections) is not the City View's Districts
   // (the economic census: industries concentrated in the city's jobs). A line under it says so and opens the tab.
   function addDistrictsLink(panel, city) {
-    const sec = [...panel.querySelectorAll(".cp-section")].find((s) => /where (people|residents) work/i.test(s.querySelector("h3")?.textContent || ""));
+    const sec = panel.querySelector('.cp-section[data-sec="jobs"]');
     if (!sec || sec.querySelector(".cv-plink")) return;
     const p = document.createElement("p");
     p.className = "cv-plink";
-    p.innerHTML = `These are the yearly survey's workers by section. What the city specialises in, measured against the nation on the economic census, is in the City View. <button type="button">Districts ›</button>`;
+    p.innerHTML = `${t("city.districts_link")} <button type="button">${t("city.districts_link_btn")}</button>`;
     p.querySelector("button").onclick = () => openCityView(city, { section: "districts" });
     sec.appendChild(p);
   }
@@ -89,7 +90,7 @@ export async function install(app) {
   const fallbackCtx = () => ({
     w: app.w, nation: app.data.nation, states: app.data.states, cities: app.data.cities,
     onClose: () => app.clearSelection(),
-    onPedia: () => app.pedia?.open?.("Yields"),
+    onPedia: () => app.pedia?.open?.("yields"),
     onState: (idx) => app.selectState(idx, { fly: true }),
     onCity: (c) => app.selectCity(c, { fly: true }),
   });
@@ -108,7 +109,7 @@ export async function install(app) {
     return w >= 1500 ? 470 : w >= 1100 ? 430 : Math.max(340, Math.round(w * 0.42));
   }
 
-  function show(city, { fit = true } = {}) {
+  function show(city, { fit = true, force = false } = {}) {
     if (!city) return;
     const same = cv.city === city && cv.dock && !cv.dock.hidden;
     cv.city = city;
@@ -121,15 +122,15 @@ export async function install(app) {
     cv.pinned = -1;
     layer.focus(-1);
 
-    cv.dock = app.ui.dock("right", { width: dockWidth(), label: `City View: ${city.name}` });
-    if (!same) {
+    cv.dock = app.ui.dock("right", { width: dockWidth(), label: t("city.dock_label", { city: city.name }) });
+    if (!same || force) {
       render(cv.dock, m, {
         onClose: () => leave(true),
         onState: (idx) => { leave(false); app.selectState(idx, { fly: true }); },
         onPeer: (id) => openCityView(app.cityById.get(id)),
         onSite: (s) => flyToSite(s),
         onSiteHover: (s) => layer.focus(s ? s.item.cell ?? -1 : cv.pinned),
-        onPedia: () => app.pedia?.open?.("Yields"),
+        onPedia: () => app.pedia?.open?.("yields"),
         loadCounties: () => app.loadCounties(),
         loadData: (name) => app.loadData(name),
         onDistricts: (list) => {
@@ -210,15 +211,15 @@ export async function install(app) {
     }
     const col = `rgb(${m.stateRGB.map((v) => v | 0).join(",")})`;
     const n = m.footprint.length;
-    cv.legend.setAttribute("aria-label", `${m.city.name} on the map`);
+    cv.legend.setAttribute("aria-label", t("city.key_label", { city: m.city.name }));
     cv.legend.innerHTML = `
-      <div class="cv-ml-t"><i class="cv-ml-sw" style="--sc:${col}"></i><b title="${esc(m.city.full || m.city.name)}">${esc(m.city.name)}</b><span class="cv-ml-k">· ${n} hex${n === 1 ? "" : "es"}</span><button type="button" class="cv-ml-i" aria-controls="cv-ml-body" title="Map key">i</button></div>
-      <div class="cv-ml-sch">${icon("layers", "▦", { size: 11 })}District positions are schematic</div>
+      <div class="cv-ml-t"><i class="cv-ml-sw" style="--sc:${col}"></i><b title="${esc(m.city.full || m.city.name)}">${esc(m.city.name)}</b><span class="cv-ml-k">${t("city.key_hexes", { n })}</span><button type="button" class="cv-ml-i" aria-controls="cv-ml-body" title="${t("city.key_btn")}">i</button></div>
+      <div class="cv-ml-sch">${icon("layers", "▦", { size: 11 })}${t("city.key_schematic")}</div>
       <div class="cv-ml-body" id="cv-ml-body">
-        <div class="cv-ml-r"><span class="cv-ml-pill">${icon("pop", "👥", { size: 11 })}≈</span>residents per hex <small>(density × area)</small></div>
-        <div class="cv-ml-r"><span class="cv-ml-pill">${icon("l-developed", "▦", { size: 11 })}%</span>main land use</div>
-        <div class="cv-ml-r"><span class="cv-ml-hex" aria-hidden="true"></span>districts: real specialisations</div>
-        <p class="cv-ml-n">The districts are real (industries with a high share of the city's jobs), but their positions are schematic: they are not where the jobs are.</p>
+        <div class="cv-ml-r"><span class="cv-ml-pill">${icon("pop", "👥", { size: 11 })}≈</span>${t("city.key_residents")}</div>
+        <div class="cv-ml-r"><span class="cv-ml-pill">${icon("l-developed", "▦", { size: 11 })}%</span>${t("city.key_land")}</div>
+        <div class="cv-ml-r"><span class="cv-ml-hex" aria-hidden="true"></span>${t("city.key_districts")}</div>
+        <p class="cv-ml-n">${t("city.key_note")}</p>
       </div>`;
     setLegendOpen(legendOpen ?? false);
   }
@@ -228,7 +229,7 @@ export async function install(app) {
     const b = cv.legend.querySelector(".cv-ml-i");
     if (b) {
       b.setAttribute("aria-expanded", open ? "true" : "false");
-      b.setAttribute("aria-label", open ? "Hide the map key" : "Show the map key");
+      b.setAttribute("aria-label", t(open ? "city.key_hide" : "city.key_show"));
     }
   }
 
@@ -288,13 +289,13 @@ export async function install(app) {
     const tip = document.getElementById("tooltip");
     if (!tip) return;
     for (const s of tip.querySelectorAll("span.muted")) {
-      if (s.textContent !== "Click to open the city") continue;
+      if (s.textContent !== t("map.tip_open_city")) continue;
       if (hoverCity === cv.city) {
         const br = s.previousSibling;
         if (br && br.nodeName === "BR") br.remove();
         s.remove();
       } else {
-        s.textContent = "Click to open its City View";
+        s.textContent = t("city.tip_switch");
       }
     }
   });
@@ -440,7 +441,7 @@ export async function install(app) {
   addEventListener("resize", () => {
     clearTimeout(rz);
     rz = setTimeout(() => {
-      if (app.mode === MODE && cv.dock && !app.isMobile()) app.ui.dock("right", { width: dockWidth(), label: `City View: ${cv.city?.name || ""}` });
+      if (app.mode === MODE && cv.dock && !app.isMobile()) app.ui.dock("right", { width: dockWidth(), label: t("city.dock_label", { city: cv.city?.name || "" }) });
     }, 150);
   });
 
@@ -467,6 +468,14 @@ export async function install(app) {
     if (Rpx > BADGE_RPX && app.data.districts === undefined) app.loadData("districts").catch(() => {});
   };
   app.on("data", (e) => { if (e?.name === "districts") setBadges(e.data); });
+  // Badge labels and the whole dock are text: rebuild both in the new language, keeping the dock's scroll position.
+  app.on("lang", () => {
+    if (app.data.districts) setBadges(app.data.districts);
+    if (app.mode !== MODE || !cv.city) return;
+    const top = cv.dock?.scrollTop ?? 0;
+    show(cv.city, { fit: false, force: true });
+    if (cv.dock) cv.dock.scrollTop = top;
+  });
   app.on("camera", (e) => wantBadges(e?.Rpx ?? 0));
   if (app.data.districts) setBadges(app.data.districts);
   else wantBadges(app.w.grid.R * app.cam.scale);

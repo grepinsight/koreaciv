@@ -8,28 +8,29 @@
 import { createModel } from "./model.js";
 import { makeLayers } from "./layers.js";
 import { tips } from "./tips.js";
+import { t } from "../../i18n.js";
 
 const TOGGLES = [
-  { id: "roads", data: "infrastructure", label: "Roads", icon: "t-road", def: true, title: "Expressways (고속도로) and national highways (국도), from OpenStreetMap" },
-  { id: "rail", data: "infrastructure", label: "Railways", icon: "t-rail", def: true, title: "Main-line railways and the high-speed lines (KTX, SRT), from OpenStreetMap" },
-  { id: "hubs", data: "infrastructure", label: "Ports & airports", icon: "d-harbor", def: true, title: "Trade ports by cargo and airports by passengers" },
-  { id: "wonders", data: "wonders", label: "Wonders", icon: "w-landmark", def: true, title: "Most-visited national parks, World Heritage sites and the largest universities" },
+  { id: "roads", data: "infrastructure", icon: "t-road", def: true },
+  { id: "rail", data: "infrastructure", icon: "t-rail", def: true },
+  { id: "hubs", data: "infrastructure", icon: "d-harbor", def: true },
+  { id: "wonders", data: "wonders", icon: "w-landmark", def: true },
 ];
 const DATA_FILES = ["infrastructure", "wonders"];
 
 export function install(app) {
   const model = createModel(app.w);
-  const on = Object.fromEntries(TOGGLES.map((t) => [t.id, t.def]));
+  const on = Object.fromEntries(TOGGLES.map((x) => [x.id, x.def]));
   const layers = makeLayers(model, on, { tips, app });
   for (const l of layers) app.registerStaticLayer(l);
 
   // A switch appears once its data file is known to exist: a layer with nothing to draw gets no switch.
-  for (const t of TOGGLES) {
-    app.hasData(t.data).then((ok) => ok && app.ui.addMapToggle({
-      id: t.id, label: t.label, icon: t.icon, title: t.title, default: t.def,
-      get: () => on[t.id],
+  for (const x of TOGGLES) {
+    app.hasData(x.data).then((ok) => ok && app.ui.addMapToggle({
+      id: x.id, label: () => t(`layers.${x.id}`), icon: x.icon, title: () => t(`layers.${x.id}_title`), default: x.def,
+      get: () => on[x.id],
       set: (v) => {
-        on[t.id] = !!v;
+        on[x.id] = !!v;
         app.requestDraw();
       },
     }));

@@ -12,6 +12,10 @@ import { parseHash, formatHash } from "./urlstate.js";
 import { icon } from "../ui/icon.js";
 import { hasIcon } from "../icons.js";
 import { esc } from "../format.js";
+import { t, onLangChange } from "../i18n.js";
+
+/** A label given as a string, or as a function so that it follows the language. */
+const text = (v) => (typeof v === "function" ? v() : v ?? "");
 
 // --- events ------------------------------------------------------------------------------------------------------
 
@@ -345,10 +349,17 @@ export function createUi(app, { toast, onLayout }) {
     if (id) b.id = id;
     b.type = "button";
     b.className = "btn btn-ext" + (label ? "" : " btn-icon");
-    if (title) b.title = title;
-    b.setAttribute("aria-label", title || label || id || "button");
     const glyph = ic ? (hasIcon(ic) ? icon(ic, "•", { size: 15 }) : `<span class="emoji" aria-hidden="true">${esc(ic)}</span>`) : "";
-    b.innerHTML = `${glyph}${label ? `<span class="lbl">${esc(label)}</span>` : ""}`;
+    // label and title may be functions, so a button's words follow the language.
+    const paint = () => {
+      if (!b.isConnected && b.innerHTML) return;
+      const tip = text(title), name = text(label);
+      if (tip) b.title = tip;
+      b.setAttribute("aria-label", tip || name || id || "button");
+      b.innerHTML = `${glyph}${name ? `<span class="lbl">${esc(name)}</span>` : ""}`;
+    };
+    paint();
+    onLangChange(paint);
     if (onClick) b.addEventListener("click", (e) => onClick(e, b));
     // Extension buttons go before the built-in ones (Share, Help, Almanac), in the order they were added.
     const firstBuiltIn = host.querySelector("#btn-share") || host.firstChild;
@@ -424,6 +435,7 @@ export function createMapToggles({ dock, after, area, hash, onChange }) {
     if (wanted) wanted = new Set([...[...toggles.values()].filter(isOn).map((t) => t.id), ...pending()]);
   };
   hash.register("layers", { get: hashGet, set: hashSet });
+  onLangChange(() => render());
 
   function ensureDom() {
     if (btn) return;
@@ -434,14 +446,12 @@ export function createMapToggles({ dock, after, area, hash, onChange }) {
     btn.setAttribute("aria-haspopup", "true");
     btn.setAttribute("aria-expanded", "false");
     btn.setAttribute("aria-controls", "map-layers-pop");
-    btn.title = "Map layers: roads, rail, ports, airports and wonders";
     dock.insertBefore(btn, after && after.parentNode === dock ? after.nextSibling : dock.firstChild);
     pop = document.createElement("div");
     pop.id = "map-layers-pop";
     pop.className = "panel map-layers-pop";
     pop.hidden = true;
     pop.setAttribute("role", "menu");
-    pop.setAttribute("aria-label", "Map layers");
     (area || document.body).insertBefore(pop, (area || document.body).firstChild);
     btn.onclick = () => (pop.hidden ? open() : close());
     pop.onclick = (e) => {
@@ -475,13 +485,16 @@ export function createMapToggles({ dock, after, area, hash, onChange }) {
     btn.hidden = !list.length;
     const nOn = list.filter(isOn).length;
     btn.classList.toggle("active", nOn > 0);
-    btn.setAttribute("aria-label", `Map layers (${nOn} of ${list.length} on)`);
-    btn.innerHTML = `${glyph("terrain", 15)}<span>Map</span>${nOn ? `<b class="ml-count">${nOn}</b>` : ""}`;
+    btn.title = t("layers.menu_title");
+    pop.setAttribute("aria-label", t("layers.menu"));
+    btn.setAttribute("aria-label", t("layers.menu_count", { on: nOn, n: list.length }));
+    btn.innerHTML = `${glyph("terrain", 15)}<span>${t("layers.btn")}</span>${nOn ? `<b class="ml-count">${nOn}</b>` : ""}`;
     if (pop.hidden) return;
-    pop.innerHTML = `<div class="ml-head">Map layers</div>` + list.map((t) => {
-      const on = isOn(t);
-      return `<button type="button" class="ml-row${on ? " on" : ""}" role="menuitemcheckbox" aria-checked="${on}" data-toggle="${esc(t.id)}"
-        ${t.title ? `title="${esc(t.title)}"` : ""}><span class="ml-ic">${glyph(t.icon, 16)}</span><span class="ml-lbl">${esc(t.label)}</span>
+    pop.innerHTML = `<div class="ml-head">${t("layers.menu")}</div>` + list.map((x) => {
+      const on = isOn(x);
+      const tip = text(x.title);
+      return `<button type="button" class="ml-row${on ? " on" : ""}" role="menuitemcheckbox" aria-checked="${on}" data-toggle="${esc(x.id)}"
+        ${tip ? `title="${esc(tip)}"` : ""}><span class="ml-ic">${glyph(x.icon, 16)}</span><span class="ml-lbl">${esc(text(x.label))}</span>
         <span class="ml-switch" aria-hidden="true"></span></button>`;
     }).join("");
   }
@@ -536,7 +549,7 @@ export function createMapToggles({ dock, after, area, hash, onChange }) {
   return {
     add,
     set: setToggle,
-    list: () => [...toggles.values()].map((t) => ({ id: t.id, label: t.label, on: isOn(t) })),
+    list: () => [...toggles.values()].map((x) => ({ id: x.id, label: text(x.label), on: isOn(x) })),
     close,
     get isOpen() { return !!pop && !pop.hidden; },
     refresh: render,
