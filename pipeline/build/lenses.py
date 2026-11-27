@@ -4,7 +4,7 @@ Residents come per hex from build/residents.py: each 읍면동's registered resi
 touches, shaped by the WorldPop grid. Three lenses are computed from the hex's own people: density (residents ÷
 the hex's land km²), the share aged 65 and over, and the extinction-risk index. A lens of any other 시군구
 measure is the mean of the 시군구 in the hex, weighted by the residents each has there. Shop lenses count the
-shops of build/shops.py in the hex, or divide them by its residents. Land lenses come from land cover.
+shops of build/shops.py in the hex. Land lenses come from land cover.
 
 The 시군구 values, their units and their descriptions are the columns of counties.py: a lens and its
 Explorer column are one definition.
@@ -48,7 +48,6 @@ RATIO_FLOOR = 100  # residents: a hex with fewer shows no ratio of its own peopl
 DENSEST = 20  # check(): the densest hexes must all be in the big cities
 URBAN_SIDO = {"서울", "경기", "인천", "부산", "대구"}
 MOUNTAIN_SIDO, SPARSE_PER_KM2 = "강원", 5
-PER_THOUSAND = 1000
 MAX_FACTOR_DIGITS = 4
 SHAPE_NOTE = bi(
     f"Counts are official per 읍면동. Where people live inside a 읍면동 follows the WorldPop {worldpop.YEAR} grid, a model.",
@@ -256,51 +255,31 @@ def ratio_values(residents: dict, world: dict, key: str, digits: int, floor: int
             for i, people in enumerate(residents["residents"])]
 
 
-def shop_values(per_hex: dict[int, int], residents: list, owner: list, per_residents: bool,
-                floor: int = RATIO_FLOOR) -> list:
-    """Shops per land hex (0 where there are none), or per 1,000 residents of the hex (None under `floor` residents)."""
-    out = []
-    for i, people in enumerate(residents):
-        n = per_hex.get(i, 0)
-        if owner[i] < 0:
-            out.append(None)
-        elif per_residents:
-            out.append(round(n / people * PER_THOUSAND, 2) if people >= floor else None)
-        else:
-            out.append(n)
-    return out
+def shop_values(per_hex: dict[int, int], owner: list) -> list:
+    """Shops per land hex: 0 where there are none, None off South Korean land."""
+    return [per_hex.get(i, 0) if o >= 0 else None for i, o in enumerate(owner)]
 
 
-# (kind, per 1,000 residents?, emoji, ramp). A count shows where a cluster is: 학원가 and hospital streets stand
-# out of their surroundings. Cafés, chicken shops and convenience stores are everywhere people are, so their
-# count redraws the population map; per resident they show resorts, garrison towns and factory districts.
+# (kind, emoji, ramp). Every shop lens is a count per hex. Per 1,000 residents of a hex was drawn and rejected: a
+# rural hex with 300 residents and two cafés outranks 강남, and the map turns to salt and pepper. The rate is
+# kept where the numbers are large enough to carry it, per 시군구 in counties.py.
 SHOP_LENSES = [
-    ("academies", False, "📚", ["#10142b", "#2a2f6b", "#4f4fb0", "#8a78d8", "#c4a9ee", "#f3e6ff"]),
-    ("clinics", False, "🏥", ["#0b1d24", "#12444f", "#1d7480", "#44a7a5", "#93d4c2", "#e6f7ea"]),
-    ("cafes", True, "☕", ["#1c110a", "#4a2a14", "#80481f", "#b97332", "#e3ab62", "#fbe6bf"]),
-    ("chicken", True, "🍗", ["#200c05", "#5a1f0c", "#983a14", "#cf6a26", "#eea65a", "#fde3b0"]),
-    ("convenience", True, "🏪", ["#0d1626", "#1c3a5e", "#2f679a", "#58a0c8", "#9ed0e6", "#e8f7fb"]),
+    ("academies", "📚", ["#10142b", "#2a2f6b", "#4f4fb0", "#8a78d8", "#c4a9ee", "#f3e6ff"]),
+    ("cafes", "☕", ["#1c110a", "#4a2a14", "#80481f", "#b97332", "#e3ab62", "#fbe6bf"]),
+    ("chicken", "🍗", ["#200c05", "#5a1f0c", "#983a14", "#cf6a26", "#eea65a", "#fde3b0"]),
+    ("convenience", "🏪", ["#0d1626", "#1c3a5e", "#2f679a", "#58a0c8", "#9ed0e6", "#e8f7fb"]),
+    ("clinics", "🏥", ["#0b1d24", "#12444f", "#1d7480", "#44a7a5", "#93d4c2", "#e6f7ea"]),
 ]
 
 
-def shop_lens(kind: sbiz_shops.Kind, per_residents: bool, emoji: str, ramp: list, values: list, shops: dict) -> dict:
+def shop_lens(kind: sbiz_shops.Kind, emoji: str, ramp: list, values: list, shops: dict) -> dict:
+    """A count per hex on a log scale from one shop (zero has no place on a log scale) to the fullest hex: cut
+    at the 98th percentile, all of 서울 would be one colour and the 학원가 would not stand out of it."""
     rec, quarter = shops["kinds"][kind.key], shops["quarter"]
-    how = bi(
-        "Shops in the hex per 1,000 registered residents of the hex. Residents are counted where they are "
-        "registered: soldiers, students and visitors are not among them, so garrison towns, resorts and factory "
-        f"districts read high. A hex with fewer than {RATIO_FLOOR} residents shows no value.",
-        "육각형 안 업소 수를 그 육각형 주민등록인구 1,000명당으로 나눈 값입니다. 주민은 주민등록지 기준이라 군인, 학생, "
-        f"관광객은 들어 있지 않으며, 그래서 군부대 주변, 관광지, 공단은 높게 나옵니다. 주민이 {RATIO_FLOOR}명에 못 미치는 "
-        "육각형에는 값을 표시하지 않습니다.") if per_residents else bi(
-        "Shops whose coordinates fall in the hex (a hex is about 23 km²). Zero where there is none. The per-resident "
-        "figure for a whole 시군구 is in the Explorer.",
-        "좌표가 육각형(약 23 km²) 안에 놓인 업소 수이며 없으면 0입니다. 시군구 전체의 주민 1,000명당 수치는 탐색기 표에 "
-        "있습니다.")
     return {
         "id": kind.key, "group": "shops", "name": kind.name, "icon": "l-amenities", "emoji": emoji,
-        "unit": bi("per 1,000 residents", "주민 1,000명당") if per_residents else bi("in the hex", "곳 (육각형 안)"),
-        "format": "float" if per_residents else "int", "scale": "linear" if per_residents else "log", "ramp": ramp,
-        "higher_is": "neutral", "source": "sbiz_shops",
+        "unit": bi("in the hex", "곳 (육각형 안)"), "format": "int", "scale": "log", "ramp": ramp,
+        "higher_is": "neutral", "source": "sbiz_shops", "domain": [1, max(nice(max(v or 0 for v in values), True), 2)],
         "note": bi(f"Business locations on the register at the end of {quarter}, not a census of open shops.",
                    f"{quarter} 말 등록부에 있는 업소 위치이며, 영업 중인 가게의 전수조사가 아닙니다."),
         "description": join([
@@ -308,12 +287,17 @@ def shop_lens(kind: sbiz_shops.Kind, per_residents: bool, emoji: str, ramp: list
                f"{rec['total']:,} in the file nationwide.",
                f"소상공인시장진흥공단 상가(상권)정보({quarter} 말)에서 koreaciv가 센 수입니다. 대상은 {kind.classes.ko}. "
                f"파일에는 전국 {rec['total']:,}곳이 있습니다."),
-            how,
+            bi("Shops whose coordinates fall in the hex (a hex is about 23 km²), zero where there is none. The count "
+               "follows where people live; the number per 1,000 residents of each 시군구 is in the Explorer.",
+               "좌표가 육각형(약 23 km²) 안에 놓인 업소 수이며 없으면 0입니다. 업소 수는 사람이 사는 곳을 따라갑니다. "
+               "시군구별 주민 1,000명당 수치는 탐색기 표에 있습니다."),
             bi("A shop on a hex the map draws as water (a harbour island, reclaimed land) is counted on the nearest "
                f"land hex, like the residents of such places; {rec['outside']:,} with coordinates in the sea or "
                "far offshore are on no hex.",
                "지도에서 바다로 그린 육각형(항구의 섬, 매립지)에 있는 업소는 그곳 주민과 마찬가지로 가장 가까운 육지 "
                f"육각형에 셉니다. 좌표가 바다나 먼 섬에 찍힌 {rec['outside']:,}곳은 어느 육각형에도 넣지 않았습니다."),
+            bi("Colours run on a log scale from 1 shop to the hex with the most.",
+               "색상은 1곳부터 업소가 가장 많은 육각형까지 로그 눈금입니다."),
         ]),
         "values": values,
     }
@@ -481,16 +465,9 @@ def build() -> None:
 
     lenses.append({**SUBWAY_LENS, "values": load_interim("_transit")["hex_station_km"]})
 
-    for key, per_residents, emoji, ramp in SHOP_LENSES:
+    for key, emoji, ramp in SHOP_LENSES:
         per_hex = {int(cell): n for cell, n in shops["kinds"][key]["hex"].items()}
-        values = shop_values(per_hex, residents["residents"], owner, per_residents)
-        lens = shop_lens(sbiz_shops.BY_KEY[key], per_residents, emoji, ramp, values, shops)
-        if not per_residents:  # a count of zero has no place on a log scale: the scale starts at one shop
-            lens["domain"] = [1, max(percentile_domain(values, True)[1], 2)]
-            lens["description"] = join([lens["description"], bi(
-                "Colours run on a log scale from 1 shop to the 98th percentile of the hexes that have any.",
-                "색상은 1곳부터 업소가 있는 육각형의 98 백분위까지 로그 눈금입니다.")])
-        lenses.append(lens)
+        lenses.append(shop_lens(sbiz_shops.BY_KEY[key], emoji, ramp, shop_values(per_hex, owner), shops))
 
     for lens in lenses:
         if "domain" in lens:  # fixed by the lens itself (categorical, symmetric, or a named threshold)
@@ -538,7 +515,7 @@ def check(web_dir) -> list[tuple[str, str]]:
         out.append(("PASS", "lens religion: " + ", ".join(f"{cats[i]['id']} {c} hexes" for i, c in counts.most_common() if i < len(cats))))
     else:
         out.append(("FAIL", "lens religion: missing from lenses.json"))
-    for key, _, _, _ in SHOP_LENSES:
+    for key, _, _ in SHOP_LENSES:
         if key not in by_id:
             out.append(("FAIL", f"lens {key}: missing from lenses.json"))
     world_path, compact_path = Path(web_dir) / "world.json", Path(web_dir) / "lenses2.json"

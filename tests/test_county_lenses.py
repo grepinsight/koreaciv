@@ -138,10 +138,8 @@ class HexValuesTest(unittest.TestCase):
         self.assertEqual(lenses.ratio_values(self.RESIDENTS, self.WORLD, "extinction_risk", 3), [0.4, None, None, None])
         self.assertEqual(lenses.ratio_values(self.RESIDENTS, self.WORLD, "elderly", 4, floor=50)[2], 0.5)
 
-    def test_shops_are_a_count_or_a_rate_per_thousand_residents(self):
-        owner, people = self.WORLD["owner"], self.RESIDENTS["residents"]
-        self.assertEqual(lenses.shop_values({0: 12, 2: 3}, people, owner, False), [12, 0, 3, None])
-        self.assertEqual(lenses.shop_values({0: 12, 2: 3}, people, owner, True), [12.0, None, None, None])
+    def test_shops_are_a_count_per_land_hex(self):
+        self.assertEqual(lenses.shop_values({0: 12, 2: 3}, self.WORLD["owner"]), [12, 0, 3, None])
 
     def test_the_compact_file_expands_to_the_same_values(self):
         doc = {"vintage": "v", "groups": [], "lenses": [
