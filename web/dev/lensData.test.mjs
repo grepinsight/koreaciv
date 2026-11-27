@@ -166,10 +166,11 @@ assert.equal(logTicks({ scale: "linear", domain: [0, 1] }), null);
     basis[lens.id] = lensStats(lens, world.owner, world.county).basis;
   }
   // The contract (docs/DATA_CONTRACTS.md, lenses.json): these use the hex's own people, shops or land.
-  for (const id of ["density", "elderly", "extinction_risk", "forest", "academies", "cafes", "subway_distance", "religion"]) {
+  for (const id of ["density", "elderly", "extinction_risk", "forest", "academies", "cafes", "subway_distance"]) {
     if (id in basis) assert.equal(basis[id], "hex", `${id} is a figure of the hex`);
   }
-  for (const id of ["income", "growth", "vote_margin", "turnout", "bachelors"]) {
+  // religion is a census table by 시군구; before the file said so (`basis`), the inference took its few categories for a hex figure.
+  for (const id of ["income", "growth", "vote_margin", "turnout", "bachelors", "religion"]) {
     if (id in basis) assert.equal(basis[id], "county", `${id} is a 시군구's figure`);
   }
 }
