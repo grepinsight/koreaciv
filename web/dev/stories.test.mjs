@@ -33,13 +33,14 @@ const named = namedSpeciality(data.districts, sp.city.id);
 if (named) {
   const labels = data.districts.catalog.flatMap((c) => Object.values(c.sub || {}));
   assert.ok(labels.includes(named.label), "the label is one of the catalogue's speciality names");
-  assert.equal(sp.label, named.label);
+  // cities.json carries the same name itself now (`speciality`): its own copy of the text, so compared by content.
+  assert.deepEqual(sp.label, named.label);
   assert.equal(sp.lq, named.lq);
   const rows = data.districts.cities[sp.city.id].districts.filter((r) => r.sub != null && Number.isFinite(r.sub_lq));
   assert.equal(named.lq, Math.max(...rows.map((r) => r.sub_lq)), "the strongest of the city's named specialities");
 } else assert.equal(sp.label, null);
 const plain = computeStories({ ...data, districts: null }).find((s) => s.id === "specialty");
-assert.equal(plain.label, null, "without districts.json the industry section names it");
+assert.deepEqual(plain.label, sp.city.speciality?.label ?? null, "without districts.json the city's own speciality names it; a city without one is named by its industry section");
 assert.equal(namedSpeciality({ catalog: [{ id: "z", sub: { "07": "Quarrying & salt", "30": "Cars" } }], cities: { x: { districts: [{ id: "z", sub: "30", sub_lq: 4 }, { id: "z", sub: "07", sub_lq: 225 }, { id: "q", sub: null }, { id: "z", sub: "99", sub_lq: 900 }] } } }, "x").label,
   "Quarrying & salt", "the highest quotient among the specialities the catalogue names");
 
