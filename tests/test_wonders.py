@@ -67,16 +67,18 @@ class HeritageRuleTest(unittest.TestCase):
 
     def test_one_wonder_per_site_in_number_order_and_components_are_not_drawn(self):
         rows = [point("한국의 서원", 1, whs="1498"), point("소수서원", 2, whs="1498-001", partof="Q1"),
-                point("종묘", 3, whs="738"), point("백제의 고분", 4, whs=None), point(None, 5, whs="736"),
+                point("종묘", 3, whs="738"), point("백제의 고분", 4, whs=None), point(None, 5, whs="737"),
                 {"qid": "Q6", "ko": "좌표 없는 유산", "en": None, "lon": None, "lat": None, "whs": "999"}]
         picked, no_point = wonders.select_heritage(rows)
-        self.assertEqual([(n, r["qid"]) for n, r in picked], [(736, "Q5"), (738, "Q3"), (1498, "Q1")])
+        self.assertEqual([(n, r["qid"]) for n, r in picked], [(737, "Q5"), (738, "Q3"), (1498, "Q1")])
         self.assertEqual(no_point, ["좌표 없는 유산"])
         loc = FakeLocator({(float(k), 0.0): "11000" for k in (1, 3, 5)})
         out, unplaced = wonders.heritage(loc, rows)
         self.assertEqual([(x["id"], x["rank"], x["name"]) for x in out],
-                         [("whs-736", 1, "E5"), ("whs-738", 2, "종묘"), ("whs-1498", 3, "한국의 서원")])
+                         [("whs-737", 1, "E5"), ("whs-738", 2, "종묘"), ("whs-1498", 3, "한국의 서원")])
         self.assertEqual([x["metrics"]["korean_name"] for x in out], [False, True, True])
+        named, _ = wonders.heritage(loc, [point(None, 5, whs="736")])   # no Korean label in Wikidata: the UNESCO list's name
+        self.assertEqual((named[0]["name"], named[0]["name_en"], named[0]["metrics"]["korean_name"]), ("석굴암과 불국사", "E5", True))
         self.assertEqual(unplaced, [{"name": "좌표 없는 유산"}])
 
 

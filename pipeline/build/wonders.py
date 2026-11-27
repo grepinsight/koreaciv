@@ -101,6 +101,11 @@ def parks(loc: SiteLocator, table: dict, wd_parks: list[dict]) -> tuple[list[dic
 # ------------------------------------------------------------------ world heritage
 
 
+# World Heritage number → Korean name, for a site whose Wikidata item has no Korean label. Typed by hand (the
+# Korean rendering of the UNESCO inscription name), not read from a file; Wikidata's label wins once it exists.
+KOREAN_NAME = {736: "석굴암과 불국사"}
+
+
 def whs_number(whs: str | None) -> int | None:
     """The World Heritage number of a site item: '816' → 816, '1264bis' → 1264 (an extended site).
     None for a component ('1498-001') or an item without an id."""
@@ -127,12 +132,12 @@ def heritage(loc: SiteLocator, rows: list[dict]) -> tuple[list[dict], list[dict]
     picked, no_point = select_heritage(rows)
     out, unplaced = [], [{"name": n} for n in no_point]
     for number, row in picked:
-        name = row.get("ko") or row.get("en")
+        name = row.get("ko") or KOREAN_NAME.get(number) or row.get("en")
         at = loc.place(row["lon"], row["lat"])
         if at is None:
             unplaced.append({"name": name})
             continue
-        metrics = {"whs_id": number, "korean_name": row.get("ko") is not None}
+        metrics = {"whs_id": number, "korean_name": name != row.get("en") or row.get("ko") is not None}
         out.append(_site(f"whs-{number}", name, name, "landmark", "world_heritage", len(out) + 1, metrics, at,
                          name_en=row.get("en"), ref=row["qid"]))
     return out, unplaced
