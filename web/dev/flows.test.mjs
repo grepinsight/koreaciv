@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { localize } from "../js/i18n.js";
-import { pickArcs, selectedArcs, cityPartners, layoutArcs, directionStrength, arcWidth, arcPoint, arcDistance, statePartners, netSeries, VIEW_LIMIT } from "../js/ext/flows/model.js";
+import { pickArcs, selectedArcs, cityPartners, layoutArcs, directionStrength, arcWidth, arcPoint, arcDistance, statePartners, netSeries, ringStory, VIEW_LIMIT } from "../js/ext/flows/model.js";
 import { parseListing, formatListing, buildListing, listingData } from "../js/app/listings.js";
 
 const load = (name) => localize(JSON.parse(readFileSync(new URL(`../data/${name}.json`, import.meta.url), "utf8")));
@@ -105,5 +105,26 @@ assert.deepEqual([pairs.rows[0].from, pairs.rows[0].to, pairs.rows[0].value, pai
 assert.equal(buildListing(parseListing("flows.net"), data).rows[0].value, Math.max(...flows.flows.map((f) => f.net)));
 assert.equal(buildListing(parseListing("moves.to.00000"), data), null);
 assert.equal(buildListing(parseListing("flows.count"), { flows: null, cities }), null, "no file, no listing");
+
+// --- the whole-country headline: the 시도 losing most people and the two it loses them to ---------------------------------
+{
+  const ring = ringStory(flows);
+  const o = flows.states.order, m = flows.states.matrix;
+  const i = o.indexOf(ring.from);
+  const loss = (k) => o.reduce((n, _, j) => (j === k ? n : n + m[k][j] - m[j][k]), 0);
+  assert.equal(loss(i), Math.max(...o.map((_, k) => loss(k))), "the 시도 with the largest net loss");
+  assert.deepEqual([ring.from, [...ring.to].sort()], ["11", ["28", "41"]], "in this file: 서울, to 경기 and 인천");
+  assert.equal(ring.out, m[i][o.indexOf("41")] + m[i][o.indexOf("28")]);
+  assert.equal(ring.net, ring.out - ring.in);
+  assert.ok(ring.net > 0);
+  assert.equal(ringStory({ states: { order: ["a", "b"], matrix: [[0, 5], [5, 0]] } }), null, "nobody lost anyone: no headline");
+  assert.equal(ringStory(null), null);
+  // At the whole-country view the arcs between two cities of that region are left to the mark.
+  const region = new Set(cities.filter((c) => ["서울", "경기", "인천"].includes(c.states?.[0])).map((c) => c.id));
+  const far = pickArcs(flows, { home: true, pos, summarised: region });
+  assert.ok(far.length > 0 && far.length < home.length);
+  assert.ok(far.every((f) => !(region.has(f.from) && region.has(f.to))), "no arc inside the summarised region");
+  assert.deepEqual(far, home.filter((f) => !(region.has(f.from) && region.has(f.to))), "and every other home arc stays");
+}
 
 console.log(`flows: ${home.length} arcs at home, ${near.length} in the capital-region view, ${own.length} for a selected city, ${to.rows.length} destinations listed for 서울`);

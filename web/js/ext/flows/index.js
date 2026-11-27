@@ -4,15 +4,17 @@
 // Which arcs are on the map (model.js pickArcs):
 //   * a selected city (or the city a "where people went" listing is about): its own arcs, drawn per frame as an
 //     overlay so they lie above the City View's dimming, with each partner named;
-//   * the whole-country view: the largest pairs (flows.home_rank), in the cached static map;
+//   * the whole-country view: the largest pairs (flows.home_rank), in the cached static map, except the pairs inside
+//     the capital region: at that scale they are a knot under the city plates, so one mark above the plates says
+//     what they add up to (서울 to 경기 and 인천, from the 시도 matrix) and the arcs wait for a closer view;
 //   * zoomed in: the pairs with both ends inside the rendered view, the largest first.
 // flows.json (about 115 kB) is fetched when the switch is first on, a place's panel opens, or a listing needs it.
-import { pickArcs, layoutArcs, arcDistance, arcWidth, arcControl, arcPoint, HOME_ZOOM } from "./model.js";
-import { drawFlowArcs } from "../../render/art/flows.js";
+import { pickArcs, layoutArcs, arcDistance, arcWidth, arcControl, arcPoint, ringStory, HOME_ZOOM } from "./model.js";
+import { drawFlowArcs, FLOW_COLORS } from "../../render/art/flows.js";
 import { arcTip, arcCard, citySection, stateSection } from "./panel.js";
 import { registerPlaceSection } from "../../app/placeSections.js";
 import { mapCard } from "../../ui/mapCard.js";
-import { compact } from "../../format.js";
+import { compact, int, esc } from "../../format.js";
 import { SANS } from "../../fonts.js";
 import { t, getLang } from "../../i18n.js";
 
@@ -31,11 +33,40 @@ export function installFlows(app, { on, only = () => {} }) {
   const load = () => (loading ??= app.loadData("flows").then((d) => {
     flows = d || null;
     app.requestDraw();
+    syncLegend();
     return flows;
   }, (err) => { console.warn("migration: flows.json failed to load", err); return null; }));
 
   const focusId = () => listed ?? app.state.selectedCity?.id ?? null;
   const topCount = () => flows?.flows?.[0]?.count || 1;
+
+  // The whole-country headline (model.js ringStory) with what drawing it needs: the cities of its 시도, the city the
+  // mark stands on (the largest of the losing 시도) and how far the others lie from it.
+  const states = app.w.raw.states;
+  const fipsOf = new Map(states.map((st) => [st.abbr, st.fips]));
+  let ring; // undefined until asked for, then {story, cities: Set, hub: [x, y], r} or null
+  function ringOf() {
+    if (ring !== undefined || !flows) return ring ?? null;
+    const story = ringStory(flows);
+    ring = null;
+    if (!story) return null;
+    const codes = new Set([story.from, ...story.to]);
+    const members = app.data.cities.filter((c) => pos.has(c.id) && (c.states || []).length && c.states.every((a) => codes.has(fipsOf.get(a))));
+    const hubCity = members.filter((c) => c.states.every((a) => fipsOf.get(a) === story.from)).sort((a, b) => (b.population || 0) - (a.population || 0))[0];
+    if (!hubCity) return null;
+    const hub = pos.get(hubCity.id);
+    // The mark's circle reaches the furthest city that has a summarised arc, not the far corners of the 시도.
+    const linked = new Set((flows.flows || []).filter((f) => f.rank <= flows.home_rank).flatMap((f) => [f.from, f.to]));
+    const r = Math.max(grid.R * 2, ...members.filter((c) => linked.has(c.id)).map((c) => Math.hypot(pos.get(c.id)[0] - hub[0], pos.get(c.id)[1] - hub[1]))) + grid.R;
+    ring = { story, cities: new Set(members.map((c) => c.id)), hub, r };
+    return ring;
+  }
+  const isHome = (scale = app.cam.scale) => scale <= app.cam.fitScale * HOME_ZOOM;
+  const stateName = (code) => {
+    const st = states.find((x) => x.fips === code);
+    return getLang() === "en" ? st?.name_en || st?.abbr || code : st?.abbr || code;
+  };
+  const ringNames = (story) => ({ from: stateName(story.from), to: story.to.map(stateName).join(", ") });
 
   const layer = {
     id: "migration", z: 85, minRpx: 0,
@@ -44,7 +75,7 @@ export function installFlows(app, { on, only = () => {} }) {
     draw(ctx, vp, w, o) {
       if (focusId() != null) return; // the overlay draws a city's own arcs
       const home = vp.fit ? vp.s <= vp.fit * HOME_ZOOM : false;
-      const arcs = layoutArcs(pickArcs(flows, { home, view: vp, pos }), pos);
+      const arcs = layoutArcs(pickArcs(flows, { home, view: vp, pos, summarised: home ? ringOf()?.cities : null }), pos);
       if (!o.snapshot) drawn = arcs;
       drawFlowArcs(ctx, arcs, vp.s, o.Rpx, topCount(), { alpha: o.lens ? 0.8 : 0.92 });
     },
@@ -102,6 +133,108 @@ export function installFlows(app, { on, only = () => {} }) {
       labels(ctx, cam, arcs, id);
     },
   });
+
+  // The whole-country mark, above the city plates: a circle round the capital region and a plate that says what
+  // its arcs add up to (the legend carries the full sentence).
+  app.registerOverlay({
+    id: "migration-ring", z: 110, space: "screen", snapshot: true,
+    draw(ctx, cam) {
+      if (!on.migration || !flows || focusId() != null || !isHome(cam.scale)) return;
+      const rg = ringOf();
+      if (!rg) return;
+      const [cx, cy] = cam.toScreen(rg.hub[0], rg.hub[1]);
+      const r = rg.r * cam.scale;
+      ctx.save();
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([5, 4]);
+      ctx.strokeStyle = "rgba(247,244,238,.85)";
+      ctx.shadowColor = "rgba(0,0,0,.7)";
+      ctx.shadowBlur = 3;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      const n = ringNames(rg.story);
+      const head = `${n.from} → ${n.to}`, body = t("flows.ring_chip", { net: compact(rg.story.net), year: flows.year });
+      ctx.font = `700 12px ${SANS}`;
+      const wHead = ctx.measureText(head).width;
+      ctx.font = `600 11.5px ${SANS}`;
+      const w = Math.max(wHead, ctx.measureText(body).width) + 18, h = 38;
+      const a = app.visibleArea();
+      // Below the top bar, and below the starting points where they lie across the top (narrow screens).
+      const strip = document.getElementById("start");
+      const sr = strip && !strip.hidden ? strip.getBoundingClientRect() : null;
+      const top = Math.max(a.y0, sr && sr.width > cam.w * 0.8 ? sr.bottom : 0) + 6;
+      // West of the circle, over the sea; where the screen has no room there (a phone), above it, over the land
+      // north of the border, which carries no figures.
+      const west = cx - r - 26 - w >= a.x0 + 6;
+      const x0 = west ? cx - r - 26 - w : Math.max(a.x0 + 6, Math.min(a.x1 - w - 6, cx - w / 2));
+      const y0 = Math.max(top, west ? cy - h / 2 - r * 0.5 : cy - r - h - 8);
+      {
+        if (west) {
+          ctx.strokeStyle = "rgba(247,244,238,.85)";
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(x0 + w, y0 + h / 2);
+          ctx.lineTo(cx - r * Math.cos(0.35), cy - r * Math.sin(0.35));
+          ctx.stroke();
+        }
+        ctx.shadowBlur = 6;
+        ctx.fillStyle = "rgba(16,25,35,.94)";
+        ctx.strokeStyle = FLOW_COLORS.leave;
+        ctx.beginPath();
+        ctx.roundRect(x0, y0, w, h, 5);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.stroke();
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = "#efe4c6";
+        ctx.font = `700 12px ${SANS}`;
+        ctx.fillText(head, x0 + 9, y0 + 12.5);
+        ctx.fillStyle = "#f5b56a";
+        ctx.font = `600 11.5px ${SANS}`;
+        ctx.fillText(body, x0 + 9, y0 + 27);
+      }
+      ctx.restore();
+    },
+  });
+
+  // The legend: what an arc's width, colours and head mean, and at the whole-country view the sentence the mark
+  // stands for. It sits in the lens area above the lens legend, so the two stack and never overlap.
+  const legend = document.createElement("details");
+  legend.className = "panel flow-legend";
+  legend.open = !app.isMobile();
+  legend.hidden = true;
+  document.getElementById("lens-area")?.prepend(legend);
+  const sw = (kind) => {
+    const { leave, arrive, even } = FLOW_COLORS;
+    if (kind === "dir") return `<svg viewBox="0 0 64 14" width="64" height="14" aria-hidden="true"><defs><linearGradient id="fl-g"><stop offset=".1" stop-color="${leave}"/><stop offset=".5" stop-color="${even}"/><stop offset=".9" stop-color="${arrive}"/></linearGradient></defs>
+      <path d="M2 6 L50 3.5 L50 0.5 L62 7 L50 13.5 L50 10.5 L2 8 Z" fill="url(#fl-g)" stroke="rgba(16,12,8,.7)" stroke-width=".8"/></svg>`;
+    if (kind === "width") return `<svg viewBox="0 0 64 14" width="64" height="14" aria-hidden="true"><rect x="2" y="6" width="26" height="2" rx="1" fill="${even}"/><rect x="34" y="3" width="28" height="8" rx="2" fill="${even}"/></svg>`;
+    return `<svg viewBox="0 0 64 14" width="64" height="14" aria-hidden="true"><rect x="2" y="4" width="60" height="6" rx="2" fill="${even}" stroke="rgba(16,12,8,.7)" stroke-width=".8"/></svg>`;
+  };
+  let legendSig = "";
+  function syncLegend() {
+    const show = !!on.migration && !!flows && !app.mode;
+    legend.hidden = !show;
+    if (!show) return;
+    const rg = isHome() && focusId() == null ? ringOf() : null;
+    const sig = `${getLang()}|${rg ? 1 : 0}`;
+    if (sig === legendSig) return;
+    legendSig = sig;
+    const n = rg ? ringNames(rg.story) : null;
+    legend.innerHTML = `<summary>${esc(t("flows.legend_title", { year: flows.year }))}</summary>
+      ${rg ? `<p class="fl-ring">${esc(t("flows.legend_ring", { ...n, out: int(rg.story.out), back: int(rg.story.in), net: int(rg.story.net) }))}</p>` : ""}
+      <ul class="fl-keys"><li>${sw("dir")}<span>${esc(t("flows.legend_dir"))}</span></li>
+        <li>${sw("width")}<span>${esc(t("flows.legend_width"))}</span></li>
+        <li>${sw("even")}<span>${esc(t("flows.legend_even"))}</span></li></ul>`;
+  }
+  app.on("camera", syncLegend);
+  app.on("mode", syncLegend);
+  app.on("lang", syncLegend);
+  app.on("select", syncLegend);
+  app.on("listing", () => queueMicrotask(syncLegend));
 
   function labels(ctx, cam, arcs, id) {
     const s = cam.scale;
@@ -180,6 +313,7 @@ export function installFlows(app, { on, only = () => {} }) {
         on.migration = !!v;
         if (v) only("migration");
         if (v) load();
+        syncLegend();
         app.requestDraw();
       },
     });

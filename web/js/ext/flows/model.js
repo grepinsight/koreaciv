@@ -1,7 +1,8 @@
 // The migration model: which flows.json records a view draws, and the geometry of their arcs. Nothing here touches
 // the DOM or the canvas (web/dev/flows.test.mjs runs it with plain node); render/art/flows.js draws the result.
 //
-//   pickArcs(flows, {home, view, selected, pos}) → [{from, to, count, back, net, rank?}]   what to draw
+//   pickArcs(flows, {home, view, selected, pos, summarised}) → [{from, to, count, back, net, rank?}]   what to draw
+//   ringStory(flows) → {from, to, out, in, net} | null        the 시도 losing most people, and the two it loses them to
 //   cityPartners(flows, id) → [{id, out, in, net}]            every city the file links `id` with, both directions
 //   layoutArcs(arcs, pos) → [{…arc, ax, ay, bx, by, bow}]      curvature fanned around hubs
 //   arcPoint(a, t) → [x, y]; directionStrength(net, count) → 0..1; arcWidth(count, Rpx, top) → css px
@@ -47,16 +48,19 @@ export function selectedArcs(flows, id) {
 /**
  * The records to draw.
  *   selected  a city id: its own arcs take over from every other set
- *   home      the whole-country view: the records with rank <= home_rank, whatever the viewport holds
+ *   home      the whole-country view: the records with rank <= home_rank, whatever the viewport holds, less the
+ *             ones between two cities of `summarised` (the capital region, which that view shows as one mark)
  *   view      {x0, y0, x1, y1} in map units: otherwise the records with both ends inside it, the largest VIEW_LIMIT.
  *             A record with one end off screen is never drawn: its arc would cross the view on its way to nowhere.
  *   pos       Map<city id, [x, y]>
  */
-export function pickArcs(flows, { home = false, view = null, selected = null, pos } = {}) {
+export function pickArcs(flows, { home = false, view = null, selected = null, pos, summarised = null } = {}) {
   if (!flows) return [];
   if (selected != null) return selectedArcs(flows, selected).filter((a) => pos.has(a.from) && pos.has(a.to));
   const all = flows.flows || [];
-  if (home) return all.filter((f) => f.rank <= flows.home_rank && pos.has(f.from) && pos.has(f.to));
+  // summarised: a Set of city ids whose arcs among themselves the whole-country view replaces with one mark.
+  const inside = (f) => !!summarised && summarised.has(f.from) && summarised.has(f.to);
+  if (home) return all.filter((f) => f.rank <= flows.home_rank && pos.has(f.from) && pos.has(f.to) && !inside(f));
   if (!view) return [];
   const out = [];
   for (const f of all) {
@@ -160,6 +164,26 @@ export function statePartners(flows, code, limit = 5) {
   const arrivals = rows.reduce((s, r) => s + r.in, 0), departures = rows.reduce((s, r) => s + r.out, 0);
   rows.sort((a, b) => Math.max(b.out, b.in) - Math.max(a.out, a.in));
   return { arrivals, departures, net: arrivals - departures, within: m[i][i], partners: rows.slice(0, limit) };
+}
+
+/**
+ * The whole-country view's headline, from the 17 × 17 matrix: the 시도 that lost the most people to the others, and
+ * the two 시도 most of its leavers went to. {from, to: [code, code], out, in, net} with out = people who left `from`
+ * for those two, in = people who came from them, net = out - in; null when no 시도 lost people, or when it gained
+ * from those two. In 2025 that is 서울 to 경기 and 인천: the capital losing people to its own ring.
+ */
+export function ringStory(flows) {
+  const order = flows?.states?.order || [], m = flows?.states?.matrix || [];
+  let from = -1, worst = 0;
+  order.forEach((_, i) => {
+    let net = 0;
+    for (let j = 0; j < order.length; j++) if (j !== i) net += m[i][j] - m[j][i];
+    if (net > worst) { worst = net; from = i; }
+  });
+  if (from < 0) return null;
+  const to = order.map((_, j) => j).filter((j) => j !== from).sort((a, b) => m[from][b] - m[from][a]).slice(0, 2);
+  const out = to.reduce((n, j) => n + m[from][j], 0), inn = to.reduce((n, j) => n + m[j][from], 0);
+  return out > inn ? { from: order[from], to: to.map((j) => order[j]), out, in: inn, net: out - inn } : null;
 }
 
 /** A city's net-migration series as [{year, value}]. */
