@@ -227,3 +227,16 @@ def file_station(source: str, line: str, station: str) -> str:
 def counted_lines() -> set[str]:
     """Ids of the lines that some ridership file counts stations for."""
     return {t.lines[0] for t in TRACKS}
+
+
+def kric_line_ids() -> dict[str, str]:
+    """KRIC line name → the one map line it is, for the names that mean one service. A track several
+    services share (경원선, 안산과천선, 경의중앙선) is left out: its station list does not say which service stops."""
+    out: dict[str, set[str]] = {}
+    for t in TRACKS:
+        for name in t.kric:
+            out.setdefault(name, set()).update(t.lines)
+    for ln in LINES:
+        for name in ln.kric:
+            out.setdefault(name, set()).add(ln.id)
+    return {name: next(iter(ids)) for name, ids in out.items() if len(ids) == 1}

@@ -49,8 +49,8 @@ COVERED_SHARE = 0.8       # a track with this share of its length inside a corri
 STOP_SPLIT_KM = 0.4       # stop positions of one name on one line further apart than this are two stations
 MISNAMED_KM = 0.1         # ... unless the stray one sits on another stop of the line (a mistagged platform)
 MERGE_KM = 0.55           # same name on two lines: one station when the stops are this close
-JOIN_KM = 0.5             # a KRIC coordinate finds its merged station of the same name within this distance
-SAME_SPOT_KM = 0.25       # ... or, under another spelling, the stop of the same line this close to it
+JOIN_KM = 0.5             # a KRIC row finds the station of its name within this distance of its coordinate
+SAME_SPOT_KM = 0.25       # a ridership row finds a stop the map spells differently this close to the KRIC coordinate
 TOP_N = 5
 THOUSAND = 1000
 CSS_COLOURS = {"yellow": "#ffff00"}
@@ -259,6 +259,51 @@ def merge_stations(per_line: dict[str, list[dict]], merge_km: float = MERGE_KM) 
     return sorted(out, key=lambda s: (s["lines"][0], s["name"], s["lon"]))
 
 
+def complete_from_list(stations: list[dict], kric: list[dict], kric_lines: dict[str, str]) -> tuple[list[str], list[str]]:
+    """Fill what the OpenStreetMap relations leave out, from the official station list; returns
+    (corrections, stations added) as text for the build log.
+
+    A relation's stop list can miss a station (공항철도 has no stop at 디지털미디어시티) or carry an old or
+    misspelt name. For a list row whose line name means one service and whose station that service has no
+    stop for: a stop of the service within SAME_SPOT_KM is that station under another spelling (it takes the
+    official name when the list has its spelling nowhere); else the station of that name within JOIN_KM of
+    the row's coordinate gets the line; else the row becomes a station. A service that already has a stop of
+    that name is left alone, whatever the list's coordinate says.
+    """
+    has = {(line, key) for s in stations for line in s["lines"] for key in s["keys"]}
+    listed = {station_key(row["name"]) for row in kric}
+    gained, added = [], []
+    for row in kric:
+        line, key = kric_lines.get(row["line"]), station_key(row["name"])
+        if line is None or (line, key) in has:
+            continue
+        at = (row["lon"], row["lat"])
+        official = display_name([row["name"][:-1] if row["name"].endswith("역") and len(row["name"]) > 2 else row["name"]])
+
+        def nearest(indices, limit):
+            near = [(haversine_km(at, (stations[i]["lon"], stations[i]["lat"])), i) for i in indices]
+            return min((d for d in near if d[0] <= limit), default=(None, None))[1]
+
+        same_spot = nearest([i for i, s in enumerate(stations) if line in s["lines"]], SAME_SPOT_KM)
+        hit = nearest([i for i, s in enumerate(stations) if key in s["keys"]], JOIN_KM)
+        if same_spot is not None:
+            # The service stops here under another spelling. A spelling the list has nowhere is out of date.
+            station = stations[same_spot]
+            station["keys"] = station["keys"] | {key}
+            if station["key"] not in listed:
+                gained.append(f"{station['name']} renamed {official}")
+                station["name"], station["key"], station["name_en"] = official, key, row.get("name_en") or station["name_en"]
+        elif hit is not None:
+            stations[hit]["lines"] = sorted({*stations[hit]["lines"], line})
+            gained.append(f"{row['line']} stops at {stations[hit]['name']}")
+        else:
+            stations.append({"name": official, "key": key, "keys": {key} | sub_keys(row["name"]), "name_en": row.get("name_en") or None,
+                             "lon": row["lon"], "lat": row["lat"], "lines": [line]})
+            added.append(f"{row['line']} {official}")
+        has.add((line, key))
+    return gained, added
+
+
 # ------------------------------------------------------------------ paths
 
 
@@ -401,10 +446,10 @@ def korail_counts(years: dict, first: str, last: str) -> list[dict]:
 def join_counts(counts: list[Count], kric: list[dict], stations: list[dict]) -> tuple[dict[int, list], dict[str, JoinReport]]:
     """Ridership rows → stations. Returns ({station index: [(line id, on, off, period)]}, {source: report}).
 
-    A row finds its KRIC station by line name and station name, and the KRIC coordinate finds the merged
-    station: the nearest one of that name within JOIN_KM, else the stop of the file's line within SAME_SPOT_KM
-    (the map spells the name differently). A row whose name KRIC does not have falls back to a station of that
-    name on the map lines the file line counts for. A row that finds nothing is reported.
+    A row belongs to the station of its name on one of the map lines its file line counts for. Where that
+    name is on those lines twice, the KRIC row of the same line name and station name says which, by
+    coordinate. Where the map spells the name differently, the KRIC coordinate finds the stop of that line
+    within SAME_SPOT_KM. A row that finds nothing is reported.
     """
     kric_by: dict[tuple[str, str], dict] = {}
     for k in kric:
@@ -422,22 +467,25 @@ def join_counts(counts: list[Count], kric: list[dict], stations: list[dict]) -> 
         track = table.TRACK_BY_KEY.get((c.source, c.line))
         hit = None
         if track is not None:
-            row = next((kric_by[(ln, key)] for ln in track.kric if (ln, key) in kric_by), None)
             candidates = by_key.get(key, [])
-            if row is not None:
-                near = [(haversine_km((row["lon"], row["lat"]), (stations[i]["lon"], stations[i]["lat"])), i) for i in candidates]
-                hit = min(((d, i) for d, i in near if d <= JOIN_KM), default=(None, None))[1]
-                if hit is None:  # the map spells the name differently: the stop of that line at the coordinate
-                    spot = [(haversine_km((row["lon"], row["lat"]), (s["lon"], s["lat"])), i) for i, s in enumerate(stations)
-                            if set(s["lines"]) & set(track.lines)]
-                    hit = min(((d, i) for d, i in spot if d <= SAME_SPOT_KM), default=(None, None))[1]
-            if hit is None:
-                on_line = [i for i in candidates if set(stations[i]["lines"]) & set(track.lines)]
-                hit = on_line[0] if len(on_line) == 1 else None
-        if hit is None:
+            row = next((kric_by[(ln, key)] for ln in track.kric if (ln, key) in kric_by), None)
+            at = (row["lon"], row["lat"]) if row is not None else None
+
+            def nearest(indices, limit):
+                near = [(haversine_km(at, (stations[i]["lon"], stations[i]["lat"])), i) for i in indices]
+                return min((d for d in near if d[0] <= limit), default=(None, None))[1]
+
+            on_line = [i for i in candidates if set(stations[i]["lines"]) & set(track.lines)]
+            if len(on_line) == 1:
+                hit = on_line[0]
+            elif on_line and at is not None:
+                hit = nearest(on_line, math.inf)
+            elif at is not None:  # the map spells the name differently: the stop of that line at the coordinate
+                hit = nearest([i for i, s in enumerate(stations) if set(s["lines"]) & set(track.lines)], SAME_SPOT_KM)
+        line = next((ln for ln in track.lines if ln in stations[hit]["lines"]), None) if hit is not None else None
+        if line is None:
             rep.unmatched.append({"line": c.line, "station": c.station, "riders": round(riders)})
             continue
-        line = next((ln for ln in track.lines if ln in stations[hit]["lines"]), track.lines[0])
         out[hit].append((line, c.on, c.off, c.period))
         rep.matched += 1
         rep.riders_matched += riders
@@ -531,6 +579,7 @@ def build() -> None:
 
     # --- stations --------------------------------------------------------------------------------
     stations = merge_stations({lid: line_stops(osm_lines[lid]["stops"]) for lid in line_ids})
+    gained, added = complete_from_list(stations, kric, table.kric_line_ids())
     placed = []
     for s in stations:
         at = loc.place(s["lon"], s["lat"])
@@ -709,6 +758,8 @@ def build() -> None:
         haversine_km((k["lon"], k["lat"]), (s["lon"], s["lat"])) <= JOIN_KM for s in stations))
     print(f"    {len(stations)} stations from {sum(len(osm_lines[lid]['stops']) for lid in line_ids)} stop positions; "
           f"{near_kric} of {len(kric)} KRIC line-stations have a station within {JOIN_KM} km")
+    print(f"    from the KRIC list: {len(gained)} stations corrected ({', '.join(gained) or 'none'}); "
+          f"{len(added)} stations added ({', '.join(added) or 'none'})")
     print("    stations of the KRIC list with no stop on the map: "
           + (", ".join(f"{m['line']} {m['name']}" for m in missing_stations) or "none"))
     print(f"    {len(covered)} railway links carry only subway track; "
