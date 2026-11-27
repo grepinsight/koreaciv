@@ -391,6 +391,7 @@ takes its value, unit, format, source and description from its column) and from 
 | `vote_margin` | politics | `vote_margin` (Lee Jae-myung minus Kim Moon-soo) | pct, signed | symmetric around 0 |
 | `turnout` | politics | `turnout` | pct | percentile |
 | `forest`, `farmland`, `developed` | land | world.json `pct` | pct | percentile |
+| `subway_distance` | life | not a column: km from the hex centre to the nearest transit.json station (`_transit` interim) | float, log | fixed `[0.5, 50]`; near is the bright end, and beyond 50 km (most of the country) is the darkest colour |
 
 * **Spreading.** A 시군구's residents are spread over the hexes in proportion to its sample points in each (world.py
   takes 7 per hex), so everyone is counted once. A 구 no sample hits (부산 중구) goes whole to the hex under the centre
@@ -470,8 +471,8 @@ One row per 시군구 (229, world.json `counties` order), **column-oriented**, b
   "columns": ["geoid", "name", "state", "population", "land_km2", "density", "growth", "elderly", "children",
               "extinction_risk", "fertility", "foreign", "gdp", "gdp_per_capita", "income", "bachelors", "professionals",
               "farmers", "transit", "car", "long_commute", "religious", "buddhist", "protestant", "catholic", "religion",
-              "vote_lee_jm", "vote_kim_ms", "vote_lee_js", "vote_margin", "turnout", "forest", "farmland", "developed",
-              "cbsa", "cell"],
+              "vote_lee_jm", "vote_kim_ms", "vote_lee_js", "vote_margin", "turnout", "subway_stations", "subway_boardings", "forest",
+              "farmland", "developed", "cbsa", "cell"],
   "rows": [["11110", "종로구", "서울", 137048, 23.9, 5730.1, ...]]
 }
 ```
@@ -499,6 +500,8 @@ means no data. Field descriptions name the table and year and are shown in the E
 | `religious`, `buddhist`, `protestant`, `catholic` | share of Korean nationals (101/DT_1PM2508) | `kosis_census` |
 | `religion` | text: the largest of the three | `kosis_census` |
 | `vote_*`, `vote_margin`, `turnout` | 21st presidential election, shares of valid votes; ballots ÷ electors | `nec_election` |
+| `subway_stations` | transit.json stations whose point falls in the unit (a transfer station once); 0 where there is none | `osm_subway` |
+| `subway_boardings` | boardings a day at those stations ÷ registered residents (float; above 1 in office districts); stations without a file add nothing; null when no station has a figure | `seoul_subway_card` and the other ridership sources of transit.json |
 | `forest`, `farmland`, `developed` | mean of the hex shares over the unit's sample points; null when no sample hits | `modis_landcover` |
 | `cbsa` | cities.json id of its city (its 특별시 or 광역시, otherwise itself) | |
 | `cell` | the hex under the centre of its residents, or the nearest land hex of its 시도 | |
@@ -525,7 +528,7 @@ a `check(web_dir)` (see Pipeline conventions). Shared rules:
 * Rules that pick things (districts, wonders, routes) are published inside the file as text (`rule` / `rules`) so the UI
   and the Almanac can quote them.
 * **Loading** (browser): `infrastructure` and `wonders` load eagerly right after the first frame (keep each
-  **under ~300 kB**); `citizens` and `districts` load on demand with `app.loadData(name)`.
+  **under ~300 kB**); `citizens`, `districts` and `transit` load on demand with `app.loadData(name)`.
 
 ### citizens.json (lazy)
 
@@ -738,6 +741,148 @@ landmark family).
   city (cities.json city of the campus point), joined to Wikidata by name (also without a leading 국립).
 * `cells` is always null (no park boundaries are fetched). `curated` is always false. `county`, `cbsa`, `state` and
   `place` are never null. Wonders are in rule order: national_park, world_heritage, university.
+
+### transit.json (lazy)
+
+Subways, light rail and commuter rail: 37 lines in six systems as **paths over the hexes** (not hex links), 947
+stations as points, and how many people ride. Built by `pipeline/build/transit.py`; the line table is
+`pipeline/build/transit_lines.py`. About 360 kB, over the eager budget, so it loads on demand
+(`app.loadData("transit")`) the first time the subway layer is switched on. Stations are 80% of the file.
+
+Sources: `osm_subway` (route relations: track and stops), `osm_rail` (which track the railway layer draws),
+`kric_stations` (the official station list), `seoul_subway_card`, `korail_metro`, `metro_operators` (station ridership),
+`kosis_rail_lines` (passengers per line and year, official length), `wikidata_subway` (opening year).
+
+```jsonc
+{
+  "version": 1,
+  "vintage": {"lines": {en, ko}, "stations": {en, ko}, "station_list": {en, ko}, "yearly": {en, ko}},
+  "sources": ["osm_subway", "osm_rail", "kric_stations", "seoul_subway_card", "korail_metro", "metro_operators",
+              "kosis_rail_lines", "wikidata_subway"],
+  "rules": {"lines": {en, ko}, "shared_track": …, "stations": …, "ridership": …, "period": …, "yearly": …, "opened": …},
+  "notes": [{en, ko}],                 // the known gaps, quotable in a panel
+  "geometry": {"tolerance_m": 30, "coordinate_step_m": 12, "corridor_m": 60, "merge_m": 550},
+  "kinds": [{"id": "subway", "name": {en, ko}}, {"id": "light_rail", …}, {"id": "monorail", …}, {"id": "train", …}],
+  "periods": [{"from": "2025-01-01", "to": "2025-12-31", "days": 365, "label": {en, ko}}],
+  "years": [2016, 2017, …, 2025],      // the years of every line's `yearly`
+  "systems": [{
+    "id": "capital", "name": "수도권", "name_en": "Capital region",
+    "lines": [0, 1, …, 22],            // indices into lines
+    "stations": 610,                   // stations with at least one line of the system
+    "counted": 553,                    // of those, how many have a figure on a line of the system
+    "riders": 14226722,                // boardings + alightings a day on the system's lines
+    "period": 0,                       // index into periods: the system's period
+    "periods": [0, 3],                 // every period its count rows use, the system's own first
+    "km": 1294.0, "shared_km": 790.1,  // length drawn; the part of it on main-line track
+    "official_km": 371.4,              // KOSIS route length, summed over the lines that have one (null if none)
+    "km_of_lines_with_official": 359.6 // length drawn of those same lines: the fair comparison
+  }],
+  "lines": [{
+    "id": "capital-1", "system": 0, "name": "1호선", "name_en": "Line 1",
+    "full": "수도권 전철 1호선",        // the OpenStreetMap name
+    "color": "#004a85",                // always #rrggbb
+    "kind": "subway",                  // a kinds id: subway | light_rail | monorail | train (commuter rail)
+    "operator": "한국철도공사, 서울교통공사",
+    "opened": 1974,                    // year, or null
+    "km": 209.8, "shared_km": 194.8,
+    "official_km": null,               // only where the KOSIS rows cover the whole line
+    "stations": 102,
+    "counted": true,                   // false: no ridership file covers this line's stations
+    "riders": 2289754,                 // boardings + alightings a day booked to this line; null when not counted
+    "top": [189, 221, 214, 201, 239],  // station indices, busiest first by this line's own count (up to 5)
+    "yearly": [511220000, …, 461091000],   // boardings per year, one per `years`; null = not open; [] = no KOSIS row
+    "yearly_rows": ["서울교통공사 1", "한국철도공사 경부선", "…"],   // the KOSIS rows added up
+    "paths": [{"shared": 1, "pts": [2139.4, 1408.8, 2140.4, 1400.6, …]}]
+  }],
+  "stations": [{
+    "name": "서울역", "name_en": "Seoul Station",
+    "x": 2139.7, "y": 1402.3, "cell": 5377, "county": "11140", "cbsa": "11000", "state": "서울", "place": "서울 중구",
+    "lines": [0, 3, 9, 14, 16],        // indices into lines, ascending
+    "on": 111317, "off": 110499,       // boardings and alightings a day; null when no line here has a figure
+    "riders": 221816,                  // on + off, or null
+    "by_line": [[0, 82338, 71421, 0]], // [line index, on, off, period index]; [] when there is no figure
+    "uncounted": [16]                  // lines stopping here that no file covers: their riders are not in `riders`
+  }],
+  "rail_links_covered": [[3507, 3651]],   // infrastructure.json rail links [a, b], a < b, that carry only subway track
+  "missing_stations": [],                 // official-list stations with no point on the map: [{"line", "name"}]
+  "summary": {
+    "cities": {"26000": {"stations": 123, "counted": 116, "lines": [25, …], "riders": 1794062, "top": [25, 30, 19, 67, 22]}},
+    "states": {"부산": {…}}             // same shape, keyed by the short 시도 name
+  },
+  "ridership": [{"source": "seoul", "name": {en, ko}, "rows": 623, "matched": 623, "riders_matched": 1.0,
+                 "unmatched": [{"line": "…", "station": "…", "riders": 1234}]}]
+}
+```
+
+**Coordinates.** `x`, `y` and every `pts` value are map units, the space of world.json rivers and of the hex grid
+(1 unit = 0.12 km, y down). `pts` is a flat `[x0, y0, x1, y1, …]` polyline, like `rivers[].pts`.
+
+**Drawing a line.** Stroke every path of `lines[k].paths` in `lines[k].color`. Paths of one line are separate
+polylines: branches, and pieces that meet end to end within about 0.1 km where the drawing changes from one
+direction's track to the other's, so use round caps and do not join paths. Draw all lines first, then stations on top.
+Vertices were dropped where they lie within 30 m of the simplified line (one pixel when a hex is about 170 px
+wide), and coordinates are rounded to 0.1 unit (12 m). Geometry holds 2,957 points in all.
+
+* A line is one line per system: `1호선` exists once in `capital`, and 부산, 대구, 인천, 광주 and 대전 each have their own
+  (`name` says "부산 1호선"). Lines per system: capital 23, incheon 2, busan 6, daegu 4, gwangju 1, daejeon 1.
+* 인천 1호선 and 2호선 are their own system (their operator, their KOSIS rows and their ridership file are 인천's), yet
+  their stations merge with capital stations where they meet: 부평 has `lines` from both systems. A station has no
+  system of its own.
+* Where several lines share one track (수인분당선 on the 4호선 track between 한대앞 and 오이도), each line has its own
+  path there and the strokes coincide: the later one hides the earlier unless the front end offsets them.
+* One track per corridor is kept (tracks within about 60 m are one corridor), so a line is one stroke, not two.
+* A terminal platform that OpenStreetMap tags as a siding is not part of the path: 20 line-stations sit more than
+  250 m from their line's path, the furthest 0.8 km (GTX-A 동탄, 1호선 광명). Draw the station at its own `x`, `y`.
+* Every line has a colour: the relation's `colour` tag (36 lines), or the CSS name it gives, turned into hex
+  (인천공항 자기부상철도 is `yellow`, so `#ffff00`). A line with no usable colour stops the build.
+
+**Shared track: how the subway and railway layers coexist.** Commuter lines run on main-line track that
+infrastructure.json already draws as Railway or High-speed rail links (908 of the 1,752 km of paths).
+
+* `paths[].shared` is 1 where the path is such track (the way is in the `osm_rail` cache), 0 on a metro's own track.
+  It lets the front end style those stretches (a thinner stroke, a casing) if it wants; drawing them like any other
+  path is correct.
+* `rail_links_covered` lists the infrastructure.json `rail` links, as `[a, b]` with `a < b` exactly as `rail` rows
+  start, on which **every** main-line track belongs to a subway line and to no long-distance train route. **While the
+  subway layer is on, the railway layer skips those links** (108 of them); with the layer off it draws them as today.
+  A link that long-distance trains also use (경부선 beside 1호선, 경의선 to 행신, 중앙선, 경춘선 with ITX) is not
+  listed and stays: there the grey hex link and the coloured path are different trains on one corridor.
+* The railway layer snaps to hex centres and the subway layer follows the real track, so a kept railway link can sit up
+  to a hex radius away from the coloured line it accompanies. That is two drawings of one corridor, not an error.
+
+**Stations.** One per physical station. `lines` says which lines stop there. Dots can be sized by `riders`
+(range 9 to 221,816; the square root keeps areas honest). A station with `riders: null` has no figure: draw it,
+smaller and without a number, never as zero. `uncounted` non-empty with `riders` set means the figure leaves out
+those lines (강남: 2호선 counted, 신분당선 not).
+
+**Ridership.** `on`, `off`: boardings and alightings a day at the gates, the total over the period divided by its
+days. Transfers inside the gates are not counted. `by_line` splits the figure by line, each row with its `period`;
+ridership files name lines by track (경부선, 경원선), and koreaciv books a row to the first service of that track that
+stops at the station, so the split at shared gates is the operator's bookkeeping.
+
+| system | period | from |
+|---|---|---|
+| capital | calendar 2025 | Seoul card files (12 months), 용인경전철 file; the eleven 7호선 stations run by 인천교통공사 use the 인천 period |
+| incheon | 2025-07-01 to 2026-06-30 | 인천교통공사 file: its latest twelve whole months |
+| busan | calendar 2025 | 부산교통공사 file; 동해선 from Korail's 2025 workbook |
+| daegu | 2026-01-01 to 2026-10-31 | 대구교통공사 file; 대경선 from Korail's 2026 workbook, the same months |
+| gwangju | 2026-01-01 to 2026-10-31 | 광주교통공사 file |
+| daejeon | 2026-01-01 to 2026-09-30 | 대전교통공사 file |
+
+**Gaps** (also in `notes`): no station figures for 신분당선, 김포골드라인, 의정부경전철, GTX-A, 부산김해경전철, 인천공항
+자기부상철도 (`counted: false`), nor for the 구리 and 남양주 stations of 8호선 and 진접선 on 4호선. 76 of 947 stations
+have `riders: null`. Their lines, except the maglev, still have `yearly`.
+
+**Yearly.** `yearly` is boardings (not boardings plus alightings) from KOSIS 한국철도통계. Korail books by track, so
+1호선 includes the 용산 to 회기 stations that 경의중앙선 serves, and 4호선 the 안산선 stations 수인분당선 shares.
+
+**Panels.** `summary.cities[cbsa]` and `summary.states[abbr]` exist only for places with a station: stations, how many
+have a figure, the lines, riders a day (stations of different systems use different periods), and the five busiest
+stations as indices. `systems[]` and `lines[]` carry the same for a system or a line.
+
+**`_transit`** (interim): `{"hex_station_km": [km or null per cell], "counties": {geoid: {"stations", "counted",
+"on"}}}`, which lenses.py turns into the `subway_distance` lens and counties.py into `subway_stations` and
+`subway_boardings`.
 
 ## sources.json
 
