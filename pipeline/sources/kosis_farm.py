@@ -55,7 +55,8 @@ class KosisFarm(Source):
             "are a separate part of the census and are not in this table.",
             f"{YEAR}년 농가의 15세 이상 가구원을 주로 종사하는 분야(농업, 임업, 어업)별로 나눈 표이며 모든 시군구의 "
             "가구 거주지 기준입니다. 어가는 총조사의 별도 부문이라 이 표에 없습니다."),
-        used_for=[bi("Food yield", "식량 산출량")],
+        used_for=[bi("The Granary district of City View, which counts the people who farm",
+                     "도시 보기의 곡창 지구: 농림어업에 종사하는 사람 수")],
     )
 
     def fetch(self, force=False):

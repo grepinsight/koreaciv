@@ -12,14 +12,29 @@ from pipeline import check
 
 from bilingual import as_text
 
-YIELDS = {"food": 10, "production": 20, "gold": 3.5e9, "science": 5, "culture": None}
-ECON = {"population": 1000, "employed": 500, "yields": YIELDS, "jobs": {"agriculture": 10, "mining": None},
+# Which GRDP industries each yield adds up; trade is under none. Culture's one industry is blank, so it is null.
+YIELD_INDUSTRIES = {"food": ["agriculture"], "production": ["manufacturing", "mining"], "gold": [],
+                    "science": ["information"], "culture": ["culture_other"]}
+UNASSIGNED = ["trade"]
+GDP_BY_INDUSTRY = {"agriculture": 1e8, "manufacturing": 1e9, "mining": 2e8, "information": 5e8, "culture_other": None,
+                   "trade": 1e9}
+
+
+def economy(scale: float = 1.0) -> dict:
+    """The GRDP fields of an area `scale` times the base one: yields are the sums of their industries."""
+    by = {k: (None if v is None else v * scale) for k, v in GDP_BY_INDUSTRY.items()}
+    return {"gdp": 3.5e9 * scale, "gdp_year": 2024, "gdp_by_industry": by, "gdp_taxes": 5e8 * scale,
+            "yields": {"food": by["agriculture"], "production": by["manufacturing"] + by["mining"], "gold": 3.5e9 * scale,
+                       "science": by["information"], "culture": None}}
+
+
+YIELDS = economy()["yields"]
+ECON = {"population": 1000, "employed": 500, "jobs": {"agriculture": 10, "mining": None},
         "farm": {"farming": 10, "forestry": 0, "fishing": 0},
         "median_income": 60000, "unemployment": 0.05,  # optional numbers: validated when a file carries them
-        "gdp": 3.5e9, "gdp_year": 2024, "gdp_by_industry": {"manufacturing": 1e9, "mining": None},
-        "growth": 0.031, "growth_years": [2021, 2025]}
+        **economy(), "growth": 0.031, "growth_years": [2021, 2025]}
 # The two cities partition the country, so the nation is their sum (check: "cities add up to the nation").
-NATION = {**ECON, "population": 1010, "employed": 1000, "gdp": 7e9, "yields": {**YIELDS, "food": 20, "gold": 7e9}}
+NATION = {**ECON, "population": 1010, "employed": 1000, **economy(2)}
 HEX_AREA = 1.5 * math.sqrt(3) * geo.km(25.0) ** 2  # km²: the density lens is people per km²
 
 
@@ -57,17 +72,18 @@ def dataset():
     ]
     # Two states, so ranks have an order to check. Yields: AL > AK except culture (null in both).
     ranks = {k: (None if v is None else 1) for k, v in YIELDS.items()}
-    small = {k: (None if v is None else v / 2) for k, v in YIELDS.items()}
     land = {k: (0.5 if k == "forest" else 0.0) for k in check.PCT_KEYS}
     energy = {"unit": "MW", "total": 100, "by_type": {"nuclear": 100}, "sites": {"nuclear": 1}, "note": "mapped sites only"}
     states = [{"fips": "01", "abbr": "AL", "name": "Alpha", **ECON, "ranks": ranks,
                "label": {"x": 10, "y": 10, "angle": 0, "size": 12}, "land": land, "energy": energy},
-              {"fips": "02", "abbr": "AK", "name": "Beta", **ECON, "yields": small,
+              {"fips": "02", "abbr": "AK", "name": "Beta", **ECON, **economy(0.5),
                "ranks": {k: (None if v is None else 2) for k, v in ranks.items()}, "land": None,
                "energy": {**energy, "total": 0, "by_type": {"nuclear": 0}, "sites": {"nuclear": 0}}}]
     nation = {"vintage": "Residents 2025", "year": 2025, "gdp_vintage": None, "nation": NATION, "industries": {"agriculture": "Agriculture"},
-              "yields": [{"key": k, "icon": f"y-{k}", "emoji": "*", "label": k, "color": "#7fbf3f", "unit": "workers", "description": "d"}
-                         for k in check.YIELD_KEYS]}
+              "gdp_industries": {k: k for k in GDP_BY_INDUSTRY},
+              "yield_parts": {"note": "parts of Gold", "unassigned": UNASSIGNED},
+              "yields": [{"key": k, "icon": f"y-{k}", "emoji": "*", "label": k, "color": "#7fbf3f", "unit": "krw",
+                          "gdp_industries": YIELD_INDUSTRIES[k], "description": "d"} for k in check.YIELD_KEYS]}
     # Population 2000 + 1000 spread as density over full-land cells → conserves exactly.
     d0, d1 = 1000 / (2 * HEX_AREA), 2000 / (2 * HEX_AREA)
     lenses = {"vintage": "Census 2024", "groups": [{"id": "people", "name": "People"}],
@@ -179,6 +195,15 @@ class CheckTest(unittest.TestCase):
             "farm with an unknown key": lambda w: w["cities.json"][0].__setitem__("farm", {"farming": 1}),
             "gdp_by_industry not numbers": lambda w: w["states.json"][0].__setitem__("gdp_by_industry", {"mining": "x"}),
             "yield unit unknown": lambda w: w["nation.json"]["yields"][0].__setitem__("unit", "eur"),
+            "yield counted in workers": lambda w: w["nation.json"]["yields"][0].__setitem__("unit", "workers"),
+            "industry under two yields": lambda w: w["nation.json"]["yields"][0]["gdp_industries"].append("information"),
+            "industry under no yield and not unassigned": lambda w: w["nation.json"]["yield_parts"]["unassigned"].clear(),
+            "Gold with industries": lambda w: w["nation.json"]["yields"][2]["gdp_industries"].append("trade"),
+            "yield parts without the note": lambda w: w["nation.json"]["yield_parts"].pop("note"),
+            "yield not the sum of its industries": lambda w: w["cities.json"][0]["yields"].__setitem__("production", 1e9),
+            "yield above Gold": lambda w: w["states.json"][0]["yields"].__setitem__("culture", 9e9),
+            "negative yield": lambda w: w["nation.json"]["nation"]["yields"].__setitem__("culture", -1.0),
+            "Gold is not gdp": lambda w: w["states.json"][1]["yields"].__setitem__("gold", 1.0),
             "growth as percent": lambda w: w["states.json"][0].__setitem__("growth", 3.1),
             "growth_years reversed": lambda w: w["cities.json"][0].__setitem__("growth_years", [2025, 2021]),
             "growth without years": lambda w: w["nation.json"]["nation"].__setitem__("growth_years", None),

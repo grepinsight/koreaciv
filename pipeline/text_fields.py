@@ -39,7 +39,7 @@ TEXT: dict[str, list[str]] = {
     ],
     "nation.json": [
         "vintage", "gdp_vintage", "jobs_vintage", "farm_vintage", "yields[].label", "yields[].description",
-        "industries.*", "gdp_industries.*", "rules.*",
+        "yield_parts.note", "industries.*", "gdp_industries.*", "rules.*",
     ],
     "resources.json": [
         "notes", "summary.note", "types[].name", "types[].description", "items[].name", "items[].detail",
@@ -82,8 +82,8 @@ NEUTRAL: dict[str, list[str]] = {
         "lenses[].categories[].color",
     ],
     "nation.json": [
-        "yields[].key", "yields[].icon", "yields[].emoji", "yields[].color", "yields[].unit", "yields[].per",
-        "yields[].industries[]", "yields[].gdp_industries[]",
+        "yields[].key", "yields[].icon", "yields[].emoji", "yields[].color", "yields[].unit",
+        "yields[].gdp_industries[]", "yield_parts.unassigned[]",
     ],
     "resources.json": [
         "sources[]", "types[].id", "types[].category", "types[].emoji", "types[].icon", "types[].color", "types[].unit",

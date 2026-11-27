@@ -52,9 +52,10 @@ ROW_KEYS = {
 }
 # DT_1C91 also lists sums of the rows above; they are skipped, not mistaken for industries.
 AGGREGATE_ROWS = {"광제조업", "서비스업"}
-# The 16 industries of the regional accounts, with the KSIC sections each one covers.
+# The 16 industries of the regional accounts, with the KSIC sections each one covers. The Korean names are
+# the labels of 101/DT_1C91.
 INDUSTRIES = {
-    "agriculture": bi("Agriculture, forestry & fishing (KSIC A)", "농림어업 (KSIC A)"),
+    "agriculture": bi("Agriculture, forestry & fishing (KSIC A)", "농업, 임업 및 어업 (KSIC A)"),
     "mining": bi("Mining & quarrying (B)", "광업 (B)"),
     "manufacturing": bi("Manufacturing (C)", "제조업 (C)"),
     "utilities": bi("Electricity, gas & steam (D)", "전기, 가스, 증기 및 공기 조절 공급업 (D)"),
@@ -71,7 +72,7 @@ INDUSTRIES = {
     "education": bi("Education (P)", "교육 서비스업 (P)"),
     "health": bi("Health & social work (Q)", "보건업 및 사회복지 서비스업 (Q)"),
     "culture_other": bi("Culture & other services: arts, sports, personal services, water & waste (E, R, S)",
-                        "문화 및 기타 서비스업: 예술, 스포츠, 개인 서비스, 수도 및 폐기물 (E, R, S)"),
+                        "문화 및 기타서비스업: 예술, 스포츠, 개인 서비스, 수도 및 폐기물 (E, R, S)"),
 }
 # Member ids of DT_1C91's industry classification below its top level (the page lists the top level only).
 NATIONAL_INDUSTRY_CLASS = "B"
@@ -174,7 +175,10 @@ class KosisGrdp(Source):
             f"{YEAR}년 지역내총생산(당해년가격, 2020년 기준)입니다. 17개 시도 값과, 각 시도가 작성한 표의 시군구 값을 "
             "16개 경제활동과 순생산물세로 나누어 담고 있습니다. 생산이 이루어진 곳 기준입니다. 세종은 시군구 표가 없어 "
             "시도 값을 씁니다."),
-        used_for=[bi("Gold (GDP) of cities, 시도 and the nation", "도시, 시도, 전국의 금 (지역내총생산)"),
+        used_for=[bi("The five yields of cities, 시도 and the nation: Gold is total GRDP; Food, Production, Science "
+                     "and Culture are the value added by groups of industries",
+                     "도시, 시도, 전국의 다섯 산출량: 금은 지역내총생산 전체, 식량, 생산력, 과학, 문화는 경제활동 묶음의 "
+                     "부가가치"),
                   bi("GDP by industry", "경제활동별 지역내총생산")],
     )
 

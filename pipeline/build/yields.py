@@ -1,123 +1,117 @@
 """The game-concept → real-data mapping, in one place.
 
-Each yield is defined once here and exported to the browser, so the UI and the Almanac always describe
-exactly what was computed. Three measures feed them:
+All five yields are won of value added in one table, GRDP by industry (kosis_grdp), counted where production
+happens. Gold is total GRDP; Food, Production, Science and Culture are the value added by the industries
+YIELD_INDUSTRIES gives each, so they are parts of Gold. The industries under no yield (UNASSIGNED) and net
+taxes on products make up the rest: Gold = the four yields + the unassigned industries + net taxes.
 
-* Gold is GRDP (kosis_grdp), counted where the work is done.
-* Production, Science and Culture count workers at establishments by KSIC section (kosis_jobs), where the
-  establishment is.
-* Food counts farm-household members whose main work is farming, forestry or fishing (kosis_farm), where
-  they live, because the establishment survey does not see family farms.
+Each yield is defined once here and exported to the browser, so the UI and the Almanac always describe
+exactly what was computed. Workers by industry (kosis_jobs) and farm workers (kosis_farm) are shown in panels
+and feed no yield.
 
 Helper module (no build()): used by cities.py and states.py.
 """
 
 from __future__ import annotations
 
-from ..core.text import bi
-from ..sources import kosis_farm, kosis_grdp, kosis_jobs
+from ..core.text import Bi, bi
+from ..sources import kosis_grdp, kosis_jobs
 
 JOB_SECTIONS = {key: label for key, label in kosis_jobs.SECTIONS.values()}
 GDP_INDUSTRIES = kosis_grdp.INDUSTRIES
 FARM_WORK = ["farming", "forestry", "fishing"]
 
-_JOBS_TABLES = f"KOSIS {kosis_jobs.ORG}/{kosis_jobs.PROVINCES_TABLE}, {kosis_jobs.ORG}/{kosis_jobs.METROS_TABLE}"
-_JOBS = bi(f"사업체노동실태현황 {kosis_jobs.YEAR}, {_JOBS_TABLES}", f"사업체노동실태현황 {kosis_jobs.YEAR}년, {_JOBS_TABLES}")
-_JOBS_CAVEAT = bi(
-    "Counted where the establishment is. The survey covers about three quarters of the workers in Statistics "
-    "Korea's full establishment census: public administration is outside it, and it counts far fewer workers "
-    "in education, trade and transport.",
-    "사업체 소재지 기준입니다. 이 조사는 통계청 전국사업체조사 종사자의 약 4분의 3을 포괄합니다. 공공 행정은 조사 대상이 "
-    "아니고, 교육, 도소매, 운수 분야 종사자는 전국사업체조사보다 훨씬 적게 집계됩니다.")
+# Yield → the industries of the regional accounts whose value added it is. Gold is the total, not a sum of these.
+YIELD_INDUSTRIES = {
+    "food": ("agriculture",),
+    "production": ("mining", "manufacturing", "construction", "utilities"),
+    "science": ("information", "business", "education"),
+    "culture": ("culture_other", "accommodation"),
+}
+UNASSIGNED = tuple(k for k in GDP_INDUSTRIES if not any(k in keys for keys in YIELD_INDUSTRIES.values()))
+
+_KSIC = " ("  # every label ends with its KSIC sections in parentheses
+_COUNT = {2: "two", 3: "three", 4: "four"}
+_TABLES = bi(
+    f"KOSIS {'/'.join(kosis_grdp.NATIONAL)} for the 시도 and the nation; the 16 provincial 시군구 tables for cities",
+    f"시도와 전국은 KOSIS {'/'.join(kosis_grdp.NATIONAL)}, 도시는 16개 시도가 작성한 시군구 표")
+_PART_OF_GOLD = bi("It is a part of Gold, not an addition to it.", "금의 일부이며 금에 더해지는 값이 아닙니다.")
 
 
-def _workers(en: str, ko: str, sections: str):
-    return bi(f"Workers in {en} (KSIC sections {sections}; {_JOBS.en}). {_JOBS_CAVEAT.en}",
-              f"{ko} 종사자 수입니다(KSIC 대분류 {sections}, {_JOBS.ko}). {_JOBS_CAVEAT.ko}")
+def industry_name(key: str) -> Bi:
+    """An industry as a sentence names it: the accounts' label without its KSIC letters, what it covers in
+    parentheses ("business services (professional, scientific, technical & support)")."""
+    def parts(label: str) -> tuple[str, str]:
+        head, _, covers = label[:label.rindex(_KSIC)].partition(": ")
+        return head, covers
+    (en, en_covers), (ko, ko_covers) = parts(GDP_INDUSTRIES[key].en), parts(GDP_INDUSTRIES[key].ko)
+    return bi(en.lower() + (f" ({en_covers})" if en_covers else ""), ko + (f"({ko_covers})" if ko_covers else ""))
 
 
-# `industries`: job sections summed into the yield. `gdp_industries`: the GRDP industries that are the same
-# activity (reports quote their output beside the workers). `per`: what a share of this yield is taken of:
-# "employed" (workers at establishments) or "population" (Food is not a subset of establishment workers).
+def industry_names(keys) -> Bi:
+    """The industries as one list. English separates with semicolons because several names hold commas."""
+    names = [industry_name(k) for k in keys]
+    return bi("; ".join(n.en for n in names), ", ".join(n.ko for n in names))
+
+
+def _part(key: str) -> Bi:
+    """The description of a yield that is the value added by its YIELD_INDUSTRIES."""
+    keys = YIELD_INDUSTRIES[key]
+    names = industry_names(keys)
+    year = kosis_grdp.YEAR
+    if len(keys) == 1:
+        return bi(
+            f"Value added by {names.en} in {year} gross regional domestic product (지역내총생산, 경제활동별 부가가치), in "
+            f"won at current prices, counted where production happens ({_TABLES.en}). {_PART_OF_GOLD.en} A 특별시 or "
+            "광역시 is the sum of its 구 and 군, computed by koreaciv from the cited tables.",
+            f"{year}년 지역내총생산 가운데 {names.ko}의 부가가치(경제활동별, 당해년가격, 원)이며 생산이 이루어진 곳 "
+            f"기준입니다({_TABLES.ko}). {_PART_OF_GOLD.ko} 특별시와 광역시는 인용한 표에서 소속 구와 군을 koreaciv가 "
+            "합산한 값입니다.")
+    return bi(
+        f"Value added by {_COUNT[len(keys)]} industries in {year} gross regional domestic product (지역내총생산, "
+        f"경제활동별 부가가치): {names.en}. In won at current prices, counted where production happens ({_TABLES.en}). "
+        f"The sum is computed by koreaciv from the cited tables. {_PART_OF_GOLD.en}",
+        f"{year}년 지역내총생산 가운데 경제활동 {len(keys)}개, 곧 {names.ko}의 부가가치를 인용한 표에서 koreaciv가 "
+        f"합산한 값입니다(당해년가격, 원). 생산이 이루어진 곳 기준입니다({_TABLES.ko}). {_PART_OF_GOLD.ko}")
+
+
+PARTS_NOTE = bi(
+    "Food, Production, Science and Culture are parts of Gold, not additions to it. Each is the value added by some "
+    f"of the {len(GDP_INDUSTRIES)} industries of the regional accounts, and no industry is counted under two yields. "
+    f"The four do not sum to Gold. The other {len(UNASSIGNED)} industries belong to none of them "
+    f"({industry_names(UNASSIGNED).en}), and Gold also includes net taxes on products (순생산물세), which the accounts "
+    f"assign to no industry. Gold = the four yields + those {len(UNASSIGNED)} industries + net taxes on products. "
+    "Where a 시군구 table leaves an industry blank, its value added is taken as what Gold leaves after net taxes "
+    "and every other industry.",
+    "식량, 생산력, 과학, 문화는 금의 일부이며 금에 더해지는 값이 아닙니다. 각각 지역소득 통계의 경제활동 "
+    f"{len(GDP_INDUSTRIES)}개 가운데 일부의 부가가치이고, 한 경제활동을 두 산출량에 넣지 않았습니다. 네 산출량을 더해도 "
+    f"금이 되지 않습니다. 나머지 경제활동 {len(UNASSIGNED)}개({industry_names(UNASSIGNED).ko})는 어느 산출량에도 "
+    "속하지 않고, 금에는 어느 경제활동에도 배분되지 않는 순생산물세도 들어 있습니다. 금 = 네 산출량 + 그 경제활동 "
+    f"{len(UNASSIGNED)}개 + 순생산물세입니다. 시군구 표가 한 경제활동을 비워 둔 곳에서는 금에서 순생산물세와 나머지 "
+    "경제활동을 뺀 값을 그 경제활동의 부가가치로 봅니다.")
+
+
+def _yield(key: str, emoji: str, label: Bi, color: str, description: Bi | None = None) -> dict:
+    """`gdp_industries`: the industries summed into the yield (none for Gold, the total)."""
+    return {"key": key, "icon": f"y-{key}", "emoji": emoji, "label": label, "color": color, "unit": "krw",
+            "gdp_industries": list(YIELD_INDUSTRIES.get(key, ())), "description": description or _part(key)}
+
+
 YIELDS = [
-    {
-        "key": "food",
-        "icon": "y-food",
-        "emoji": "🌾",
-        "label": bi("Food", "식량"),
-        "color": "#7fbf3f",
-        "unit": "workers",
-        "industries": [],
-        "gdp_industries": ["agriculture"],
-        "per": "population",
-        "description": bi(
-            "People aged 15 and over in farm households whose main work is farming, forestry or fishing, "
-            f"counted where they live (농림어업총조사 {kosis_farm.YEAR}, KOSIS {kosis_farm.ORG}/{kosis_farm.TABLE}). The "
-            "establishment survey behind the other yields counts only farm companies and cooperatives, so it is not "
-            "used here. Fishing households are a separate census and are not included.",
-            "농가의 15세 이상 가구원 가운데 주로 농업, 임업, 어업에 종사하는 사람 수이며 거주지 기준입니다"
-            f"(농림어업총조사 {kosis_farm.YEAR}년, KOSIS {kosis_farm.ORG}/{kosis_farm.TABLE}). 다른 산출량에 쓰는 사업체 "
-            "조사는 농업 법인과 조합만 집계하므로 여기에는 쓰지 않았습니다. 어가는 별도 조사라서 포함하지 않았습니다."),
-    },
-    {
-        "key": "production",
-        "icon": "y-production",
-        "emoji": "⚙️",
-        "label": bi("Production", "생산력"),
-        "color": "#d9823b",
-        "unit": "workers",
-        "industries": ["manufacturing", "construction", "mining"],
-        "gdp_industries": ["manufacturing", "construction", "mining"],
-        "per": "employed",
-        "description": _workers("manufacturing, construction and mining", "제조업, 건설업, 광업", "C, F, B"),
-    },
-    {
-        "key": "gold",
-        "icon": "y-gold",
-        "emoji": "💰",
-        "label": bi("Gold", "금"),
-        "color": "#f2c94c",
-        "unit": "krw",
-        "industries": [],
-        "gdp_industries": [],
-        "per": "population",
-        "description": bi(
-            f"Gross regional domestic product (지역내총생산) in {kosis_grdp.YEAR}, in won at current prices, "
-            f"counted where the work is done (KOSIS {'/'.join(kosis_grdp.NATIONAL)} for the 시도 and the nation; the 16 "
-            "provincial 시군구 tables for cities). A 특별시 or 광역시 is the sum of its 구 and 군; 세종 has no 시군구 table "
-            "and takes its 시도 figure. 군위군 is counted in 대구, where it has been since July 2023, although the 2023 "
-            "accounts list it under 경북.",
-            f"{kosis_grdp.YEAR}년 지역내총생산(당해년가격, 원)이며 생산이 이루어진 곳 기준입니다. 시도와 전국은 KOSIS "
-            f"{'/'.join(kosis_grdp.NATIONAL)}, 도시는 16개 시도가 작성한 시군구 표를 썼습니다. 특별시와 광역시는 소속 구와 "
-            "군을 koreaciv가 합산한 값이고, 세종은 시군구 표가 없어 시도 값을 씁니다. 군위군은 2023년 7월부터 대구에 속하므로 "
-            "2023년 통계에는 경북으로 실려 있어도 대구에 넣었습니다."),
-    },
-    {
-        "key": "science",
-        "icon": "y-science",
-        "emoji": "🔬",
-        "label": bi("Science", "과학"),
-        "color": "#4fa3e0",
-        "unit": "workers",
-        "industries": ["professional", "information"],
-        "gdp_industries": [],
-        "per": "employed",
-        "description": _workers("professional, scientific and technical services and in information and communications",
-                                "전문, 과학 및 기술 서비스업과 정보통신업", "M, J"),
-    },
-    {
-        "key": "culture",
-        "icon": "y-culture",
-        "emoji": "🎭",
-        "label": bi("Culture", "문화"),
-        "color": "#b07ce0",
-        "unit": "workers",
-        "industries": ["arts"],
-        "gdp_industries": [],
-        "per": "employed",
-        "description": bi(f"Workers in arts, sports and recreation (KSIC section R; {_JOBS.en}). {_JOBS_CAVEAT.en}",
-                          f"예술, 스포츠 및 여가관련 서비스업 종사자 수입니다(KSIC 대분류 R, {_JOBS.ko}). {_JOBS_CAVEAT.ko}"),
-    },
+    _yield("food", "🌾", bi("Food", "식량"), "#7fbf3f"),
+    _yield("production", "⚙️", bi("Production", "생산력"), "#d9823b"),
+    _yield("gold", "💰", bi("Gold", "금"), "#f2c94c", bi(
+        f"Gross regional domestic product (지역내총생산) in {kosis_grdp.YEAR}, in won at current prices, "
+        f"counted where the work is done (KOSIS {'/'.join(kosis_grdp.NATIONAL)} for the 시도 and the nation; the 16 "
+        "provincial 시군구 tables for cities). A 특별시 or 광역시 is the sum of its 구 and 군; 세종 has no 시군구 table "
+        "and takes its 시도 figure. 군위군 is counted in 대구, where it has been since July 2023, although the 2023 "
+        "accounts list it under 경북.",
+        f"{kosis_grdp.YEAR}년 지역내총생산(당해년가격, 원)이며 생산이 이루어진 곳 기준입니다. 시도와 전국은 KOSIS "
+        f"{'/'.join(kosis_grdp.NATIONAL)}, 도시는 16개 시도가 작성한 시군구 표를 썼습니다. 특별시와 광역시는 소속 구와 "
+        "군을 koreaciv가 합산한 값이고, 세종은 시군구 표가 없어 시도 값을 씁니다. 군위군은 2023년 7월부터 대구에 속하므로 "
+        "2023년 통계에는 경북으로 실려 있어도 대구에 넣었습니다.")),
+    _yield("science", "🔬", bi("Science", "과학"), "#4fa3e0"),
+    _yield("culture", "🎭", bi("Culture", "문화"), "#b07ce0"),
 ]
 YIELD_KEYS = [y["key"] for y in YIELDS]
 
@@ -140,17 +134,33 @@ def sum_farm(records: list[dict]) -> dict:
     return {k: add_lines([r[k] for r in records]) for k in FARM_WORK}
 
 
-def yields_of(jobs: dict | None, farm: dict | None, gdp: dict | None) -> dict:
-    """The five yields. `jobs` is {total, by_section}, `farm` {farming, forestry, fishing}, `gdp` {total, ...}."""
-    out = {}
-    for y in YIELDS:
-        if y["key"] == "gold":
-            out["gold"] = gdp["total"] if gdp else None
-        elif y["key"] == "food":
-            out["food"] = add_lines([farm[k] for k in FARM_WORK]) if farm else None
-        else:
-            out[y["key"]] = add_lines([jobs["by_section"][k] for k in y["industries"]]) if jobs else None
-    return out
+def undisclosed(gdp: dict) -> float | None:
+    """What GRDP leaves after net taxes and the industries with a figure: the value added of the industries a
+    table left blank. None when nothing is blank, or when the total or the taxes are missing."""
+    by = gdp["by_industry"]
+    if gdp["total"] is None or gdp["taxes"] is None or all(v is not None for v in by.values()):
+        return None
+    return max(0, round(gdp["total"] - gdp["taxes"] - sum(v for v in by.values() if v is not None)))
+
+
+def value_added(gdp: dict, keys) -> float | None:
+    """Value added by the industries `keys`. A blank one is recovered from the accounts' identity (GRDP = net
+    taxes + the industries) when every blank industry is among `keys`; otherwise the sum is unknown."""
+    by = gdp["by_industry"]
+    blank = {k for k, v in by.items() if v is None}
+    if blank.isdisjoint(keys):
+        return sum(by[k] for k in keys)
+    rest = undisclosed(gdp)
+    if rest is None or not blank <= set(keys):
+        return None
+    return sum(by[k] for k in keys if by[k] is not None) + rest
+
+
+def yields_of(gdp: dict | None) -> dict:
+    """The five yields of a GRDP profile {total, taxes, by_industry}; all null without one."""
+    if not gdp:
+        return dict.fromkeys(YIELD_KEYS)
+    return {key: gdp["total"] if key == "gold" else value_added(gdp, YIELD_INDUSTRIES[key]) for key in YIELD_KEYS}
 
 
 def economy(population: int | None, jobs: dict | None, farm: dict | None, gdp: dict | None) -> dict:
@@ -160,19 +170,15 @@ def economy(population: int | None, jobs: dict | None, farm: dict | None, gdp: d
     the part of GRDP that is neither net taxes nor an industry with a figure: non-zero only when a table left
     an industry blank.
     """
-    by = gdp["by_industry"] if gdp else None
-    undisclosed = None
-    if gdp and gdp["total"] is not None and gdp["taxes"] is not None and any(v is None for v in by.values()):
-        undisclosed = max(0, round(gdp["total"] - gdp["taxes"] - sum(v for v in by.values() if v is not None)))
     return {
         "population": population,
-        "yields": yields_of(jobs, farm, gdp),
+        "yields": yields_of(gdp),
         "jobs": dict(jobs["by_section"]) if jobs else None,
         "employed": jobs["total"] if jobs else None,
         "farm": {k: farm[k] for k in FARM_WORK} if farm else None,
         "gdp": gdp["total"] if gdp else None,
         "gdp_year": kosis_grdp.YEAR,
-        "gdp_by_industry": by,
+        "gdp_by_industry": gdp["by_industry"] if gdp else None,
         "gdp_taxes": gdp["taxes"] if gdp else None,
-        "gdp_undisclosed": undisclosed,
+        "gdp_undisclosed": undisclosed(gdp) if gdp else None,
     }

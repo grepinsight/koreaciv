@@ -63,7 +63,11 @@ ECON_NUMBERS = ["population", "employed", "median_income", "median_rent", "home_
 ECON_KEYS = ["population", "employed", "yields", "jobs", "farm", "gdp", "gdp_year", "gdp_by_industry", "growth",
              "growth_years"]
 FARM_KEYS = ["farming", "forestry", "fishing"]
-YIELD_UNITS = ("workers", "krw", "usd")
+YIELD_UNITS = ("krw",)  # every yield is won of value added in GRDP
+# The regional accounts publish each line in 백만원, so a row's total can differ from its net taxes plus its
+# industries by half a 백만원 per line (rounding), and an area made of several rows by that much per row.
+GDP_LINE_ROUNDING = 500_000
+PARTITION_ROUNDING = 1e-6  # relative: 229 rounded 시군구 rows added up against one national line
 POPULATION_SOURCE = "mois_population"  # the interim whose 시군구 populations the quality report weighs by
 CITY_RANK_BASE = ["population", "gdp", "gdp_per_capita", "growth"]
 PEERS = 5
@@ -291,6 +295,85 @@ def _check_econ(r: Report, what: str, obj: dict, yield_keys) -> None:
         r.fail(f"{what}: growth without growth_years")
 
 
+def _yield_table(nat) -> tuple[dict[str, list], list] | None:
+    """({yield key: its GRDP industries}, the unassigned industries) from nation.json, or None when malformed."""
+    try:
+        groups = {y["key"]: list(y["gdp_industries"]) for y in nat["yields"]}
+        unassigned = list(nat["yield_parts"]["unassigned"])
+    except (KeyError, TypeError):
+        return None
+    return groups, unassigned
+
+
+def _check_yield_table(r: Report, nat: dict) -> None:
+    """Every GRDP industry is under exactly one yield or on the unassigned list, and the note that says so exists."""
+    table = _yield_table(nat)
+    if table is None or not isinstance(nat.get("gdp_industries"), dict):
+        r.fail("nation.json: yields[].gdp_industries and yield_parts {note, unassigned} are required")
+        return
+    groups, unassigned = table
+    if not is_bi(nat["yield_parts"].get("note")):
+        r.fail("nation.json: yield_parts.note must be an {en, ko} text")
+    listed = Counter(k for keys in [*groups.values(), unassigned] for k in keys)
+    twice = sorted(k for k, n in listed.items() if n > 1)
+    unknown = sorted(set(listed) - set(nat["gdp_industries"]))
+    left = sorted(set(nat["gdp_industries"]) - set(listed))
+    if twice or unknown or left:
+        r.fail(f"nation.json yields: every GRDP industry must be under one yield or unassigned; under two: {twice}, "
+               f"not an industry: {unknown}, under none and not listed as unassigned: {left}")
+    if groups.get("gold"):
+        r.fail("nation.json yield gold: Gold is total GRDP and lists no industries")
+
+
+def check_yield_parts(r: Report, docs: dict) -> None:
+    """Yields against the GRDP they are parts of, for the nation, every 시도 and every city: a yield is the sum of
+    its industries; no part is negative or above Gold; Gold = net taxes + all the industries (the four yields,
+    the unassigned industries), within the rounding of the published figures."""
+    nat = docs.get("nation.json")
+    table = _yield_table(nat) if isinstance(nat, dict) else None
+    if table is None:
+        return
+    groups, unassigned = table
+    lines = len(nat.get("gdp_industries") or {}) + 2  # the industries, net taxes and the total
+    areas = [("nation.json nation", nat.get("nation"), 1)]
+    # A 시도 is its own row plus or minus a unit that changed 시도 since the accounts' year; a city its member rows.
+    areas += [(f"states.json {s.get('abbr')}", s, 2) for s in docs.get("states.json") or [] if isinstance(s, dict)]
+    areas += [(f"cities.json {c.get('id')} {c.get('name')}", c, max(1, len(c.get("counties") or [])))
+              for c in docs.get("cities.json") or [] if isinstance(c, dict)]
+    bad, checked, worst = [], 0, 0.0
+    for what, o, rows in areas:
+        by, y, gold, taxes = (o or {}).get("gdp_by_industry"), (o or {}).get("yields"), (o or {}).get("gdp"), (o or {}).get("gdp_taxes")
+        if not isinstance(by, dict) or not isinstance(y, dict) or not is_num(gold):
+            continue
+        checked += 1
+        if y.get("gold") != gold:
+            bad.append(f"{what}: Gold {y.get('gold')!r} is not gdp {gold!r}")
+        for key, inds in groups.items():
+            v = y.get(key)
+            known = [by[k] for k in inds if is_num(by.get(k))]
+            if not inds or v is None:
+                continue
+            if v < 0 or v > gold:
+                bad.append(f"{what}: {key} {v:,.0f} is negative or above Gold {gold:,.0f}")
+            elif len(known) == len(inds) and abs(v - sum(known)) > 1e-9 * max(abs(v), 1):
+                bad.append(f"{what}: {key} {v:,.0f} is not the sum of its industries {sum(known):,.0f}")
+            elif v < sum(known) - 1e-9 * max(abs(v), 1):
+                bad.append(f"{what}: {key} {v:,.0f} is below its industries with a figure {sum(known):,.0f}")
+        every = [by.get(k) for keys in [*groups.values(), unassigned] for k in keys]
+        if is_num(taxes) and all(is_num(v) for v in every):
+            gap = abs(gold - taxes - sum(every))
+            worst = max(worst, gap)
+            if gap > GDP_LINE_ROUNDING * lines * rows:
+                bad.append(f"{what}: Gold {gold:,.0f} != net taxes {taxes:,.0f} + industries {sum(every):,.0f} (gap {gap:,.0f} won)")
+    for msg in bad[:10]:
+        r.fail(msg)
+    if len(bad) > 10:
+        r.fail(f"yield parts: {len(bad) - 10} more")
+    if not bad and checked:
+        r.ok(f"yield parts: in {checked} areas each yield is the sum of its industries and Gold = the four yields + the "
+             f"unassigned industries + net taxes (largest gap {worst:,.0f} won, the rounding of figures published in 백만원)")
+
+
 def check_growth(r: Report, docs: dict) -> None:
     """Growth invariants across files: one growth window everywhere, ending at nation.json's year,
     and every state and the nation have a rate whenever the window is set (their borders are fixed)."""
@@ -483,7 +566,8 @@ def _check_ranks(r: Report, states: list, yield_keys) -> None:
 
 def check_nation(r: Report, nat) -> list[str]:
     """Validate nation.json; returns the yield keys it defines (for the city/state checks)."""
-    if not need_keys(r, "nation.json", nat, ["vintage", "year", "gdp_vintage", "nation", "yields", "industries"]):
+    if not need_keys(r, "nation.json", nat, ["vintage", "year", "gdp_vintage", "nation", "yields", "yield_parts", "industries",
+                                             "gdp_industries"]):
         return [y.get("key") for y in nat.get("yields", []) if isinstance(y, dict)] if isinstance(nat, dict) else YIELD_KEYS
     fails_before = r.count("FAIL")
     if not is_bi(nat["vintage"]) or not is_int(nat["year"]):
@@ -493,13 +577,15 @@ def check_nation(r: Report, nat) -> list[str]:
     keys = []
     for y in nat["yields"]:
         if not need_keys(r, f"nation.json yield {y.get('key') if isinstance(y, dict) else y!r}", y,
-                         ["key", "icon", "emoji", "label", "color", "unit", "description"]):
+                         ["key", "icon", "emoji", "label", "color", "unit", "gdp_industries", "description"]):
             continue
         keys.append(y["key"])
         if y["unit"] not in YIELD_UNITS or not COLOR.match(str(y["color"])):
             r.fail(f"nation.json yield {y['key']}: unit must be one of {'|'.join(YIELD_UNITS)} and color #hex")
-    if not isinstance(nat["industries"], dict) or not all(is_bi(v) for v in nat["industries"].values()):
-        r.fail("nation.json: industries must be {key: label}")
+    for k in ("industries", "gdp_industries"):
+        if not isinstance(nat[k], dict) or not all(is_bi(v) for v in nat[k].values()):
+            r.fail(f"nation.json: {k} must be {{key: label}}")
+    _check_yield_table(r, nat)
     if need_keys(r, "nation.json nation", nat["nation"], ECON_KEYS):
         _check_econ(r, "nation.json nation", nat["nation"], keys)
     if r.count("FAIL") == fails_before:
@@ -821,14 +907,15 @@ def quality_null_yields(r: Report, name: str, rows: list) -> None:
 
 
 def quality_partition(r: Report, cities: list, nation: dict | None) -> None:
-    """Cities are a partition of the country (every 시군구 is in exactly one), so their residents, GRDP and farm
-    workers must add up to the national figures. A gap means a join dropped or double-counted a unit."""
+    """Cities are a partition of the country (every 시군구 is in exactly one), so their residents, GRDP, value added
+    by yield and workers must add up to the national figures. A gap means a join dropped or double-counted a unit."""
     if not nation:
         return
     for label, of_city, total, tolerance in (
         ("residents", lambda c: c.get("population"), nation.get("population"), 0.0),
-        ("GRDP", lambda c: c.get("gdp"), nation.get("gdp"), 1e-6),
-        ("Food", lambda c: (c.get("yields") or {}).get("food"), (nation.get("yields") or {}).get("food"), 0.0),
+        ("GRDP", lambda c: c.get("gdp"), nation.get("gdp"), PARTITION_ROUNDING),
+        *((f"{k} (value added)", lambda c, k=k: (c.get("yields") or {}).get(k), v, PARTITION_ROUNDING)
+          for k, v in (nation.get("yields") or {}).items() if k != "gold"),
         ("workers at establishments", lambda c: c.get("employed"), nation.get("employed"), 0.0),
     ):
         vals = [of_city(c) for c in cities]
@@ -1078,6 +1165,7 @@ def run(web_dir: Path = WEB_DATA, interim_dir: Path = INTERIM, quiet: bool = Fal
     if docs["counties.json"] is not None:
         check_counties(r, docs["counties.json"], ctx, city_ids)
     check_growth(r, docs)
+    check_yield_parts(r, docs)
 
     r.section("text in two languages (docs/DATA_CONTRACTS.md)")
     check_text(r, web_dir)

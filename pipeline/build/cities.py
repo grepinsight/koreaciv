@@ -1,7 +1,7 @@
 """Cities = the units of the city model (city_model.py), with their population, yields and a banner hex.
 
-A city's population, GRDP (Gold) and farm workers are the sums over its member 시군구. Its workers by
-industry come from the table that describes it whole: the 시군 table for a 시 or 군, the 시도 row for a
+A city's population, GRDP by industry (the five yields) and farm workers are the sums over its member 시군구.
+Its workers by industry come from the table that describes it whole: the 시군 table for a 시 or 군, the 시도 row for a
 metropolitan city (the establishment survey does not publish their 구 key-free).
 
 Each city keeps a true position (x, y) and gets one land cell for its banner; see POSITION_RULE.
@@ -21,7 +21,7 @@ from ..core.romanize import place_name_en, unit_name_en
 from ..core.text import bi
 from .city_model import CITY_RULE, City, cities_of
 from .growth import Growth
-from .yields import GDP_INDUSTRIES, JOB_SECTIONS, YIELDS, add_lines, economy, sum_farm, sum_gdp
+from .yields import GDP_INDUSTRIES, JOB_SECTIONS, PARTS_NOTE, UNASSIGNED, YIELDS, add_lines, economy, sum_farm, sum_gdp
 
 REQUIRES = ["_world", "kr_boundaries", "mois_population", "kosis_grdp", "kosis_jobs", "kosis_farm"]
 PRODUCES = ["cities.json", "nation.json"]
@@ -326,9 +326,11 @@ def build() -> None:
         ("smaller than a hex (banner on the hex under the city)", notes["no_hex"]),
         ("moved to a free hex because a bigger city holds theirs", notes["moved"]),
         ("still sharing a hex", notes["shared"]),
-        ("without GRDP", [c["name"] for c in cities if c["gdp"] is None]),
         ("without workers by industry", [c["name"] for c in cities if c["jobs"] is None]),
-        ("without farm workers", [c["name"] for c in cities if c["yields"]["food"] is None]),
+        ("without farm workers", [c["name"] for c in cities if c["farm"] is None]),
+        *((f"without {y['key']}", [c["name"] for c in cities if c["yields"][y["key"]] is None]) for y in YIELDS),
+        ("with an industry the GRDP table leaves blank, taken as what the total leaves",
+         [c["name"] for c in cities if c["gdp_undisclosed"] is not None]),
         ("without growth", [c["name"] for c in cities if c["growth"] is None]),
     ):
         if items:
@@ -352,6 +354,7 @@ def build() -> None:
             "farm_vintage": farm_payload["vintage"],
             "nation": nation,
             "yields": YIELDS,
+            "yield_parts": {"note": PARTS_NOTE, "unassigned": list(UNASSIGNED)},
             "industries": JOB_SECTIONS,
             "gdp_industries": GDP_INDUSTRIES,
             "rules": {"cities": CITY_RULE, "position": POSITION_RULE},

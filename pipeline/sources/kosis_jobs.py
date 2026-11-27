@@ -115,8 +115,7 @@ class KosisJobs(Source):
             "고용은 조사 대상이 아니고 가족농은 사업체가 아니어서 농업은 거의 잡히지 않습니다. 이 조사는 전국사업체조사 "
             "종사자의 약 4분의 3을 집계합니다(2024년 2,560만 명 가운데 1,920만 명). 교육, "
             "도소매, 운수 분야는 전국사업체조사보다 훨씬 적게 잡힙니다."),
-        used_for=[bi("Production, Science and Culture yields", "생산력, 과학, 문화 산출량"),
-                  bi("Workers by industry in city and 시도 panels", "도시와 시도 패널의 산업별 종사자 수")],
+        used_for=[bi("Workers by industry in city and 시도 panels", "도시와 시도 패널의 산업별 종사자 수")],
     )
 
     def fetch(self, force=False):

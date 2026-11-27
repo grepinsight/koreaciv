@@ -9,6 +9,7 @@ from pipeline.build import cities, city_model, yields
 from pipeline.build.growth import Growth
 from pipeline.core.hexgrid import HexGrid
 from pipeline.core.paths import WEB_DATA
+from pipeline.sources.kosis_grdp import WON_PER_UNIT
 
 BOUNDS = {
     "states": [{"fips": "11", "abbr": "서울", "name": "서울특별시"}, {"fips": "36", "abbr": "세종", "name": "세종특별자치시"},
@@ -70,31 +71,95 @@ class CityModelTest(unittest.TestCase):
 
 
 class YieldsTest(unittest.TestCase):
+    def test_the_table_is_the_settled_design(self):
+        self.assertEqual(yields.YIELD_INDUSTRIES, {
+            "food": ("agriculture",),
+            "production": ("mining", "manufacturing", "construction", "utilities"),
+            "science": ("information", "business", "education"),
+            "culture": ("culture_other", "accommodation"),
+        })
+        self.assertEqual(set(yields.UNASSIGNED), {"trade", "transportation", "finance", "real_estate", "government", "health"})
+
+    def test_every_industry_is_under_one_yield_or_unassigned(self):
+        listed = [k for keys in yields.YIELD_INDUSTRIES.values() for k in keys] + list(yields.UNASSIGNED)
+        self.assertEqual(len(listed), len(set(listed)), "an industry under two yields")
+        self.assertEqual(set(listed), set(yields.GDP_INDUSTRIES))
+        self.assertEqual(len(yields.GDP_INDUSTRIES), 16)
+        for y in yields.YIELDS:
+            self.assertEqual(tuple(y["gdp_industries"]), yields.YIELD_INDUSTRIES.get(y["key"], ()), y["key"])
+            self.assertEqual(y["unit"], "krw", y["key"])
+
     def test_the_five_yields(self):
-        y = yields.yields_of(
-            jobs(manufacturing=100, construction=20, mining=3, professional=40, information=7, arts=5, trade=900),
-            {"farming": 50, "forestry": 2, "fishing": 1}, gdp(1e12),
-        )
-        self.assertEqual(y, {"food": 53, "production": 123, "gold": 1e12, "science": 47, "culture": 5})
+        g = gdp(1000.0, agriculture=10.0, mining=1.0, manufacturing=300.0, construction=50.0, utilities=9.0, information=40.0,
+                business=60.0, education=30.0, culture_other=20.0, accommodation=15.0, trade=100.0, finance=200.0)
+        y = yields.yields_of(g)
+        self.assertEqual(y, {"food": 10.0, "production": 360.0, "gold": 1000.0, "science": 130.0, "culture": 35.0})
+        unassigned = sum(g["by_industry"][k] for k in yields.UNASSIGNED)
+        self.assertEqual(sum(v for k, v in y.items() if k != "gold") + unassigned + g["taxes"], y["gold"])
 
-    def test_a_missing_part_makes_the_yield_null_not_smaller(self):
-        j = jobs(manufacturing=100, construction=20)
-        j["by_section"]["mining"] = None
-        y = yields.yields_of(j, None, None)
-        self.assertEqual((y["production"], y["food"], y["gold"]), (None, None, None))
-        self.assertEqual(y["science"], 0)  # the survey found none: a real zero
+    def test_without_grdp_every_yield_is_null(self):
+        self.assertEqual(yields.yields_of(None), dict.fromkeys(yields.YIELD_KEYS))
 
-    def test_definitions_name_their_tables(self):
-        text = {y["key"]: y["description"]["en"] + " " + y["description"]["ko"] for y in yields.YIELDS}
-        self.assertEqual([y["key"] for y in yields.YIELDS], ["food", "production", "gold", "science", "culture"])
-        self.assertEqual(next(y for y in yields.YIELDS if y["key"] == "gold")["unit"], "krw")
-        self.assertIn("DT_1AG25204", text["food"])
-        self.assertIn("DT_1C91", text["gold"])
-        for key in ("production", "science", "culture"):
-            self.assertIn("DT_118N_SAUPM78", text[key])
-            self.assertTrue(set(next(y for y in yields.YIELDS if y["key"] == key)["industries"]) <= set(yields.JOB_SECTIONS))
-        for word in ("ACS", "BEA", "Census Bureau", "dollars", "metro"):
-            self.assertFalse(any(word in t for t in text.values()), word)
+    def test_a_blank_industry_is_what_the_total_leaves(self):
+        g = gdp(1000.0, manufacturing=600.0, trade=200.0)
+        g["taxes"] = 100.0
+        self.assertEqual(yields.yields_of(g)["production"], 600.0)
+        g["by_industry"]["mining"] = None  # withheld: GRDP - taxes - the other industries = 100
+        y = yields.yields_of(g)
+        self.assertEqual((y["production"], y["science"], y["gold"]), (700.0, 0.0, 1000.0))
+
+    def test_blank_industries_under_two_groups_leave_their_yields_null(self):
+        g = gdp(1000.0, manufacturing=600.0, trade=200.0)
+        g["taxes"] = 100.0
+        g["by_industry"]["mining"] = g["by_industry"]["education"] = None  # 100 between them: no way to split it
+        y = yields.yields_of(g)
+        self.assertEqual((y["production"], y["science"], y["food"]), (None, None, 0.0))
+        g["by_industry"]["education"] = 0.0
+        g["by_industry"]["trade"] = None  # an unassigned industry is blank too
+        self.assertIsNone(yields.yields_of(g)["production"])
+
+    def test_definitions_name_their_tables_and_industries(self):
+        text = {y["key"]: y["description"] for y in yields.YIELDS}
+        self.assertEqual(list(text), ["food", "production", "gold", "science", "culture"])
+        for key, t in text.items():
+            for lang in ("en", "ko"):
+                self.assertIn("DT_1C91", t[lang], key)
+                self.assertIn("2023", t[lang], key)
+            self.assertIn("당해년가격", t["ko"], key)
+            self.assertIn("지역내총생산", t["ko"], key)
+        for key, keys in yields.YIELD_INDUSTRIES.items():
+            self.assertIn("part of Gold", text[key]["en"])
+            self.assertIn("금의 일부", text[key]["ko"])
+            self.assertIn("부가가치", text[key]["ko"])
+            self.assertIn("경제활동", text[key]["ko"])
+            self.assertIn("computed by koreaciv from the cited tables", text[key]["en"])
+            self.assertIn("koreaciv가 합산한", text[key]["ko"])
+            for k in keys:
+                name = yields.industry_name(k)
+                self.assertIn(name["en"], text[key]["en"])
+                self.assertIn(name["ko"], text[key]["ko"])
+        everything = " ".join(t["en"] + t["ko"] for t in text.values()) + yields.PARTS_NOTE["en"] + yields.PARTS_NOTE["ko"]
+        for word in ("workers", "종사자", "SAUPM", "DT_1AG25204", "ACS", "BEA", "Census Bureau", "dollars", "metro"):
+            self.assertNotIn(word, everything)
+
+    def test_korean_names_are_the_accounts_own_labels(self):
+        self.assertEqual({k: yields.industry_name(k)["ko"] for k in ("agriculture", "utilities", "education", "accommodation")},
+                         {"agriculture": "농업, 임업 및 어업", "utilities": "전기, 가스, 증기 및 공기 조절 공급업",
+                          "education": "교육 서비스업", "accommodation": "숙박 및 음식점업"})
+        self.assertTrue(yields.industry_name("culture_other")["ko"].startswith("문화 및 기타서비스업("))
+        self.assertTrue(yields.industry_name("business")["en"].startswith("business services ("))
+
+    def test_the_note_says_why_the_four_do_not_sum_to_gold(self):
+        note = yields.PARTS_NOTE
+        for k in yields.UNASSIGNED:
+            self.assertIn(yields.industry_name(k)["en"], note["en"])
+            self.assertIn(yields.industry_name(k)["ko"], note["ko"])
+        for lang in ("en", "ko"):
+            self.assertIn("순생산물세", note[lang])
+            self.assertIn("16", note[lang])
+            self.assertIn("6", note[lang])
+        self.assertIn("not additions", note["en"])
+        self.assertIn("더해지는 값이 아닙니다", note["ko"])
 
     def test_undisclosed_is_what_the_blank_industries_leave(self):
         g = gdp(1000.0, manufacturing=600.0, trade=200.0)
@@ -114,7 +179,9 @@ class YieldsTest(unittest.TestCase):
 class CityRecordTest(unittest.TestCase):
     population = {"counties": {"11110": {"total": 100}, "11140": {"total": 50}, "41110": {"total": 30}},
                   "series": {"years": [2021, 2025], "counties": {"11110": [90, 100], "11140": [60, 50], "41110": [30, 30]}}}
-    grdp = {"counties": {"11110": gdp(700.0, finance=400.0), "11140": gdp(300.0, finance=100.0), "41110": gdp(90.0)}}
+    grdp = {"counties": {"11110": gdp(700.0, finance=400.0, agriculture=1.0, culture_other=30.0),
+                         "11140": gdp(300.0, finance=100.0, agriculture=3.0, accommodation=20.0, manufacturing=4.0),
+                         "41110": gdp(90.0, manufacturing=8.0)}}
     job = {"states": {"11": jobs(arts=9, manufacturing=4)}, "counties": {"41110": jobs(manufacturing=8)}}
     farm = {"counties": {"11110": {"farming": 1, "forestry": 0, "fishing": 0}, "11140": {"farming": 2, "forestry": 1, "fishing": 0},
                          "41110": {"farming": 7, "forestry": 0, "fishing": 0}}}
@@ -128,7 +195,8 @@ class CityRecordTest(unittest.TestCase):
         self.assertEqual(seoul["population"], 150)
         self.assertEqual(seoul["gdp"], 1000.0)
         self.assertEqual(seoul["gdp_by_industry"]["finance"], 500.0)
-        self.assertEqual(seoul["yields"]["food"], 4)
+        self.assertEqual(seoul["yields"], {"food": 4.0, "production": 4.0, "gold": 1000.0, "science": 0.0, "culture": 50.0})
+        self.assertEqual(seoul["farm"], {"farming": 3, "forestry": 1, "fishing": 0})
         self.assertEqual(seoul["pop_series"], {"2021": 150, "2025": 150})
         self.assertEqual(seoul["growth"], 0.0)
         self.assertEqual(seoul["counties"], ["11110", "11140"])
@@ -136,15 +204,16 @@ class CityRecordTest(unittest.TestCase):
 
     def test_its_workers_come_from_the_sido_row(self):
         seoul = self.record("11000")
-        self.assertEqual((seoul["employed"], seoul["yields"]["culture"], seoul["yields"]["production"]), (13, 9, 4))
-        self.assertEqual(self.record("41110")["yields"]["production"], 8)  # a 시: its own row of the 시군 table
+        self.assertEqual((seoul["employed"], seoul["jobs"]["arts"], seoul["jobs"]["manufacturing"]), (13, 9, 4))
+        suwon = self.record("41110")  # a 시: its own row of the 시군 table
+        self.assertEqual((suwon["jobs"]["manufacturing"], suwon["yields"]["production"]), (8, 8.0))
 
     def test_a_member_without_a_figure_makes_the_total_null(self):
         grdp = {"counties": {"11110": self.grdp["counties"]["11110"]}}
         c = next(c for c in city_model.cities_of(BOUNDS) if c.id == "11000")
         rec = cities.city_record(c, "서울", self.population, grdp, self.job, self.farm, Growth(self.population, 2025))
         self.assertIsNone(rec["gdp"])
-        self.assertIsNone(rec["yields"]["gold"])
+        self.assertEqual(rec["yields"], dict.fromkeys(yields.YIELD_KEYS))
         self.assertEqual(rec["population"], 150)
 
 
@@ -219,12 +288,87 @@ class BuiltDataTest(unittest.TestCase):
         self.assertEqual(sorted(c["states"][0] for c in self.cities if c["name"] == "고성"), ["강원", "경남"])
         self.assertEqual(sum(c["metro"] for c in self.cities), 85)
 
-    def test_industrial_cities_lead_in_production(self):
-        share = lambda c: c["yields"]["production"] / c["employed"]  # noqa: E731
-        national = share(self.nation["nation"])
-        for city_id in ("31000", "47190", "41590"):  # 울산, 구미, 화성
-            self.assertGreater(share(self.by_id[city_id]), 1.4 * national, self.by_id[city_id]["name"])
-        self.assertLess(share(self.by_id["11000"]), national)  # 서울 is a service city
+    def areas(self):
+        """(name, area, table rows it is made of) for the nation, every 시도 and every city."""
+        yield "nation", self.nation["nation"], 1
+        for s in self.states:
+            yield s["abbr"], s, 2  # its own row, plus or minus 군위군 for 대구 and 경북
+        for c in self.cities:
+            yield c["full"], c, len(c["counties"])
+
+    def test_every_yield_is_won(self):
+        self.assertEqual({y["key"]: y["unit"] for y in self.nation["yields"]}, dict.fromkeys(yields.YIELD_KEYS, "krw"))
+        self.assertEqual({y["key"]: tuple(y["gdp_industries"]) for y in self.nation["yields"] if y["key"] != "gold"},
+                         yields.YIELD_INDUSTRIES)
+        self.assertEqual(self.nation["yield_parts"]["unassigned"], list(yields.UNASSIGNED))
+
+    def test_the_four_yields_the_unassigned_industries_and_net_taxes_make_gold(self):
+        """At every level. The accounts publish each line rounded to 백만원, so a table row's total can differ from
+        its 16 industries plus net taxes (순생산물세, its own line, under no industry) by half a 백만원 per line."""
+        per_row = 0.5 * WON_PER_UNIT * (len(yields.GDP_INDUSTRIES) + 2)
+        for name, o, rows in self.areas():
+            y = o["yields"]
+            unassigned = sum(o["gdp_by_industry"][k] for k in yields.UNASSIGNED)
+            parts = y["food"] + y["production"] + y["science"] + y["culture"] + unassigned + o["gdp_taxes"]
+            self.assertLessEqual(abs(y["gold"] - parts), per_row * rows, name)
+            self.assertEqual(y["gold"], o["gdp"], name)
+
+    def test_a_yield_is_the_sum_of_its_industries(self):
+        for name, o, _ in self.areas():
+            for key, keys in yields.YIELD_INDUSTRIES.items():
+                values = [o["gdp_by_industry"][k] for k in keys]
+                if None not in values:
+                    self.assertEqual(o["yields"][key], sum(values), f"{name} {key}")
+
+    def test_no_part_is_missing_negative_or_above_gold(self):
+        for name, o, _ in self.areas():
+            for key, v in o["yields"].items():
+                self.assertIsNotNone(v, f"{name} {key}")
+                self.assertTrue(0 <= v <= o["gdp"], f"{name} {key} {v}")
+            self.assertGreater(o["gdp_taxes"], 0, name)
+
+    def test_only_withheld_mining_is_taken_from_the_total(self):
+        blank = {c["name"]: [k for k, v in c["gdp_by_industry"].items() if v is None] for c in self.cities
+                 if c["gdp_undisclosed"] is not None}
+        self.assertEqual(blank, {"음성": ["mining"], "증평": ["mining"]})
+        self.assertTrue(all(c["gdp_undisclosed"] <= 2 * WON_PER_UNIT for c in self.cities if c["name"] in blank))
+
+    def test_sejong_takes_its_sido_figures_and_gunwi_is_counted_in_daegu(self):
+        sido = {s["abbr"]: s for s in self.states}
+        self.assertEqual(self.by_id["36000"]["yields"], sido["세종"]["yields"])
+        self.assertEqual(self.by_id["36000"]["gdp_by_industry"], sido["세종"]["gdp_by_industry"])
+        daegu = self.by_id["27000"]
+        self.assertIn("27720", daegu["counties"])  # 군위군
+        for key in yields.YIELD_KEYS:  # Σ 구 and 군 with 군위군 = Statistics Korea's 대구 row + 군위군, to rounding
+            self.assertAlmostEqual(daegu["yields"][key] / sido["대구"]["yields"][key], 1, places=4, msg=key)
+
+    def test_cities_and_sido_add_up_to_the_nation_in_every_yield(self):
+        n = self.nation["nation"]["yields"]
+        for key in yields.YIELD_KEYS:
+            self.assertAlmostEqual(sum(c["yields"][key] for c in self.cities) / n[key], 1, places=5, msg=key)
+            self.assertAlmostEqual(sum(s["yields"][key] for s in self.states) / n[key], 1, places=9, msg=key)
+
+    def test_seoul_leads_gold_science_and_culture(self):
+        for key in ("gold", "science", "culture"):
+            self.assertEqual(max(self.cities, key=lambda c: c["yields"][key])["name"], "서울", key)
+            self.assertEqual(self.by_id["11000"]["ranks"][key], 1, key)
+
+    def test_industrial_cities_lead_production_per_resident(self):
+        per = lambda c: c["yields"]["production"] / c["population"]  # noqa: E731
+        top = [c["name"] for c in sorted(self.cities, key=per, reverse=True)[:10]]
+        self.assertGreaterEqual(len({"아산", "여수", "화성", "서산", "당진"} & set(top)), 3, top)
+        national = per(self.nation["nation"])
+        for city_id in ("31000", "41590", "48120", "46130", "44200"):  # 울산, 화성, 창원, 여수, 아산
+            self.assertGreater(per(self.by_id[city_id]), 1.2 * national, self.by_id[city_id]["name"])
+        self.assertLess(per(self.by_id["11000"]), national)  # 서울 is a service city
+
+    def test_a_farming_gun_leads_food_per_resident(self):
+        per = lambda c: c["yields"]["food"] / c["population"]  # noqa: E731
+        top = sorted(self.cities, key=per, reverse=True)[:10]
+        self.assertFalse(top[0]["metro"], top[0]["full"])  # a 군
+        self.assertGreaterEqual(sum(not c["metro"] for c in top), 8, [c["name"] for c in top])
+        self.assertGreater(per(top[0]), 10 * per(self.nation["nation"]))
+        self.assertLess(per(self.by_id["11000"]), 0.1 * per(self.nation["nation"]))
 
     def test_banners_stand_on_their_own_city(self):
         self.assertEqual(len({c["cell"] for c in self.cities}), len(self.cities))
