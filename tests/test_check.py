@@ -30,6 +30,7 @@ def economy(scale: float = 1.0) -> dict:
 
 YIELDS = economy()["yields"]
 ECON = {"population": 1000, "employed": 500, "jobs": {"agriculture": 10, "mining": None},
+        "farm": {"farming": 10, "forestry": 0, "fishing": 0},
         "median_income": 60000, "unemployment": 0.05,  # optional numbers: validated when a file carries them
         **economy(), "growth": 0.031, "growth_years": [2021, 2025]}
 # The two cities partition the country, so the nation is their sum (check: "cities add up to the nation").
@@ -192,6 +193,7 @@ class CheckTest(unittest.TestCase):
             "pct on non-US cell": lambda w: w["world.json"]["pct"]["forest"].__setitem__(5, 30),
             "growth over the cap": lambda w: w["cities.json"][0].__setitem__("growth", check.GROWTH_MAX + 0.1),
             "city without net taxes": lambda w: w["cities.json"][0].pop("gdp_taxes"),
+            "farm with an unknown key": lambda w: w["cities.json"][0].__setitem__("farm", {"farming": 1}),
             "gdp_by_industry not numbers": lambda w: w["states.json"][0].__setitem__("gdp_by_industry", {"mining": "x"}),
             "yield unit unknown": lambda w: w["nation.json"]["yields"][0].__setitem__("unit", "eur"),
             "yield counted in workers": lambda w: w["nation.json"]["yields"][0].__setitem__("unit", "workers"),

@@ -6,8 +6,8 @@ YIELD_INDUSTRIES gives each, so they are parts of Gold. The industries under no 
 taxes on products make up the rest: Gold = the four yields + the unassigned industries + net taxes.
 
 Each yield is defined once here and exported to the browser, so the UI and the Almanac always describe
-exactly what was computed. Workers by industry (the economic census, kosis_economic_census) are shown in
-panels and feed no yield.
+exactly what was computed. Workers by industry (the economic census, kosis_economic_census) and farm workers
+(kosis_farm) are shown in panels and feed no yield.
 
 Helper module (no build()): used by cities.py and states.py.
 """
@@ -29,6 +29,7 @@ JOB_SECTIONS = {key: census.title(letter) + bi(f" ({letter})", f" ({letter})") f
 JOB_SECTIONS["agriculture"] = bi("Agriculture, forestry & fishing (A; companies and cooperatives only)",
                                  "농업, 임업 및 어업 (A, 법인과 조합만)")
 GDP_INDUSTRIES = kosis_grdp.INDUSTRIES
+FARM_WORK = ["farming", "forestry", "fishing"]
 
 # Yield → the industries of the regional accounts whose value added it is. Gold is the total, not a sum of these.
 YIELD_INDUSTRIES = {
@@ -139,6 +140,10 @@ def sum_gdp(profiles: list[dict]) -> dict:
     }
 
 
+def sum_farm(records: list[dict]) -> dict:
+    return {k: add_lines([r[k] for r in records]) for k in FARM_WORK}
+
+
 def undisclosed(gdp: dict) -> float | None:
     """What GRDP leaves after net taxes and the industries with a figure: the value added of the industries a
     table left blank. None when nothing is blank, or when the total or the taxes are missing."""
@@ -168,11 +173,12 @@ def yields_of(gdp: dict | None) -> dict:
     return {key: gdp["total"] if key == "gold" else value_added(gdp, YIELD_INDUSTRIES[key]) for key in YIELD_KEYS}
 
 
-def economy(population: int | None, jobs: dict | None, gdp: dict | None) -> dict:
+def economy(population: int | None, jobs: dict | None, farm: dict | None, gdp: dict | None) -> dict:
     """Yields and economic profile of one area: a city, a 시도 or the nation.
 
     `jobs` is the area's row of the economic census ({section letter or "total": workers}); a section the
-    census withholds stays null. `employed` is workers at establishments, not employed residents.
+    census withholds stays null. `employed` is workers at establishments, not employed residents. `farm` is
+    the farm census's people by main field of work ({farming, forestry, fishing}), counted where they live.
     `gdp_undisclosed` is the part of GRDP that is neither net taxes nor an industry with a figure: non-zero
     only when a table left an industry blank.
     """
@@ -181,6 +187,7 @@ def economy(population: int | None, jobs: dict | None, gdp: dict | None) -> dict
         "yields": yields_of(gdp),
         "jobs": {key: jobs.get(letter) for letter, key in JOB_KEYS.items()} if jobs else None,
         "employed": jobs[census.TOTAL] if jobs else None,
+        "farm": {k: farm[k] for k in FARM_WORK} if farm else None,
         "gdp": gdp["total"] if gdp else None,
         "gdp_year": kosis_grdp.YEAR,
         "gdp_by_industry": gdp["by_industry"] if gdp else None,

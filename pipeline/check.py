@@ -60,8 +60,9 @@ COLOR = re.compile(r"^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?([0-9a-fA-F]{2})?$")
 ECON_NUMBERS = ["population", "employed", "median_income", "median_rent", "home_value", "unemployment", "rent_burden",
                 "gdp", "gdp_taxes", "gdp_undisclosed"]
 # The economic shape shared by a city, a 시도 and nation.json "nation".
-ECON_KEYS = ["population", "employed", "yields", "jobs", "gdp", "gdp_year", "gdp_by_industry", "gdp_taxes", "growth",
-             "growth_years"]
+ECON_KEYS = ["population", "employed", "yields", "jobs", "farm", "gdp", "gdp_year", "gdp_by_industry", "gdp_taxes",
+             "growth", "growth_years"]
+FARM_KEYS = ["farming", "forestry", "fishing"]
 YIELD_UNITS = ("krw",)  # every yield is won of value added in GRDP
 # The regional accounts publish each line in 백만원, so a row's total can differ from its net taxes plus its
 # industries by half a 백만원 per line (rounding), and an area made of several rows by that much per row.
@@ -277,6 +278,10 @@ def _check_econ(r: Report, what: str, obj: dict, yield_keys) -> None:
         v = obj.get(k)
         if v is not None and not (isinstance(v, dict) and all(x is None or is_num(x) for x in v.values())):
             r.fail(f"{what}: {k} must be null or {{industry: number|null}}")
+    farm = obj.get("farm")
+    if farm is not None and not (isinstance(farm, dict) and set(farm) == set(FARM_KEYS)
+                                 and all(x is None or is_num(x) for x in farm.values())):
+        r.fail(f"{what}: farm must be null or {{{', '.join(FARM_KEYS)}}} with number|null values")
     for k in ("unemployment", "rent_burden"):
         v = obj.get(k)
         if is_num(v) and not 0 <= v <= 1:

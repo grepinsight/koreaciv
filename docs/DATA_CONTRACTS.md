@@ -35,7 +35,7 @@ covers every string in every data file:
 | `districts.json` | `catalog[].name`, `catalog[].description`, `catalog[].caveat`, `catalog[].sub.*`, `catalog[].badge.label`, `catalog[].badge.labels.*`, `cities.*.badge.label`, `cities.*.badge.text`, `industries.*.title`, `rule.text`, `rule.county_note`, `vintage` | `sources[]`, `catalog[].id`, `catalog[].icon`, `catalog[].color`, `catalog[].ksic[]`, `catalog[].basis`, `catalog[].badge.id`, `cities.*.badge.id`, `cities.*.badge.district`, `cities.*.badge.basis`, `cities.*.districts[].id`, `cities.*.districts[].sub`, `cities.*.districts[].via`, `cities.*.top[].ksic`, `counties.*.districts[][]` |
 | `infrastructure.json` | `road_classes[].name`, `rail_classes[].name`, `port_tiers[].name`, `airport_tiers[].name`, `rules.*`, `vintage.*` | `sources[]`, `names[]`, `road_classes[].id`, `rail_classes[].id`, `port_tiers[].id`, `airport_tiers[].id`, `ports[].id`, `ports[].name`, `ports[].located_by`, `ports[].ref`, `ports[].county`, `ports[].cbsa`, `ports[].state`, `ports[].place`, `airports[].id`, `airports[].name`, `airports[].short`, `airports[].ref`, `airports[].county`, `airports[].cbsa`, `airports[].state`, `airports[].place`, `unplaced.ports[].name`, `unplaced.airports[].name` |
 | `lenses.json` | `groups[].name`, `lenses[].name`, `lenses[].unit`, `lenses[].description`, `lenses[].note`, `lenses[].categories[].name`, `lenses[].categories[].description`, `vintage` | `groups[].id`, `lenses[].id`, `lenses[].group`, `lenses[].icon`, `lenses[].emoji`, `lenses[].format`, `lenses[].scale`, `lenses[].higher_is`, `lenses[].source`, `lenses[].ramp[]`, `lenses[].categories[].id`, `lenses[].categories[].color` |
-| `nation.json` | `vintage`, `gdp_vintage`, `jobs_vintage`, `yields[].label`, `yields[].description`, `yield_parts.note`, `industries.*`, `gdp_industries.*`, `rules.*` | `yields[].key`, `yields[].icon`, `yields[].emoji`, `yields[].color`, `yields[].unit`, `yields[].gdp_industries[]`, `yield_parts.unassigned[]` |
+| `nation.json` | `vintage`, `gdp_vintage`, `jobs_vintage`, `farm_vintage`, `yields[].label`, `yields[].description`, `yield_parts.note`, `industries.*`, `gdp_industries.*`, `rules.*` | `yields[].key`, `yields[].icon`, `yields[].emoji`, `yields[].color`, `yields[].unit`, `yields[].gdp_industries[]`, `yield_parts.unassigned[]` |
 | `resources.json` | `notes`, `summary.note`, `types[].name`, `types[].description`, `items[].name`, `items[].detail`, `items[].source_note`, `vintage.*` | `sources[]`, `types[].id`, `types[].category`, `types[].emoji`, `types[].icon`, `types[].color`, `types[].unit`, `types[].source`, `items[].type`, `items[].county`, `items[].cbsa`, `items[].state`, `items[].place`, `summary.national.*.unit`, `summary.states.*.*.unit` |
 | `sources.json` | `[].title`, `[].license`, `[].description`, `[].used_for[]`, `[].vintage` | `[].id`, `[].publisher`, `[].homepage`, `[].files[].file`, `[].files[].url`, `[].files[].retrieved`, `[].files[].sha256`, `[].files[].partial` |
 | `states.json` | `[].energy.note` | `[].fips`, `[].abbr`, `[].name`, `[].name_en`, `[].energy.unit` |
@@ -119,8 +119,8 @@ Rules for the copy itself:
     `{code or "total": workers}`; a cell the census withholds is null. `states` are on the 2025-12-31 map. It is
     the only source of workers by industry: the panels' `jobs` and `employed`, and districts.json.
   * `kosis_farm`: `year` (2025), `counties[geoid]`, `states[fips]`, `nation`, each
-    `{members_15_plus, farming, forestry, fishing}` (farm-household members aged 15+ by main field of work). Read
-    by districts.json only (the Granary); it feeds no yield.
+    `{members_15_plus, farming, forestry, fishing}` (farm-household members aged 15+ by main field of work). It
+    feeds no yield: panels show it as `farm`, and districts.json reads it for the Granary.
 
 ## world.json
 
@@ -222,6 +222,7 @@ populations, GRDP, the value added behind each yield and workers at establishmen
              "culture": 3.29e+13},    // won of value added in 2023 GRDP; any may be null
   "jobs": {"agriculture": 835, "manufacturing": 284356, "government": 150905, "...": null},
                                   // by KSIC section (nation.json industries); null = withheld by the census
+  "farm": {"farming": 18662, "forestry": 80, "fishing": 11},        // farm-household members by main work; no yield
   "gdp": 5.53e14, "gdp_year": 2023,                       // GRDP in won, current prices
   "gdp_by_industry": {"manufacturing": 2.0e13, "...": null},  // by nation.json gdp_industries (16); null = the
                                                                // provincial table leaves that cell blank
@@ -237,7 +238,7 @@ populations, GRDP, the value added behind each yield and workers at establishmen
 }
 ```
 
-* **Where the numbers come from.** `population`, `gdp*` and so the `yields` are sums over the member 시군구; a member
+* **Where the numbers come from.** `population`, `gdp*` (so the `yields`) and `farm` are sums over the member 시군구; a member
   without a figure makes the sum null, never smaller. `jobs` and `employed` are the one row of the 2020 economic census
   that describes the city whole: its own row for a 시 or 군, the 시도 row for a metropolitan city (a sum of its 구 would
   lose every section the census withholds in one of them). 세종's GRDP, industry by industry, is its 시도 figure. 군위군
@@ -295,7 +296,7 @@ have a rate today. `check` fails if a 시도 or the nation has none while `growt
 ## states.json
 
 A list in the same order as world.json `states` (the 17 시도), each with the same economic fields as a city
-(`population`, `employed`, `yields`, `jobs`, `gdp`, `gdp_year`, `gdp_by_industry`, `gdp_taxes`,
+(`population`, `employed`, `yields`, `jobs`, `farm`, `gdp`, `gdp_year`, `gdp_by_industry`, `gdp_taxes`,
 `gdp_undisclosed`) plus `fips`, `abbr`, `name`, `name_en`, `growth`/`growth_years` (as above), `ranks: {yieldKey: 1..17}`
 (1 = largest), and `label: {x, y, angle, size}` (null for a 시도 without hexes; none today). `label` is an optional
 suggested anchor for the big 시도 name: `angle` in degrees clockwise, `size` a suggested font height in map units,
@@ -304,7 +305,7 @@ still clamp or hide those labels. The frontend may compute its own.
 
 `population` is the sum of the 시도's 시군구. `gdp*` is Statistics Korea's 시도 figure on the 2025-12-31 map (대구 includes
 군위군, 경북 does not), and the yields are sums of its industries. `jobs` and `employed` are the 시도 row of the 2020
-economic census, on the same map.
+economic census, on the same map; `farm` is the 시도 row of the farm census.
 
 Also, per 시도:
 
@@ -328,6 +329,7 @@ Also, per 시도:
   "vintage": "행정안전부 주민등록 인구통계, 2025-12", "year": 2025,     // the population the panels show
   "gdp_vintage": "KOSIS 지역소득 2023, current prices (101/DT_1C91 and 16 provincial 시군구 tables)",
   "jobs_vintage": "경제총조사 2020 (KOSIS 101/DT_2KI2010)",          // the panels' workers by industry
+  "farm_vintage": "농림어업총조사 2025 (KOSIS 101/DT_1AG25204)",     // the panels' farm workers (no yield)
   "nation": { /* same economic shape as a city, plus growth and growth_years */ },
   "yields": [{"key": "food", "icon": "y-food", "emoji": "🌾", "label": "Food", "color": "#7fbf3f",
               "unit": "krw", "gdp_industries": ["agriculture"], "description": "..."}],
@@ -341,7 +343,7 @@ Also, per 시도:
 ```
 
 `nation.nation`: `population` is the sum of the 17 시도 rows of the resident count; `gdp*` is the 전국 row of
-`101/DT_1C91`; `jobs` and `employed` are the 전국 row of the economic census. A yield's `description` is shown
+`101/DT_1C91`; `jobs` and `employed` are the 전국 row of the economic census; `farm` is the 전국 row of the farm census. A yield's `description` is shown
 verbatim in the top-bar reports and the Almanac and names its table, year and industries; every yield has
 `unit: "krw"`, the only unit `pipeline check` accepts. `industries` and `gdp_industries` are different key sets: jobs
 split business services into `professional` (M) and `admin` (N) and have `water_waste` (E), `arts` (R) and `other` (S);

@@ -97,7 +97,7 @@ class NamedIslandTest(unittest.TestCase):
 class RegistryTest(unittest.TestCase):
     def test_only_ported_modules_are_active(self):
         base_map = {"kr_boundaries", "etopo", "modis_landcover", "natural_earth", "osm_rivers"}
-        people = {"mois_population", "kosis_grdp", "kosis_economic_census"}
+        people = {"mois_population", "kosis_grdp", "kosis_economic_census", "kosis_farm"}
         sites = {"osm_roads", "osm_rail", "kosis_ports", "kosis_airports", "unlocode", "wikidata_points", "wri_power",
                  "nssc_nuclear", "kpx_capacity", "knps_visitors", "academyinfo"}
         active = {s.id for s in sources_pkg.SOURCES}

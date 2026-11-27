@@ -165,9 +165,9 @@ class YieldsTest(unittest.TestCase):
     def test_undisclosed_is_what_the_blank_industries_leave(self):
         g = gdp(1000.0, manufacturing=600.0, trade=200.0)
         g["taxes"] = 100.0
-        self.assertIsNone(yields.economy(10, None, g)["gdp_undisclosed"])  # nothing blank
+        self.assertIsNone(yields.economy(10, None, None, g)["gdp_undisclosed"])  # nothing blank
         g["by_industry"]["mining"] = None
-        self.assertEqual(yields.economy(10, None, g)["gdp_undisclosed"], 100)
+        self.assertEqual(yields.economy(10, None, None, g)["gdp_undisclosed"], 100)
 
     def test_sum_gdp_is_null_where_a_member_is_blank(self):
         a, b = gdp(100.0, mining=1.0), gdp(50.0, mining=None)
@@ -184,10 +184,12 @@ class CityRecordTest(unittest.TestCase):
                          "11140": gdp(300.0, finance=100.0, agriculture=3.0, accommodation=20.0, manufacturing=4.0),
                          "41110": gdp(90.0, manufacturing=8.0)}}
     job = {"states": {"11": jobs(R=9, C=4, O=2)}, "counties": {"41110": jobs(C=8, B=None)}}
+    farm = {"counties": {"11110": {"farming": 1, "forestry": 0, "fishing": 0}, "11140": {"farming": 2, "forestry": 1, "fishing": 0},
+                         "41110": {"farming": 7, "forestry": 0, "fishing": 0}}}
 
     def record(self, city_id):
         c = next(c for c in city_model.cities_of(BOUNDS) if c.id == city_id)
-        return cities.city_record(c, "서울", self.population, self.grdp, self.job, Growth(self.population, 2025))
+        return cities.city_record(c, "서울", self.population, self.grdp, self.job, self.farm, Growth(self.population, 2025))
 
     def test_a_metropolitan_city_is_the_sum_of_its_members(self):
         seoul = self.record("11000")
@@ -195,6 +197,7 @@ class CityRecordTest(unittest.TestCase):
         self.assertEqual(seoul["gdp"], 1000.0)
         self.assertEqual(seoul["gdp_by_industry"]["finance"], 500.0)
         self.assertEqual(seoul["yields"], {"food": 4.0, "production": 4.0, "gold": 1000.0, "science": 0.0, "culture": 50.0})
+        self.assertEqual(seoul["farm"], {"farming": 3, "forestry": 1, "fishing": 0})  # people, not a yield
         self.assertEqual(seoul["pop_series"], {"2021": 150, "2025": 150})
         self.assertEqual(seoul["growth"], 0.0)
         self.assertEqual(seoul["counties"], ["11110", "11140"])
@@ -212,7 +215,7 @@ class CityRecordTest(unittest.TestCase):
     def test_a_member_without_a_figure_makes_the_total_null(self):
         grdp = {"counties": {"11110": self.grdp["counties"]["11110"]}}
         c = next(c for c in city_model.cities_of(BOUNDS) if c.id == "11000")
-        rec = cities.city_record(c, "서울", self.population, grdp, self.job, Growth(self.population, 2025))
+        rec = cities.city_record(c, "서울", self.population, grdp, self.job, self.farm, Growth(self.population, 2025))
         self.assertIsNone(rec["gdp"])
         self.assertEqual(rec["yields"], dict.fromkeys(yields.YIELD_KEYS))
         self.assertEqual(rec["population"], 150)
@@ -300,7 +303,7 @@ class BuiltDataTest(unittest.TestCase):
     def test_workers_come_from_the_economic_census_everywhere(self):
         n = self.nation["nation"]
         self.assertIn("DT_2KI2010", self.nation["jobs_vintage"]["en"])
-        self.assertNotIn("farm_vintage", self.nation)
+        self.assertIn("DT_1AG25204", self.nation["farm_vintage"]["en"])
         self.assertEqual(set(self.nation["industries"]), set(yields.JOB_SECTIONS))
         self.assertEqual(len(self.nation["industries"]), 19)  # KSIC A to S, public administration (O) included
         self.assertTrue(24e6 < n["employed"] < 26e6, n["employed"])
@@ -308,7 +311,9 @@ class BuiltDataTest(unittest.TestCase):
         self.assertGreater(n["jobs"]["government"], 500_000)
         self.assertEqual(sum(c["employed"] for c in self.cities), n["employed"])
         self.assertEqual(sum(s["employed"] for s in self.states), n["employed"])
-        self.assertTrue(all("farm" not in o for o in [n, *self.cities, *self.states]))
+        farmers = lambda o: sum(o["farm"].values())  # noqa: E731
+        self.assertEqual(sum(farmers(c) for c in self.cities), farmers(n))  # people on family farms, beside the jobs
+        self.assertTrue(1.5e6 < farmers(n) < 2e6, farmers(n))
 
     def test_every_yield_is_won(self):
         self.assertEqual({y["key"]: y["unit"] for y in self.nation["yields"]}, dict.fromkeys(yields.YIELD_KEYS, "krw"))
