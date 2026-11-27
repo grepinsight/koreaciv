@@ -99,6 +99,7 @@ export function installFlows(app, { on }) {
     ctx.save();
     ctx.setTransform(ctx.getTransform().a / s, 0, 0, ctx.getTransform().d / s, 0, 0); // css px
     ctx.font = `600 11.5px ${SANS}`;
+    ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     const placed = [];
     for (const a of arcs) {
