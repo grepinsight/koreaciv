@@ -18,7 +18,7 @@ import { t, getLang } from "../../i18n.js";
 
 export const MIGRATION_DEFAULT = false;
 
-export function installFlows(app, { on }) {
+export function installFlows(app, { on, only = () => {} }) {
   let flows = null;
   let loading = null;
   let listed = null; // the city a partners listing is about
@@ -60,11 +60,23 @@ export function installFlows(app, { on }) {
     },
     tooltip: (it) => arcTip(flows, it.data, byId),
     click(it, ev) {
-      mapCard(app).show(arcCard(flows, it.data, byId), { at: ev, label: `${byId.get(it.data.from).name} → ${byId.get(it.data.to).name}` });
+      showArc(it.data, ev);
       return true;
     },
   };
   app.registerStaticLayer(layer);
+
+  function showArc(f, at = null) {
+    mapCard(app).show(arcCard(flows, f, byId), { at, label: `${byId.get(f.from).name} → ${byId.get(f.to).name}`, address: `flow.${f.from}-${f.to}` });
+  }
+  mapCard(app).resolve("flow", async (pair) => {
+    await load();
+    const [from, to] = pair.split("-");
+    const f = flows?.flows.find((x) => x.from === from && x.to === to);
+    if (!f || !byId.has(from) || !byId.has(to)) return;
+    app.ui.setMapToggle("migration", true);
+    showArc(f);
+  });
 
   // A city's own arcs, with the partner named at the far end (or where the arc leaves the screen).
   let own = { id: null, arcs: [] };
@@ -155,7 +167,7 @@ export function installFlows(app, { on }) {
   app.on("listrow", ({ row }) => {
     if (row.place !== "pair" || !flows) return;
     const f = flows.flows.find((x) => x.from === row.from && x.to === row.to);
-    if (f) mapCard(app).show(arcCard(flows, f, byId), { label: row.name });
+    if (f) showArc(f);
   });
   app.on("select", () => { if (on.migration) app.requestDraw(); });
 
@@ -166,6 +178,7 @@ export function installFlows(app, { on }) {
       get: () => on.migration,
       set: (v) => {
         on.migration = !!v;
+        if (v) only("migration");
         if (v) load();
         app.requestDraw();
       },

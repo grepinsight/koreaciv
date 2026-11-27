@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { localize } from "../js/i18n.js";
 import { prepareTransit, coveredLinks, uncoveredRail, linkKey, stationRadius, stationStyle, HOLLOW_R, hitStation, hitLine, lineSeries } from "../js/ext/transit/model.js";
 import { parseListing, formatListing, buildListing, listingData } from "../js/app/listings.js";
-import { ridersOnLine } from "../js/app/transitListings.js";
+import { ridersOnLine, lineSequence } from "../js/app/transitListings.js";
 
 const load = (name) => localize(JSON.parse(readFileSync(new URL(`../data/${name}.json`, import.meta.url), "utf8")));
 const transit = load("transit"), infra = load("infrastructure");
@@ -62,9 +62,34 @@ const l2 = buildListing(parseListing("line.capital-2"), data);
 assert.equal(l2.rows.length, transit.lines[k2].stations, "every station of the line, once");
 assert.ok(l2.rows.every((r) => transit.stations[r.index].lines.includes(k2)));
 assert.ok(l2.rows.every((r) => r.value === ridersOnLine(transit.stations[r.index], k2)), "the value is what the station books to this line");
-const vals = l2.rows.filter((r) => r.value != null).map((r) => r.value);
-assert.deepEqual(vals, [...vals].sort((a, b) => b - a), "busiest first");
 assert.deepEqual(l2.rows.map((r) => r.rank), l2.rows.map((_, i) => i + 1));
+// With lines[].order the stations follow the line: the trunk as the file runs it, then each branch.
+const order2 = transit.lines[k2].order;
+if (order2) {
+  const trunk = [...new Set(Array.isArray(order2[0]) ? order2[0] : order2)];
+  assert.deepEqual(l2.rows.slice(0, trunk.length).map((r) => r.index), trunk, "the trunk in the file's order, a loop's first station once");
+  assert.ok(l2.rows.slice(0, trunk.length).every((r) => !r.group) && l2.rows.slice(trunk.length).every((r) => r.group), "what follows the trunk is a branch");
+  assert.equal(l2.note, "transit.list_line_along");
+}
+// Without it (an older file), by riders.
+const bare = { ...transit, lines: transit.lines.map(({ order, ...l }) => l) };
+const byRiders = buildListing(parseListing("line.capital-2"), { ...data, transit: bare });
+const vals = byRiders.rows.filter((r) => r.value != null).map((r) => r.value);
+assert.deepEqual(vals, [...vals].sort((a, b) => b - a), "no order in the file: busiest first");
+assert.equal(byRiders.rows.length, l2.rows.length);
+assert.equal(byRiders.note, "transit.list_line_note");
+// The sequence itself, on a made-up line: a loop, a branch that leaves it, and a branch that joins it at its far end.
+assert.deepEqual(lineSequence({ order: [[1, 2, 3, 4, 1], [3, 7, 8], [9, 10, 2]] }), [
+  { index: 1, branch: null }, { index: 2, branch: null }, { index: 3, branch: null }, { index: 4, branch: null },
+  { index: 7, branch: { from: 3, to: 8 } }, { index: 8, branch: { from: 3, to: 8 } },
+  { index: 10, branch: { from: 2, to: 9 } }, { index: 9, branch: { from: 2, to: 9 } },
+]);
+assert.deepEqual(lineSequence({ order: [5, 6] }).map((x) => x.index), [5, 6], "a bare list is one run");
+assert.equal(lineSequence({}), null);
+// An order that misses a station of the line is not trusted: the listing must hold every station.
+const partial = { ...transit, lines: transit.lines.map((l, i) => (i === k2 ? { ...l, order: [order2 ? (Array.isArray(order2[0]) ? order2[0] : order2).slice(0, 5) : []] } : l)) };
+assert.equal(buildListing(parseListing("line.capital-2"), { ...data, transit: partial }).rows.length, l2.rows.length, "a partial order falls back to riders");
+assert.ok(l2.bounds.x1 > l2.bounds.x0 && l2.bounds.y1 > l2.bounds.y0, "the box of its stations, for the camera");
 assert.equal(l2.layer, "subway");
 assert.equal(l2.focus.line, k2);
 

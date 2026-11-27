@@ -92,9 +92,11 @@ export function initListing(app) {
       ${sorts ? `<div class="chips ls-sorts">${sorts}</div>` : ""}
       <ol class="yr-list ls-list">${l.rows.map((r, k) => {
         const v = value(l, r);
+        // A row that opens a new group (a branch of a line) stands under the group's name.
+        const head = r.group && r.group.id !== l.rows[k - 1]?.group?.id ? `<li class="ls-group">${esc(t(r.group.key, { from: L(r.group.from), to: L(r.group.to) }))}</li>` : "";
         const extra = l.format === "jobs" && r.lq != null ? ` <span class="muted">${esc(t("list.lq", { x: r.lq.toFixed(1) }))}</span>`
           : r.back != null && l.backKey ? ` <span class="muted">${esc(t(l.backKey, { n: int(r.back) }))}</span>` : "";
-        return `<li><button type="button" class="yr-row ls-row${r.here ? " here" : ""}" data-k="${k}" ${r.here ? `aria-current="true" title="${esc(t("list.here"))}"` : ""}
+        return `${head}<li><button type="button" class="yr-row ls-row${r.here ? " here" : ""}" data-k="${k}" ${r.here ? `aria-current="true" title="${esc(t("list.here"))}"` : ""}
           aria-label="${esc(t("list.row_label", { rank: r.rank, name: r.name, value: v }))}">
           <span class="yr-rk">${int(r.rank)}</span><span class="yr-nm">${dots(r)}${esc(name(r))}${r.sub && r.sub !== r.name ? ` <span class="muted">${esc(r.sub)}</span>` : ""}</span>
           <span class="yr-v">${esc(v)}${extra}</span>
@@ -161,7 +163,7 @@ export function initListing(app) {
       const here = el.querySelector(".ls-row.here");
       el.scrollTop = here ? Math.max(0, here.offsetTop - el.clientHeight / 2) : 0;
       if (listing && !listing.ranked) {
-        const b = app.highlightBounds(marked);
+        const b = listing.bounds || app.highlightBounds(marked);
         const side = app.isMobile() ? 24 : 400;
         if (b) app.fitBounds(b.x0, b.y0, b.x1, b.y1, { padLeft: 40, padRight: side, padTop: 60, padBottom: 60, maxScale: app.cam.fitScale * (listing.zoom || 2.5) });
       }

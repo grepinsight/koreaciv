@@ -3,7 +3,8 @@
 //   stations.<origin>       every station with a figure, busiest first; <origin> is optional: a city id marks that
 //                           city's stations, s<index> marks one station
 //   system.<system id>      the lines of one system with their passengers in the latest year
-// transit.json gives no order of stations along a line, so a line's stations are listed by riders.
+// A line's stations follow the line (transit.json lines[].order: the trunk, then each branch from where it leaves);
+// a file without that order lists them by riders.
 // Nothing here touches the DOM (web/dev/transit.test.mjs runs it with plain node).
 
 export const DATA = ["transit"];
@@ -40,18 +41,66 @@ export function ridersOnLine(st, lineIndex) {
   return row ? row[1] + row[2] : null;
 }
 
+/**
+ * A line's stations in travelling order, from `order`: a list of runs, each a list of station indices from one end
+ * to the other (a bare list of indices is one run). The first run is listed whole; of each later run only the
+ * stations not listed yet, as a branch that starts at the listed station it leaves from (or arrives at).
+ * Returns [{index, branch: null | {from, to}}] (from, to: station indices), or null when the line carries no order.
+ * A loop names its first station again at the end; a station is listed once.
+ */
+export function lineSequence(line) {
+  const o = line?.order;
+  if (!Array.isArray(o) || !o.length) return null;
+  const runs = Array.isArray(o[0]) ? o : [o];
+  const seen = new Set();
+  const out = [];
+  runs.forEach((run, r) => {
+    for (let i = 0; i < run.length; i++) {
+      if (seen.has(run[i])) continue;
+      // The stretch of unlisted stations that starts here: one branch.
+      let j = i;
+      while (j + 1 < run.length && !seen.has(run[j + 1])) j++;
+      const junction = i > 0 ? run[i - 1] : j + 1 < run.length ? run[j + 1] : null;
+      const far = i > 0 || junction == null ? run[j] : run[i];
+      const branch = r === 0 ? null : { from: junction ?? run[i], to: far };
+      // A stretch that joins the listed line at its far end is walked from that junction outwards.
+      const stretch = i === 0 && junction != null ? run.slice(i, j + 1).reverse() : run.slice(i, j + 1);
+      for (const index of stretch) {
+        if (seen.has(index)) continue; // a loop passes its first station twice
+        seen.add(index);
+        out.push({ index, branch });
+      }
+      i = j;
+    }
+  });
+  return out;
+}
+
 export function build(spec, { transit: tr }) {
   if (!tr) return null;
   if (spec.kind === "line") {
     const k = tr.lines.findIndex((l) => l.id === spec.line);
     if (k < 0) return null;
     const line = tr.lines[k];
-    const rows = ranked(tr.stations.flatMap((st, i) => (st.lines.includes(k) ? [stationRow(tr, st, i, ridersOnLine(st, k))] : [])));
+    const row = (i) => stationRow(tr, tr.stations[i], i, ridersOnLine(tr.stations[i], k));
+    const members = tr.stations.flatMap((st, i) => (st.lines.includes(k) ? [i] : []));
+    const seq = lineSequence(line)?.filter((x) => tr.stations[x.index]?.lines.includes(k));
+    // The order is trusted only when it names every station of the line; a partial one would drop stations.
+    const along = seq && members.every((i) => seq.some((x) => x.index === i)) ? seq : null;
+    const stop = (i) => named(tr.stations[i]);
+    const rows = along
+      ? along.map((x, n) => ({ ...row(x.index), rank: n + 1, group: x.branch ? { key: "transit.list_branch", id: `${x.branch.from}-${x.branch.to}`, from: stop(x.branch.from), to: stop(x.branch.to) } : null }))
+      : ranked(members.map(row));
+    const xs = members.map((i) => tr.stations[i].x), ys = members.map((i) => tr.stations[i].y);
     return {
       spec, kind: "line", ranked: false, label: named(line), text: null, rule: tr.rules?.ridership ?? null, vintage: null,
-      title: "transit.list_line", note: line.counted ? "transit.list_line_note" : "transit.list_line_uncounted", kindLabel: "transit.kind_line",
+      title: "transit.list_line", kindLabel: "transit.kind_line",
+      note: along ? (line.counted ? "transit.list_line_along" : "transit.list_line_along_uncounted") : line.counted ? "transit.list_line_note" : "transit.list_line_uncounted",
       noteParams: { period: tr.periods?.[tr.systems[line.system]?.period]?.label ?? "" },
-      format: "riders", layer: "subway", zoom: 14, focus: { line: k }, color: line.color, rows, origin: -1,
+      // The camera frames the stations themselves (map units), not the few hexes they stand on: 2호선's loop is
+      // three hexes wide, and at a hex-sized fit the city plates lay over it.
+      bounds: members.length ? { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) } : null,
+      format: "riders", layer: "subway", zoom: 56, focus: { line: k }, color: line.color, rows, origin: -1,
     };
   }
   if (spec.kind === "stations") {

@@ -454,6 +454,7 @@ button.lg-key:hover { border-color: var(--gold); }
 .ls-rule p { margin: 6px 0 0; }
 .ls-list { margin: 10px 12px 0; padding: 0; }
 .ls-row { min-height: 40px; }
+.ls-group { margin: 8px 2px 2px; font-size: 11px; letter-spacing: .04em; color: var(--gold); }
 .ls-row.here { border-color: var(--gold-bright); background: linear-gradient(90deg, rgba(201,164,92,.32), rgba(201,164,92,.1)); box-shadow: inset 3px 0 0 var(--gold-bright); }
 .ls-row .yr-v .muted { font-weight: 400; font-size: 11px; margin-left: 4px; }
 .listing-back { position: fixed; z-index: 26; top: calc(var(--topbar-h) + 12px); right: calc(394px + var(--dock-right, 0px)); }

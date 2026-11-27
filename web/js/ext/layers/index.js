@@ -69,9 +69,18 @@ export function install(app) {
 
   // The subway and the migration arcs: their own files, switches, tooltips and panel sections. Both start off: at
   // the home view the subway is a knot in 수도권 and the arcs cover the map they explain, so each is a choice.
+  // One of the two at a time: both are heavy linework that converges on 서울, and drawn together neither reads
+  // (the capital region becomes a knot of lines under arcs). Switching one on switches the other off and says so.
+  const LABEL = { subway: "transit.toggle", migration: "flows.toggle" };
+  const only = (id) => {
+    const other = id === "subway" ? "migration" : "subway";
+    if (!on[other]) return;
+    app.ui.setMapToggle(other, false);
+    app.ui.toast(t("layers.one_at_a_time", { on: t(LABEL[id]), off: t(LABEL[other]) }), 3200);
+  };
   injectCss();
-  const transit = installTransit(app, { on, onData: (d) => apply("transit", d) });
-  const flows = installFlows(app, { on });
+  const transit = installTransit(app, { on, only, onData: (d) => apply("transit", d) });
+  const flows = installFlows(app, { on, only });
   installPanelSections(app);
 
   // For debugging and the gallery: the model and switches.

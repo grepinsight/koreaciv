@@ -4,7 +4,8 @@
 // transit.json (about 350 kB) is fetched the first time something needs it: the map zoomed in to where the lines
 // draw while the switch is on, a place's panel opening, or a subway listing.
 //
-//   installTransit(app, {on, onData}) → {load()}   on: the map-art switches (on.subway is written here);
+//   installTransit(app, {on, onData, only}) → {load()}   on: the map-art switches (on.subway is written here);
+//                                                   only(id): called when this layer is switched on (layers/index.js);
 //                                                   onData(transit) hands the file to the map-art model, which
 //                                                   leaves the covered railway links out while the subway is on
 import { prepareTransit, hitStation, hitLine, LINES_MIN_RPX, STATIONS_MIN_RPX } from "./model.js";
@@ -17,7 +18,7 @@ import { t, getLang } from "../../i18n.js";
 /** Off until asked for: see the note on defaults in ext/layers/index.js. */
 export const SUBWAY_DEFAULT = false;
 
-export function installTransit(app, { on, onData }) {
+export function installTransit(app, { on, onData, only = () => {} }) {
   let model = null;
   let focus = null; // a line index a listing brings out
   let loading = null;
@@ -48,7 +49,7 @@ export function installTransit(app, { on, onData }) {
     },
     tooltip: (it) => lineTip(model.data, it.data),
     click(it, ev) {
-      mapCard(app).show(lineCard(model.data, it.data), { at: ev, label: lineName(it.data) });
+      showLine(it.data, ev);
       return true;
     },
   };
@@ -75,17 +76,34 @@ export function installTransit(app, { on, onData }) {
 
   function showStation(k, at = null) {
     const st = model?.data.stations[k];
-    if (st) mapCard(app).show(stationCard(model.data, st, k), { at, label: st.name });
+    if (st) mapCard(app).show(stationCard(model.data, st, k), { at, label: st.name, address: `station.s${k}` });
   }
-  // A station named in a panel or a listing: switch the layer on, go there, open its card.
-  async function goStation(k) {
+  function showLine(line, at = null) {
+    mapCard(app).show(lineCard(model.data, line), { at, label: lineName(line), address: `line.${line.id}` });
+  }
+  const onScreen = (x, y) => {
+    const a = app.visibleArea(), [sx, sy] = app.cam.toScreen(x, y);
+    return sx >= a.x0 + 30 && sx <= a.x1 - 30 && sy >= a.y0 + 30 && sy <= a.y1 - 30;
+  };
+  // A station named in a panel, a listing or a link: switch the layer on, go there, open its card. A link carries
+  // its own camera, so a station already drawn on screen is not flown to.
+  async function goStation(k, { fly = true } = {}) {
     await load();
     const st = model?.data.stations[k];
     if (!st) return;
     app.ui.setMapToggle("subway", true);
-    app.flyTo(st.x, st.y, Math.max(app.cam.scale, (STATIONS_MIN_RPX * 2.6) / grid.R));
+    const drawn = grid.R * app.cam.scale >= STATIONS_MIN_RPX;
+    if (fly || !drawn || !onScreen(st.x, st.y)) app.flyTo(st.x, st.y, Math.max(app.cam.scale, (STATIONS_MIN_RPX * 2.6) / grid.R));
     showStation(k);
   }
+  mapCard(app).resolve("station", (rest) => (/^s\d+$/.test(rest) ? goStation(+rest.slice(1), { fly: false }) : null));
+  mapCard(app).resolve("line", async (id) => {
+    await load();
+    const line = model?.data.lines.find((l) => l.id === id);
+    if (!line) return;
+    app.ui.setMapToggle("subway", true);
+    showLine(line);
+  });
   document.addEventListener("click", (e) => {
     const b = e.target.closest?.("[data-station]");
     if (b) goStation(+b.dataset.station);
@@ -103,6 +121,7 @@ export function installTransit(app, { on, onData }) {
       get: () => on.subway,
       set: (v) => {
         on.subway = !!v;
+        if (v) only("subway");
         if (v) whenZoomed();
         app.requestDraw();
       },

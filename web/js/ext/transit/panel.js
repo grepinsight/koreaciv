@@ -104,6 +104,8 @@ export function placeSection(tr, sum, { origin = null, sources = null } = {}) {
   const top = (sum.top || []).map((k) => ({ k, st: tr.stations[k] })).filter((x) => x.st);
   const max = Math.max(1, ...top.map((x) => x.st.riders || 0));
   const row = (label, value, ic) => `<div class="stat-row"><span class="sl">${icon(ic, "•", { size: 14 })}${esc(label)}</span><span>${value}</span></div>`;
+  // Of this place's lines, the ones no station file covers: the data's general note names all six in the country.
+  const missing = lines.filter((l) => l.counted === false);
   const listSpec = origin ? `stations.${origin}` : "stations";
   return `
     ${row(t("transit.sec_stations"), `<b>${t("transit.n_stations", { n: int(sum.stations) })}</b>${sum.counted < sum.stations ? ` ${muted(t("transit.n_counted", { n: int(sum.counted) }))}` : ""}`, "t-rail")}
@@ -116,6 +118,6 @@ export function placeSection(tr, sum, { origin = null, sources = null } = {}) {
       <span class="mv-nm"><span class="ls-dots" aria-hidden="true">${st.lines.map((i) => `<i style="background:${esc(tr.lines[i].color)}"></i>`).join("")}</span>${stationName(st)}</span>
       <span class="mv-v">${t("transit.per_day", { n: int(st.riders) })}</span>
       <span class="mv-track"><i style="width:${((st.riders / max) * 100).toFixed(1)}%"></i></span></button></li>`).join("")}</ol>` : ""}
-    <p class="mv-note">${t("transit.period", { period: periodText(periods) })} ${esc(tr.notes?.[0] && sum.counted < sum.stations ? tr.notes[0] : "")}
+    <p class="mv-note">${t("transit.period", { period: periodText(periods) })} ${missing.length ? t("transit.place_uncounted", { lines: missing.map((l) => esc(lineName(l))).join(", ") }) : ""}
       ${t("transit.source", { files: [sourceTitle(sources, "seoul_subway_card"), sourceTitle(sources, "korail_metro"), sourceTitle(sources, "metro_operators")].map(esc).join("; "), lines: esc(tr.vintage?.lines || "") })}</p>`;
 }
