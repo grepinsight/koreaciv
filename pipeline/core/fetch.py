@@ -45,8 +45,8 @@ class UnexpectedContentError(RuntimeError):
     """The server answered 200 but with an HTML page instead of the expected file."""
 
 
-def _request(url: str, method: str = "GET", headers: dict | None = None) -> urllib.request.Request:
-    return urllib.request.Request(url, method=method, headers={"User-Agent": USER_AGENT, **(headers or {})})
+def _request(url: str, method: str = "GET", headers: dict | None = None, data: bytes | None = None) -> urllib.request.Request:
+    return urllib.request.Request(url, data=data, method=method, headers={"User-Agent": USER_AGENT, **(headers or {})})
 
 
 def _retryable(exc: BaseException) -> bool:
@@ -81,15 +81,18 @@ def read_manifest(source_id: str) -> dict:
     return json.loads(p.read_text()) if p.exists() else {}
 
 
-def _fetch_to(url: str, tmp: Path, timeout: int, headers: dict | None, expect_binary: bool) -> tuple[str, int]:
-    """One download attempt into `tmp`. Returns (sha256 hex, size).
+def _fetch_to(
+    url: str, tmp: Path, timeout: int, headers: dict | None, expect_binary: bool, data: bytes | None = None
+) -> tuple[str, int]:
+    """One download attempt into `tmp` (a POST of `data` when given). Returns (sha256 hex, size).
 
     A body shorter than the declared Content-Length (connection cut mid-transfer)
     raises ConnectionError, so the attempt is retried instead of cached.
     """
     digest = hashlib.sha256()
     size = 0
-    with urllib.request.urlopen(_request(url, headers=headers), timeout=timeout) as resp:
+    method = "GET" if data is None else "POST"
+    with urllib.request.urlopen(_request(url, method, headers, data), timeout=timeout) as resp:
         ctype = (resp.headers.get("Content-Type") or "").lower()
         length = resp.headers.get("Content-Length")
         identity = not resp.headers.get("Content-Encoding")
@@ -157,15 +160,37 @@ def download(
     timeout: int = 600,
     headers: dict | None = None,
     expect_binary: bool = False,
+    data: bytes | None = None,
+    extra: dict | None = None,
 ) -> Path:
     """Download `url` to data/raw/<source_id>/<rel_path> unless already cached.
 
     `headers` are extra request headers. With `expect_binary=True` a text/html
     response is an error (some publishers answer missing files with a 200 page).
+    `data` makes the request a POST with that body (form downloads); `extra` is
+    merged into the manifest entry (the form fields, so the file can be traced).
     """
     return _download_with(
-        source_id, url, rel_path, lambda tmp: _fetch_to(url, tmp, timeout, headers, expect_binary), force=force
+        source_id, url, rel_path, lambda tmp: _fetch_to(url, tmp, timeout, headers, expect_binary, data),
+        force=force, extra=extra,
     )
+
+
+def download_bytes(
+    source_id: str, url: str, rel_path: str, produce: Callable[[], bytes], *, force: bool = False,
+    extra: dict | None = None,
+) -> Path:
+    """Like download(), for a file that takes several requests to obtain (a session, then a form).
+
+    `produce()` makes the requests and returns the file's bytes; it runs only when the file is not
+    cached, and is retried like any download. `url` is what the manifest cites.
+    """
+    def attempt(tmp: Path) -> tuple[str, int]:
+        body = produce()
+        tmp.write_bytes(body)
+        return hashlib.sha256(body).hexdigest(), len(body)
+
+    return _download_with(source_id, url, rel_path, attempt, force=force, extra=extra)
 
 
 def _stream_prefix(url: str, tmp: Path, prefix: bytes, header_start: bytes, timeout: int) -> tuple[str, int, int]:
