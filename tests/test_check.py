@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from pipeline.core import geo
 from pipeline import check
 
 YIELDS = {"food": 10, "production": 20, "gold": 3.5e9, "science": 5, "culture": None}
@@ -17,7 +18,7 @@ ECON = {"population": 1000, "employed": 500, "yields": YIELDS, "jobs": {"agricul
         "growth": 0.031, "growth_years": [2021, 2025]}
 # The two cities partition the country, so the nation is their sum (check: "cities add up to the nation").
 NATION = {**ECON, "population": 1010, "employed": 1000, "gdp": 7e9, "yields": {**YIELDS, "food": 20, "gold": 7e9}}
-HEX_AREA = 1.5 * math.sqrt(3) * 25.0**2
+HEX_AREA = 1.5 * math.sqrt(3) * geo.km(25.0) ** 2  # km²: the density lens is people per km²
 
 
 def dataset():

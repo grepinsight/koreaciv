@@ -342,6 +342,8 @@ def check(web_dir) -> list[tuple[str, str]]:
     doc = json.loads(path.read_text())
     by_id = {l.get("id"): l for l in doc.get("lenses", []) if isinstance(l, dict)}
     out = []
+    if not any(spec["id"] in by_id for spec in COUNTY_LENSES):
+        return [("NOTE", "lenses.json has none of the 시군구 lenses (only density or land lenses were built)")]
     for spec in COUNTY_LENSES:
         lens = by_id.get(spec["id"])
         if lens is None:
