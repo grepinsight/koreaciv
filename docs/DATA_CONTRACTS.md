@@ -119,7 +119,13 @@ Rules for the copy itself:
   * `mois_population`: `month`, `year`, `age_bands` (11 ten-year bands), `counties[geoid]` and `states[fips]` =
     `{total, male, female, age, age_male, age_female}` (registered residents, December 2025; 일반구 rows are summed into
     their 시), `nation` (total), `series` = `{years, month, counties[geoid]: [residents per year]}` (Decembers 2020 to
-    2025 on today's codes) and `dongs[10-digit 행정동 code]` = residents (an 읍면 출장소 counts in its 읍면).
+    2025 on today's codes), `dongs[10-digit 행정동 code]` = residents (an 읍면 출장소 counts in its 읍면) and
+    `dong_age[code]` = `{age, age_female}` in the five-year bands of `five_year.bands` (출장소 rows folded in the same way).
+  * `worldpop`: the WorldPop 2020 1 km grid, `width`, `height`, `west`, `north`, `dx`, `dy` (degrees) and `values`
+    (people per pixel, row by row from the north-west corner, 0 where there is no data). A model, used only as a shape.
+  * `sbiz_shops`: `quarter` ("2026-09"), `rows`, `no_coordinates`, `classes[소분류 code]` = `[name, count]` for all 247
+    classes, and `kinds[key]` = `{total, bins}` for the five kinds the map shows (`sources/sbiz_shops.py` `KINDS`):
+    `bins` is `[[lon, lat, count]]` in thousandths of a degree (`bin_deg`), about 100 m.
   * `kosis_grdp`: `year` (2023), `industries` (key → label, 16), `counties[geoid]`, `states[fips]`, `provinces[fips]`
     (each province's own 시도 row) and `nation`, each `{total, taxes, by_industry}` in won; `from_sido` (units that took
     their 시도 figure: 세종), `moved` (units counted under another 시도 than in the 2023 accounts: 군위군), `tables`.
@@ -248,6 +254,7 @@ populations, GRDP, the value added behind each yield and workers at establishmen
   "growth": -0.0221, "growth_years": [2021, 2025],        // population change, see below
   "counties": ["11110", "11140", "..."],                  // member 시군구 geoids, sorted
   "footprint": [5090, 5091, 5233, "..."],                 // land cells of the city, sorted (see below)
+  "footprint_residents": [18250, 402, 96311, "..."],      // registered residents of each footprint cell, same order
   "pop_series": {"2020": 9668465, "...": 9299548},        // registered residents each December
   "ranks": {"population": 1, "gdp": 1, "gdp_per_capita": 30, "growth": 64,
             "food": 11, "production": 4, "gold": 1, "science": 1, "culture": 1},     // 1 = top; null if value null
@@ -269,6 +276,10 @@ populations, GRDP, the value added behind each yield and workers at establishmen
   (`_world.county_samples`) fall in the member 시군구. The city's own `cell` is always included, so `footprint` is never
   empty. The nine 구 that are the `county` of no hex still count through the samples. A named island's hex (독도) has
   one sample of seven, so it is in no footprint.
+* **`footprint_residents`**: the registered residents of each footprint hex, in the order of `footprint`, from the
+  읍면동 allocation of lenses.json (`_residents`): whole people, not density × hex area. It counts everyone
+  registered on the hex, including people of a neighbouring city whose 읍면동 reaches into it, and residents of the
+  city on a hex outside its footprint are not in it, so the sum is close to `population` but is not it.
 * **`pop_series`**: `{year (string): residents}` for each December of the series (2020 … 2025), summed over the member
   units on today's codes. A year is `null` when any member has no count for it.
 * **`ranks`**: rank among all cities, 1 = highest, for `population`, `gdp`, `gdp_per_capita` (`gdp / population`),
@@ -369,7 +380,8 @@ GRDP has `business` (M, N) and `culture_other` (E, R, S). Both have `government`
 ## lenses.json
 
 Produced by `pipeline/build/lenses.py` from the 시군구 columns of `counties.py` (one definition per measure: a lens
-takes its value, unit, format, source and description from its column) and from world.json's land-cover shares.
+takes its value, unit, format, source and description from its column), from the residents and shops of each hex
+(`_residents`, `_shops`) and from world.json's land-cover shares. The same build writes lenses2.json (below).
 
 ```jsonc
 {
@@ -390,9 +402,9 @@ takes its value, unit, format, source and description from its column) and from 
 
 | id | group | column | format | domain |
 |---|---|---|---|---|
-| `density` | people | residents ÷ the hex's land km² | int, log | 2nd to 98th percentile |
-| `elderly` | people | `elderly` | pct | percentile |
-| `extinction_risk` | people | `extinction_risk` (women 20 to 39 ÷ residents 65+) | float | fixed `[0, 1]`: 0.5, the at-risk line, is the middle of the ramp |
+| `density` | people | the hex's own residents (`_residents`) ÷ the hex's land km² | int, log | 2nd to 98th percentile |
+| `elderly` | people | residents 65+ ÷ residents, both of the hex itself; the 시군구 column `elderly` keeps the unit's value | pct | percentile; null under 100 residents |
+| `extinction_risk` | people | women 20 to 39 ÷ residents 65+, both of the hex itself; column `extinction_risk` | float | fixed `[0, 1]`: 0.5, the at-risk line, is the middle of the ramp; null under 100 residents |
 | `growth` | people | `growth` | pct, signed | symmetric around 0 |
 | `net_migration` | people | `net_migration` (arrivals minus departures per 1,000 residents, 2025) | float, signed | symmetric around 0; the `growth` ramp (red loses, green gains); its note says registered moves, a year's flow |
 | `fertility` | people | `fertility` | float | percentile |
@@ -409,11 +421,37 @@ takes its value, unit, format, source and description from its column) and from 
 | `turnout` | politics | `turnout` | pct | percentile |
 | `forest`, `farmland`, `developed` | land | world.json `pct` | pct | percentile |
 | `subway_distance` | life | not a column: km from the hex centre to the nearest transit.json station (`_transit` interim) | float, log | fixed `[0.5, 50]`; near is the bright end, and beyond 50 km (39% of hexes) is the darkest colour |
+| `academies`, `cafes`, `chicken`, `convenience`, `clinics` | shops | shops of that kind whose coordinates fall in the hex (`_shops` interim); the 시군구 columns of the same names hold the unit's count, `<kind>_per_1000` its rate | int, log | fixed `[1, the fullest hex]`; 0 where there is none |
 
-* **Spreading.** A 시군구's residents are spread over the hexes in proportion to its sample points in each (world.py
-  takes 7 per hex), so everyone is counted once. A 구 no sample hits (부산 중구) goes whole to the hex under the centre
-  of its residents (`_county_points` interim, written by counties.py), or to the nearest land hex of its 시도. Every
-  lens but density is the mean of the 시군구 in the hex weighted by those residents.
+* **Residents per hex** (`pipeline/build/residents.py`, the `_residents` interim; lenses, counties and cities all
+  read it). The count is 행정안전부's per 읍면동 (December 2025, 3,557 units). Each 읍면동 is cut into the pieces that
+  lie in each land hex, and its residents are divided among the pieces in proportion to the WorldPop 2020 1 km
+  population inside each piece (by area when the grid shows nobody in the whole 읍면동: 백령면, 대청면). People are
+  whole (largest remainder inside each 읍면동), so the totals of every 읍면동, 시군구 and 시도 and of the nation equal
+  the official ones exactly; `check` tests all four levels. WorldPop is a model of 2020: it supplies the shape inside
+  a 읍면동 and never a count.
+  * Pieces are measured on a lattice of 4 × 4 points per WorldPop pixel (about 230 m by 185 m, some 550 points per
+    hex). Doubling it to 8 × 8 moves 0.68% of residents to another hex and changes the median hex by 0.88%
+    (`uv run python -m pipeline.dev.residents_report --lattice`), well inside what a 1 km model grid can tell.
+  * A 읍면동 with no lattice point on a land hex (32 of them: 영도, 송도, 용유, islets, where world.json draws the
+    hexes as water) goes whole to the land hex nearest its centre, in its own 시도 where there is one; 연평면, with no
+    land hex within 8 hexes, goes to the nearest hex of 옹진군.
+  * `_residents`: `residents` (whole people per cell), `elders` and `young_women` (65 and over, women 20 to 39: the
+    same shares of each 읍면동's count, not rounded), `dong_parts` and `county_parts` (`[[index, residents]]` per
+    cell), `dongs` (`code`, `name` by index), `subdivide`, `anchored`, `by_area`, `grid_year`.
+* **Three lenses use the hex's own people**: `density`, and the two ratios `elderly` and `extinction_risk`, each
+  numerator and denominator summed over the hex's pieces before dividing. A small 읍면동 makes a noisy ratio, so a
+  hex with fewer than 100 residents (44 land hexes) shows no value, and the legend note says so. Every other 시군구
+  lens is still the mean of the 시군구 in the hex, weighted by the residents each has there (a land hex nobody lives
+  in is weighted by its 7 county samples, so it is still coloured).
+* **Shop lenses** (`pipeline/build/shops.py`, the `_shops` interim). Counts of business locations from the
+  소상공인시장진흥공단 register of one quarter (2026-09), not a census of open shops; the legend note says so.
+  `academies` is the one class 입시/교과학원 (the file joins the two words with a middle dot), `clinics` every class
+  under 병원 and 의원. A shop on a hex world.json draws as water but inside a 시군구 outline is counted on the nearest
+  land hex within 2 hexes, as its residents are; the rest (2 to 111 per kind) are on no hex and `check` reports them.
+  The mapped value is the count: per 1,000 residents of a hex was drawn and read as noise, so the rate is given per
+  시군구 only. `_shops`: `quarter`, `kinds[key]` = `{total, hex {cell: n}, counties {geoid: n}, moved, outside,
+  no_county, no_coordinates}`.
 * **Signed pct lenses** (`growth`, `vote_margin`) hold fractions between -1 and 1, and their domain is `[-m, m]`
   with m the 98th percentile of the absolute values. `check` fails a pct lens with negative values whose domain does
   not reach below zero.
@@ -422,7 +460,32 @@ takes its value, unit, format, source and description from its column) and from 
   `"categories": [{"id", "name", "color", "description"?}]` (≥ 2), `ramp` = the categories' colours in the same order,
   `"scale": "linear"`, `"domain": [0, n - 1]`. `religion` is the largest of the three, not a majority.
 * Lens ids are a contract with the frontend (`ui/lenses.js` recents, the advisors' lens buttons, URLs).
-  `lenses.py` defines `check(web_dir)`: every 시군구 lens present, required notes, symmetric domains, coverage.
+  `lenses.py` defines `check(web_dir)`: every 시군구 lens present, required notes, symmetric domains, coverage,
+  where the densest hexes are, and that lenses2.json expands to lenses.json value for value.
+
+### lenses2.json (the compact form the front end should move to)
+
+lenses.json spends most of its bytes on `null` for the 18,782 of 23,040 cells that are not South Korean land.
+lenses2.json carries the same lenses, same ids and same metadata, with three differences:
+
+```jsonc
+{
+  "vintage": {...}, "groups": [...],          // as in lenses.json
+  "cells": [1457, 1458, 1601, "..."],         // the 4,258 land cells (world.json owner >= 0), ascending
+  "lenses": [{
+    "id": "density", "...": "...",            // every field of lenses.json but `values`
+    "factor": 100,                            // a power of ten, 1 to 10000, per lens
+    "values": [1203450, null, 87, "..."]      // one whole number or null per entry of `cells`
+  }]
+}
+```
+
+To read it: `value at cell cells[j] = values[j] === null ? null : values[j] / factor`, and every cell not in
+`cells` is null. `factor` is the smallest power of ten that makes every value of the lens whole, so nothing is
+rounded away (a `pct` lens with four decimals has 10000, a count has 1). `pipeline/build/lenses.py` `expand()` is
+the same decode in Python, and `check` fails when it does not reproduce lenses.json. Both files are written by one
+build and are always in step; lenses.json stays until the front end reads lenses2.json, then it can be dropped.
+Sizes on 2026-11-27 with 26 lenses: lenses.json 3,129 kB (208 kB with gzip -9), lenses2.json 541 kB (167 kB).
 * Not carried over from usaciv: faith traditions, wellbeing, disasters, veterans, broadband, home value, poverty.
 
 ## resources.json
@@ -488,7 +551,9 @@ One row per 시군구 (229, world.json `counties` order), **column-oriented**, b
   "columns": ["geoid", "name", "state", "population", "land_km2", "density", "growth", "elderly", "children",
               "extinction_risk", "fertility", "foreign", "net_migration", "in_migration", "out_migration", "gdp", "gdp_per_capita", "income", "bachelors", "professionals",
               "farmers", "transit", "car", "long_commute", "religious", "buddhist", "protestant", "catholic", "religion",
-              "vote_lee_jm", "vote_kim_ms", "vote_lee_js", "vote_margin", "turnout", "subway_stations", "subway_boardings", "forest",
+              "vote_lee_jm", "vote_kim_ms", "vote_lee_js", "vote_margin", "turnout", "subway_stations", "subway_boardings",
+              "academies", "academies_per_1000", "cafes", "cafes_per_1000", "chicken", "chicken_per_1000",
+              "convenience", "convenience_per_1000", "clinics", "clinics_per_1000", "forest",
               "farmland", "developed", "cbsa", "cell"],
   "rows": [["11110", "종로구", "서울", 137048, 23.9, 5730.1, ...]]
 }
@@ -521,6 +586,8 @@ means no data. Field descriptions name the table and year and are shown in the E
 | `vote_*`, `vote_margin`, `turnout` | 21st presidential election, shares of valid votes; ballots ÷ electors | `nec_election` |
 | `subway_stations` | transit.json stations whose point falls in the unit (a transfer station once); 0 where there is none | `osm_subway` |
 | `subway_boardings` | boardings a day at those stations ÷ registered residents (float; above 1 in office districts); stations without a file add nothing; null when no station has a figure | `seoul_subway_card` and the other ridership sources of transit.json |
+| `academies`, `cafes`, `chicken`, `convenience`, `clinics` | business locations of that kind whose coordinates fall in the unit's outline, 소상공인시장진흥공단 상가(상권)정보 2026-09 (the file's own 시군구 codes follow the 2026 map and are not used). A register, not a census of open shops | `sbiz_shops` |
+| `academies_per_1000`, `cafes_per_1000`, `chicken_per_1000`, `convenience_per_1000`, `clinics_per_1000` | that count ÷ registered residents × 1,000 (float). Residents are counted where registered, so resorts, garrison towns and office districts read high | `sbiz_shops` |
 | `forest`, `farmland`, `developed` | mean of the hex shares over the unit's sample points; null when no sample hits | `modis_landcover` |
 | `cbsa` | cities.json id of its city (its 특별시 or 광역시, otherwise itself) | |
 | `cell` | the hex under the centre of its residents, or the nearest land hex of its 시도 | |
