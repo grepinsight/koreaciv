@@ -63,6 +63,14 @@ eq(hit(entry("Café Séoul"), "cafe seoul"), 0, "accents and case are ignored in
 eq(hit(entry("Jeju Island", "Jeju Special Self-Governing Province"), "island"), 2);
 eq(normalize("  충청북도, 청주시–상당구 "), normalize("충청북도 청주시 상당구"));
 
+// A 구 inside a metropolitan city: found by its name, by its romanized name, and under its city's full name.
+const gu = { n: normalize("해운대구"), full: normalize("부산광역시 해운대구"), en: normalize("Haeundae-gu") };
+eq(matchScore(gu, normalize("해운대")), 1);
+eq(matchScore(gu, normalize("Haeundae")), 1);
+eq(matchScore(gu, normalize("부산광역시")), 3);
+eq(matchScore({ n: normalize("강남구"), full: normalize("서울특별시 강남구"), en: normalize("Gangnam-gu") }, normalize("강남")), 1);
+eq(matchInitials({ ini: initials("해운대구"), iniFull: initials("부산광역시 해운대구") }, initialsQuery("ㅎㅇㄷ")), 1, "초성 finds a 구");
+
 // 초성 search: bare consonants match the first consonant of each syllable.
 const named = (name, full = "") => ({ ini: initials(name), iniFull: initials(full) });
 const lead = (e, raw) => matchInitials(e, initialsQuery(raw));

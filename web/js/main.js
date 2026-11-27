@@ -767,19 +767,51 @@ async function main() {
   const search = initSearch({
     cities,
     states: w.raw.states.map((s, i) => ({ name: states?.[i]?.name || s.name, name_en: states?.[i]?.name_en || s.name_en, abbr: s.abbr, population: states?.[i]?.population })),
+    counties: districtsOfMetros(),
     onPick(r) {
       if (r.kind === "city") selectCity(r.city, { fly: true });
+      else if (r.kind === "county") focusCounty(r.index, r.city);
       else selectState(r.index, { fly: true });
     },
   });
 
+  // The 구 and 군 that are members of a city with several (the metropolitan cities). A 시 or 군 that is a city of
+  // its own is already in the search as that city.
+  function districtsOfMetros() {
+    const cityOf = new Map();
+    for (const c of cities) if ((c.counties?.length || 0) > 1) for (const g of c.counties) cityOf.set(g, c);
+    return (world.counties || []).map((c, index) => ({ index, name: c.name, name_en: c.name_en, city: cityOf.get(c.geoid) })).filter((c) => c.city);
+  }
+  // A 구 picked in the search: its city's panel opens (the city is the unit the panels and the City View know),
+  // the camera frames the 구 itself, and its outline stays on the map until the selection changes.
+  let countyHighlight = null;
+  function focusCounty(index, city) {
+    const cells = new Set();
+    const county = w.raw.county || [];
+    for (let i = 0; i < county.length; i++) if (county[i] === index) cells.add(i);
+    selectCity(city, { fly: !cells.size });
+    if (!cells.size) return;
+    countyHighlight = { cells };
+    state.highlight = countyHighlight;
+    const b = highlightBounds(w, countyHighlight);
+    if (b) fitBounds(b.x0, b.y0, b.x1, b.y1, { padLeft: 60, padRight: 60, padTop: 60, padBottom: 60, maxScale: Math.min(cam.maxScale, cam.fitScale * 9) });
+    const c = world.counties[index];
+    const said = t("map.announce_county", { name: c.name, city: city.name });
+    announce(said);
+    toast(said, 3200);
+  }
+  events.on("select", () => {
+    if (countyHighlight && state.highlight === countyHighlight) { state.highlight = null; requestDraw(); }
+    countyHighlight = null;
+  });
+
   const toastEl = document.getElementById("toast");
   let toastTimer = 0;
-  const toast = (msg) => {
+  const toast = (msg, ms = 1800) => {
     toastEl.textContent = msg;
     toastEl.hidden = false;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => (toastEl.hidden = true), 1800);
+    toastTimer = setTimeout(() => (toastEl.hidden = true), ms);
   };
   ui = createUi(app, {
     toast,

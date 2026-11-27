@@ -1,4 +1,5 @@
-// Top-bar search over cities and states: prefix matches first, then word-prefix, then substring; ties by population.
+// Top-bar search over cities, 시도 and the 구 and 군 inside the metropolitan cities: prefix matches first, then
+// word-prefix, then substring; ties by population, a 구 after the cities and by its city's size.
 // A query of bare consonants ("ㅅㅇ") matches by the first consonant of each syllable (초성 search).
 import { esc, popShort } from "../format.js";
 import { icon } from "../ui/icon.js";
@@ -9,7 +10,9 @@ import { normalize as norm, normalizeQuery, matchScore, initials, initialsQuery,
 const MAX = 8;
 
 /**
- * opts: {cities, states (the 시도: list of {name, abbr, population?}), onPick({kind:'city'|'state', city?, index?})}
+ * opts: {cities, states (the 시도: list of {name, abbr, population?}), counties (the 구 and 군 of the metropolitan
+ * cities: list of {index into world.json counties, name, name_en, city}),
+ * onPick({kind:'city'|'state'|'county', city?, index?})}
  */
 export function initSearch(opts) {
   const input = document.getElementById("search-input");
@@ -32,6 +35,12 @@ export function initSearch(opts) {
       pop: s.population || 0 });
   });
 
+  for (const c of opts.counties || []) {
+    const full = `${c.city.full || c.city.name} ${c.name}`;
+    entries.push({ kind: "county", index: c.index, city: c.city, place: c, n: norm(c.name), full: norm(full), en: norm(c.name_en), ini: initials(c.name), iniFull: initials(full),
+      pop: 0, cityPop: c.city.population || 0 });
+  }
+
   let results = [];
   let sel = -1;
 
@@ -45,7 +54,7 @@ export function initSearch(opts) {
       const s = score(e, q);
       if (s >= 0) out.push([s, e]);
     }
-    out.sort((a, b) => a[0] - b[0] || b[1].pop - a[1].pop);
+    out.sort((a, b) => a[0] - b[0] || b[1].pop - a[1].pop || (b[1].cityPop || 0) - (a[1].cityPop || 0));
     return out.slice(0, MAX).map((x) => x[1]);
   }
 
@@ -69,7 +78,7 @@ export function initSearch(opts) {
     box.innerHTML = results
       .map((e, i) => `<div class="sr-item ${i === sel ? "sel" : ""}" role="option" id="sr-${i}" aria-selected="${i === sel}" data-i="${i}">
         <span class="sr-ic">${e.kind === "state" ? icon("terrain", "🗺️", { size: 16 }) : icon("pop", "🏙️", { size: 16 })}</span>
-        <span class="sr-main"><b>${esc(placeName(e.place))}</b><span class="sr-sub">${esc(e.kind === "state" ? TERMS.state : e.city.full || "")}</span></span>
+        <span class="sr-main"><b>${esc(placeName(e.place))}</b><span class="sr-sub">${esc(sub(e))}</span></span>
         <span class="sr-pop">${e.pop ? popShort(e.pop) : ""}</span></div>`)
       .join("");
     box.hidden = false;
@@ -79,13 +88,18 @@ export function initSearch(opts) {
     position();
   }
 
+  // Under the name: what kind of place it is, and for a 구 the city it belongs to.
+  const sub = (e) => (e.kind === "state" ? TERMS.state
+    : e.kind === "county" ? t("search.county_of", { city: placeName({ name: e.city.full || e.city.name, name_en: e.city.name_en }) })
+      : e.city.full || "");
+
   function choose(i) {
     const e = results[i];
     if (!e) return;
     close();
     input.value = "";
     input.blur();
-    opts.onPick(e.kind === "city" ? { kind: "city", city: e.city } : { kind: "state", index: e.index });
+    opts.onPick(e.kind === "state" ? { kind: "state", index: e.index } : { kind: e.kind, city: e.city, index: e.index });
   }
 
   function close() {
