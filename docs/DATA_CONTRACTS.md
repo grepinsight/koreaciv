@@ -29,7 +29,7 @@ covers every string in every data file:
 | file | text: `{en, ko}` | neutral: plain string |
 |---|---|---|
 | `build.json` | `changelog[].sections[].title`, `changelog[].sections[].items[]` | `name`, `version`, `commit`, `tag`, `built`, `built_at`, `label`, `changelog[].version`, `changelog[].date` |
-| `cities.json` | none | `[].id`, `[].name`, `[].name_en`, `[].full`, `[].states[]`, `[].counties[]`, `[].peers[]` |
+| `cities.json` | `[].speciality.label` | `[].id`, `[].name`, `[].name_en`, `[].full`, `[].states[]`, `[].counties[]`, `[].peers[]` |
 | `citizens.json` | `groups.*[].label`, `groups.*[].lines`, `rows.*`, `rule.text`, `vintage.*` | `sources[]`, `row_sources.*`, `groups.*[].key`, `groups.*[].icon`, `cities.*.specialists[].row`, `cities.*.specialists[].key` |
 | `counties.json` | `fields[].label`, `fields[].unit`, `fields[].description`, `vintage` | `columns[]`, `fields[].key`, `fields[].format`, `fields[].higher_is`, `fields[].source`, `rows[][]` |
 | `districts.json` | `catalog[].name`, `catalog[].description`, `catalog[].caveat`, `catalog[].sub.*`, `catalog[].badge.label`, `catalog[].badge.labels.*`, `cities.*.badge.label`, `cities.*.badge.text`, `industries.*.title`, `rule.text`, `rule.county_note`, `vintage` | `sources[]`, `catalog[].id`, `catalog[].icon`, `catalog[].color`, `catalog[].ksic[]`, `catalog[].basis`, `catalog[].badge.id`, `cities.*.badge.id`, `cities.*.badge.district`, `cities.*.badge.basis`, `cities.*.districts[].id`, `cities.*.districts[].sub`, `cities.*.districts[].via`, `cities.*.top[].ksic`, `counties.*.districts[][]` |
@@ -336,7 +336,8 @@ populations, GRDP, the value added behind each yield and workers at establishmen
   "pop_series": {"2020": 9668465, "...": 9299548},        // registered residents each December
   "ranks": {"population": 1, "gdp": 1, "gdp_per_capita": 30, "growth": 64,
             "food": 11, "production": 4, "gold": 1, "science": 1, "culture": 1},     // 1 = top; null if value null
-  "peers": ["26000", "28000", "..."]                      // ids of the 5 cities closest in population
+  "peers": ["26000", "28000", "..."],                     // ids of the 5 cities closest in population
+  "speciality": {"label": "Airlines", "lq": 3.64}         // absent when the city has no named speciality, see below
 }
 ```
 
@@ -355,7 +356,7 @@ populations, GRDP, the value added behind each yield and workers at establishmen
   empty. The nine 구 that are the `county` of no hex still count through the samples. A named island's hex (독도) has
   one sample of seven, so it is in no footprint.
 * **`footprint_residents`**: the registered residents of each footprint hex, in the order of `footprint`, from the
-  읍면동 allocation of lenses.json (`_residents`): whole people, not density × hex area. It counts everyone
+  읍면동 allocation behind the density lens (`_residents`): whole people, not density × hex area. It counts everyone
   registered on the hex, including people of a neighbouring city whose 읍면동 reaches into it, and residents of the
   city on a hex outside its footprint are not in it, so the sum is close to `population` but is not it.
 * **`pop_series`**: `{year (string): residents}` for each December of the series (2020 … 2025), summed over the member
@@ -364,6 +365,12 @@ populations, GRDP, the value added behind each yield and workers at establishmen
   `growth` (1 = fastest growing) and each yield key. `null` where the value is null; non-null ranks are a permutation of
   1..N, ties broken by population.
 * **`peers`**: the 5 other cities whose population is closest to this one's, by ratio (|log(p / q)|), nearest first.
+* **`speciality`**: the city's strongest named speciality: among the districts of its districts.json entry, the
+  `sub` with the highest location quotient, as `{label, lq}` with `label` the `{en, ko}` name the district
+  catalogue gives that speciality (`catalog[].sub`) and `lq` its `sub_lq`. 신안 reads Quarrying & salt (225×), 울산
+  Motor vehicles, 포항 Steel & primary metals. 134 of the 161 cities have one; the key is absent on the rest. It is
+  here so that a caller who only names a city's speciality need not load districts.json; `districts.py` `check`
+  fails when the two files disagree.
 
 **Yields.** Defined once in `pipeline/build/yields.py` and exported in nation.json `yields`:
 
@@ -455,30 +462,63 @@ verbatim in the top-bar reports and the Almanac and names its table, year and in
 split business services into `professional` (M) and `admin` (N) and have `water_waste` (E), `arts` (R) and `other` (S);
 GRDP has `business` (M, N) and `culture_other` (E, R, S). Both have `government` (O).
 
-## lenses.json
+## lenses2.json and lenses/<id>.json
 
 Produced by `pipeline/build/lenses.py` from the 시군구 columns of `counties.py` (one definition per measure: a lens
 takes its value, unit, format, source and description from its column), from the residents and shops of each hex
-(`_residents`, `_shops`) and from world.json's land-cover shares. The same build writes lenses2.json (below).
+(`_residents`, `_shops`) and from world.json's land-cover shares.
+
+A lens is two things on disk. Its row in the index `lenses2.json` says everything about it but its values; its
+part `lenses/<id>.json` holds the values. The page loads the index with the map and fetches a part when its lens
+is first opened (`web/js/lensData.js`).
 
 ```jsonc
+// lenses2.json
 {
   "vintage": "행정안전부 주민등록 인구통계, 2025-12",
   "groups": [{"id": "people", "name": "People"}, {"id": "prosperity", "name": "Prosperity"}, {"id": "knowledge", "name": "Knowledge"},
              {"id": "life", "name": "Daily life"}, {"id": "housing", "name": "Housing"}, {"id": "health", "name": "Health"},
              {"id": "shops", "name": "Shops"}, {"id": "faith", "name": "Faith"}, {"id": "politics", "name": "Politics"},
              {"id": "land", "name": "Land"}],
+  "cells": [1457, 1458, 1601, "..."],  // the 4,331 land cells (world.json owner >= 0), ascending
   "lenses": [{
-    "id": "density", "group": "people", "name": "Population", "icon": "l-people", "emoji": "👥",
+    "id": "density", "group": "people", "name": "Population", "icon": "l-density", "emoji": "👥",
     "unit": "people / km²", "format": "int|krw|pct|float|category",   // pct values are fractions
     "scale": "log|linear", "domain": [lo, hi], "ramp": ["#..", "..."], "higher_is": "good|bad|neutral",
     "source": "mois_population", "description": "...",
-    "values": [number|null],       // per cell; null outside South Korea
-    "coverage": {"units": 227, "of": 229},   // lenses of a 시군구 column only: units with a value, out of all units
-    "note": "..."                  // optional: a short caveat the legend always shows
+    "basis": "hex|county",         // whose figure a hex shows, see below
+    "coverage": {"units": 227, "of": 229},   // required when basis is "county": 시군구 with a value, out of all
+    "note": "...",                 // optional: a short caveat the legend always shows
+    "factor": 100,                 // a power of ten, 1 to 10000 (the part repeats it)
+    "file": "lenses/density.json"  // the part, relative to data/; matches ^[a-z0-9_-]+(/[a-z0-9_-]+)*\.json$
   }]
 }
+// lenses/density.json
+{"id": "density", "factor": 100, "values": [1203450, null, 87, "..."]}   // one whole number or null per entry of `cells`
 ```
+
+* **Reading a part.** `value at cell cells[j] = values[j] === null ? null : values[j] / factor`, and every cell not
+  in `cells` is null (18,709 of the 23,040 map cells are not South Korean land). `factor` is the smallest power of
+  ten that makes every value of the lens whole, so nothing is rounded away (a `pct` lens with four decimals has
+  10000, a count has 1). The part's `factor` wins over the index's. `lenses.load(web_dir)` is the same decode in
+  Python, and everything in the pipeline that reads lenses goes through it.
+* **`basis`**: `"hex"` when each hex carries a figure counted or measured on the hex itself (`density`, `elderly`,
+  `extinction_risk`, the shop counts, `subway_distance`, the three land-cover lenses), `"county"` when the hex shows
+  the figure of the 시군구 it holds (every other lens, `religion` included: the hex adds up 시군구 followers). A
+  `"county"` lens carries `coverage`.
+* **`icon`** names the lens's own drawing, `l-<lens id>`, wherever `web/js/icons.js` has one, and the nearest
+  borrowed drawing otherwise (`elderly`, `extinction_risk`, `foreign`, `gdp_per_capita`, `long_commute`,
+  `religious`, `religion`, `vote_margin`, `home_owners`); a test holds the data to that.
+* **`unit`** of an `int` or `float` lens is printed straight after the number ("6.1 km", "12 shops"), so it is a
+  unit and never an explanation; what the figure means belongs in `name`, `note` or `description`. The unit of a
+  `pct` or `krw` lens names the denominator ("of residents") and is shown on a line of its own. One Korean unit is
+  still a phrase, `주민 1,000명당`, because the starting-points sentence reads it before a place name.
+* **What `check` holds the files to**: every part exists, carries the id of the lens that names it and one whole
+  number or null per entry of `cells`; `cells` are world.json's land cells; no file sits in `lenses/` that the index
+  does not name. The build removes the part of a lens that is no longer built. In `PRODUCES` the directory is
+  written `lenses/`: a name ending in `/` is a directory of parts, as old as its oldest part and missing while empty.
+* Sizes on 2026-11-27 with 36 lenses: the index 121 kB (27 kB with gzip -9); a part 9 to 39 kB (0.3 to 12 kB),
+  667 kB for all 36 (199 kB).
 
 | id | group | column | format | domain |
 |---|---|---|---|---|
@@ -545,33 +585,9 @@ takes its value, unit, format, source and description from its column), from the
   `"categories": [{"id", "name", "color", "description"?}]` (≥ 2), `ramp` = the categories' colours in the same order,
   `"scale": "linear"`, `"domain": [0, n - 1]`. `religion` is the largest of the three, not a majority.
 * Lens ids are a contract with the frontend (`ui/lenses.js` recents, the advisors' lens buttons, URLs).
-  `lenses.py` defines `check(web_dir)`: every 시군구 lens present, required notes, symmetric domains, coverage,
-  where the densest hexes are, and that lenses2.json expands to lenses.json value for value.
+  `lenses.py` defines `check(web_dir)`: every 시군구 lens present, required notes, symmetric domains, coverage and
+  where the densest hexes are.
 
-### lenses2.json (the compact form the front end reads)
-
-lenses.json spends most of its bytes on `null` for the 18,782 of 23,040 cells that are not South Korean land.
-lenses2.json carries the same lenses, same ids and same metadata, with three differences:
-
-```jsonc
-{
-  "vintage": {...}, "groups": [...],          // as in lenses.json
-  "cells": [1457, 1458, 1601, "..."],         // the 4,331 land cells (world.json owner >= 0), ascending
-  "lenses": [{
-    "id": "density", "...": "...",            // every field of lenses.json but `values`
-    "factor": 100,                            // a power of ten, 1 to 10000, per lens
-    "values": [1203450, null, 87, "..."]      // one whole number or null per entry of `cells`
-  }]
-}
-```
-
-To read it: `value at cell cells[j] = values[j] === null ? null : values[j] / factor`, and every cell not in
-`cells` is null. `factor` is the smallest power of ten that makes every value of the lens whole, so nothing is
-rounded away (a `pct` lens with four decimals has 10000, a count has 1). `pipeline/build/lenses.py` `expand()` is
-the same decode in Python, and `check` fails when it does not reproduce lenses.json. Both files are written by one
-build and are always in step. The front end loads lenses2.json only (`web/js/main.js` `LENS_FILE`); lenses.json is
-still written as the plain form the check compares against and nothing in `web/js` reads it.
-Sizes on 2026-11-27 with 36 lenses: lenses.json 4,379 kB (292 kB with gzip -9), lenses2.json 785 kB (231 kB).
 * Not carried over from usaciv: faith traditions, wellbeing, disasters, veterans, broadband, home value, poverty.
 
 ## resources.json
@@ -1208,7 +1224,7 @@ saved by `download_prefix()` has a `partial` note in the manifest, and its `sha2
 * `camera.js`: `Camera` with `fit()`, `toScreen()`, `toWorld()`, `zoomAt()`, `panBy()`, `centerOn()`, `flyTo(x, y, scale, ms)`,
   `step(dt) → bool stillMoving`, `view()`.
 * `render/*`: map drawing and banners. `main.js` owns input, state and wiring. `ui/*` owns DOM panels.
-* The `state` object (owned by `main.js`, read by `render/*`): `cities`, `lens` (a lenses.json lens or null = terrain),
+* The `state` object (owned by `main.js`, read by `render/*`): `cities`, `lens` (a lens of lenses2.json or null = terrain),
   `band` (`[t0, t1]` in normalised lens units 0..1, or null: cells outside are dimmed, see `applyLens`), `hoverCell`,
   `selectedCity` (a city object or null), `selectedState` (a state index, abbr, fips or `{index|abbr|fips}`, or null;
   resolved with `world.js` `stateIndex(w, ref)`), `showResources`.

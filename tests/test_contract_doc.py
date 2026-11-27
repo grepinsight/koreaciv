@@ -7,7 +7,7 @@ import unittest
 from pipeline.core.paths import ROOT, WEB_DATA
 
 DOC = ROOT / "docs" / "DATA_CONTRACTS.md"
-ALSO = {"lenses2.json": ("lenses.json",)}  # a file's keys may be described in another file's section as well
+ALSO: dict[str, tuple[str, ...]] = {}  # a file's keys may be described in another file's section as well
 UNDOCUMENTED = {"build.json"}  # written by the stamp for one checkout; described in "Text in two languages"
 
 
