@@ -1,10 +1,13 @@
 // Pure-logic checks for the number formats and the search matcher. Run: node web/dev/format.test.mjs
 import assert from "node:assert/strict";
-import { compact, popShort, money, moneyBare, moneyFull, setCurrency, isMoney, yieldValue, yieldBare } from "../js/format.js";
+import { compact, popShort, money, moneyBare, moneyFull, parseAmount, setCurrency, isMoney, yieldValue, yieldBare } from "../js/format.js";
+import { setLang } from "../js/i18n.js";
 import { normalize, normalizeQuery, matchScore, initials, initialsQuery, matchInitials } from "../js/app/searchText.js";
 
 const eq = (got, want) => assert.equal(got, want);
 
+// Won in Korean: 만, 억, 조.
+setLang("ko");
 eq(money(2404e12, "krw"), "₩2,404조");
 eq(money(512e12, "krw"), "₩512조");
 eq(money(8300e8, "krw"), "₩8,300억");
@@ -25,22 +28,64 @@ eq(moneyFull(325000000, "krw"), "₩3억 2,500만");
 eq(moneyFull(42150000, "krw"), "₩4,215만");
 eq(moneyFull(1e12 - 1e3, "krw"), "₩1조");
 eq(moneyFull(3e8, "krw"), "₩3억");
+eq(yieldValue({ unit: "krw" }, 512e12), "₩512조");
+eq(yieldBare({ unit: "krw" }, 8300e8), "8,300억");
+
+// Won in English: millions, billions, trillions; no 만, 억 or 조, and no T or Q.
+setLang("en");
+eq(money(2404e12, "krw"), "₩2,404tn");
+eq(money(512e12, "krw"), "₩512tn");
+eq(money(12.34e12, "krw"), "₩12.3tn");
+eq(money(3e12, "krw"), "₩3tn");
+eq(money(1e12, "krw"), "₩1tn");
+eq(money(999.4e9, "krw"), "₩999bn");
+eq(money(999.6e9, "krw"), "₩1tn", "rounds into the next unit instead of printing 1,000bn");
+eq(money(8300e8, "krw"), "₩830bn");
+eq(money(99.97e9, "krw"), "₩100bn");
+eq(money(1e9, "krw"), "₩1bn");
+eq(money(999.6e6, "krw"), "₩1bn");
+eq(money(4.5e8, "krw"), "₩450mn");
+eq(money(42180000, "krw"), "₩42.2mn");
+eq(money(1e6, "krw"), "₩1mn");
+eq(money(999960, "krw"), "₩1mn");
+eq(money(949999, "krw"), "₩949,999", "under a million the amount is written out");
+eq(money(650000, "krw"), "₩650,000");
+eq(money(8500, "krw"), "₩8,500");
+eq(money(0, "krw"), "₩0");
+eq(money(-512e12, "krw"), "-₩512tn");
+eq(money(null, "krw"), "–");
+eq(moneyBare(512e12, "krw"), "512tn");
+eq(moneyFull(2404.1234e12, "krw"), "₩2,404.12 trillion");
+eq(moneyFull(1e12 - 1e3, "krw"), "₩1 trillion");
+eq(moneyFull(999.99e9, "krw"), "₩999.99 billion");
+eq(moneyFull(325000000, "krw"), "₩325 million");
+eq(moneyFull(42150000, "krw"), "₩42.15 million");
+eq(moneyFull(3e8, "krw"), "₩300 million");
+eq(moneyFull(999999, "krw"), "₩1 million");
+eq(moneyFull(84780, "krw"), "₩84,780");
+for (const v of [2404e12, 8300e8, 42150000, 650000]) {
+  assert.doesNotMatch(money(v, "krw") + moneyFull(v, "krw"), /[만억조QT]/, "nothing an English reader cannot parse");
+}
+eq(parseAmount("₩830bn"), 830e9);
+eq(parseAmount("2,412tn"), 2412e12);
+eq(parseAmount("42.2mn"), 42.2e6);
+eq(parseAmount("1.5 trillion"), 1.5e12);
+eq(yieldValue({ unit: "krw" }, 512e12), "₩512tn");
+eq(yieldBare({ unit: "krw" }, 8300e8), "830bn");
 
 eq(money(29298013000000, "usd"), "$29.3T");
 eq(moneyFull(84780, "usd"), "$84,780");
 eq(moneyBare(2442500140000, "usd"), "2.44T");
 
 assert.ok(isMoney("krw") && isMoney("usd") && !isMoney("people") && !isMoney(undefined) && !isMoney("toString"));
-eq(yieldValue({ unit: "krw" }, 512e12), "₩512조");
 eq(yieldValue({ unit: "jobs" }, 1728726), "1.7M");
-eq(yieldBare({ unit: "krw" }, 8300e8), "8,300억");
 
 setCurrency("usd");
 eq(money(84780), "$84.8K");
 setCurrency("nonsense");
 eq(money(84780), "$84.8K", "an unknown unit leaves the currency alone");
 setCurrency("krw");
-eq(money(84780), "₩8.5만");
+eq(money(84780), "₩84,780");
 
 eq(compact(999600), "1.0M");
 eq(compact(1234), "1.2K");

@@ -1,12 +1,13 @@
 // Number formatting. Counts read in K / M / B in English and in 만 / 억 / 조 in Korean; money reads in the data's own
-// currency, and won reads in 만 / 억 / 조 in both languages because Western thousands make won amounts unreadable
-// (2,404조, not 2.4Q).
+// currency. Won reads in 만 / 억 / 조 in Korean. In English it reads in millions, billions and trillions, the units an
+// English reader has for a GDP: ₩2,412tn where space is short, ₩2,412 trillion in full (never ₩2.4Q, and never 조).
 import { getLang } from "./i18n.js";
 
 const group = (n) => Math.round(n).toLocaleString("en-US");
 const trim0 = (s) => s.replace(/\.0$/, "");
 
 const COUNT_STEPS = [[1e12, "T"], [1e9, "B"], [1e6, "M"], [1e3, "K"]];
+const WESTERN_UNITS = { K: 1e3, M: 1e6, MN: 1e6, MILLION: 1e6, B: 1e9, BN: 1e9, BILLION: 1e9, T: 1e12, TN: 1e12, TRN: 1e12, TRILLION: 1e12 };
 
 // A value that rounds up to 1000 of its unit prints as 1 of the next one ("1.0M", never "1000K").
 function rollover(n, fmt) {
@@ -49,8 +50,8 @@ export const popShort = (n) => (korean() ? myriads(n) : rollover(n, popRaw));
 export function parseAmount(text) {
   const s = String(text ?? "").replace(/[,\s₩$%]|명|개|원/g, "");
   if (!s) return NaN;
-  const western = /^([+-]?\d*\.?\d+)([KMBT])?$/i.exec(s);
-  if (western) return Number(western[1]) * ({ K: 1e3, M: 1e6, B: 1e9, T: 1e12 }[(western[2] || "").toUpperCase()] ?? 1);
+  const western = /^([+-]?\d*\.?\d+)(K|MN|M|BN|B|TN|TRN|T|million|billion|trillion)?$/i.exec(s);
+  if (western) return Number(western[1]) * (WESTERN_UNITS[(western[2] || "").toUpperCase()] ?? 1);
   const m = /^([+-])?(?:(\d*\.?\d+)조)?(?:(\d*\.?\d+)억)?(?:(\d*\.?\d+)만)?(\d*\.?\d+)?$/.exec(s);
   if (!m) return NaN;
   const total = Number(m[2] || 0) * 1e12 + Number(m[3] || 0) * 1e8 + Number(m[4] || 0) * 1e4 + Number(m[5] || 0);
@@ -99,9 +100,26 @@ function wonLong(a) {
   return myriads(a);
 }
 
+// Won for an English reader. Short: 650,000 / 42.2mn / 830bn / 2,412tn (three figures, then whole numbers). Long:
+// 42.15 million / 2,404.12 trillion (two decimals). Each step rounds first and then picks its unit, so 999.6bn
+// reads 1tn and not 1,000bn.
+const WON_EN = [[1e6, "mn", " million"], [1e9, "bn", " billion"], [1e12, "tn", " trillion"]];
+function wonEnglish(a, long) {
+  const places = long ? 2 : 1;
+  const edge = 1000 - 0.5 / 10 ** (long ? 2 : 0); // the value that rounds up to 1,000 of a unit
+  if (a / 1e6 < 1 - 0.5 / 10 ** places) return group(a);
+  for (const [size, short, name] of WON_EN) {
+    const v = a / size;
+    if (v >= edge && size < 1e12) continue;
+    if (long) return v.toLocaleString("en-US", { maximumFractionDigits: 2 }) + name;
+    return (v < 99.95 ? trim0(v.toFixed(1)) : group(v)) + short;
+  }
+  return group(a);
+}
+
 const CURRENCIES = {
   usd: { sign: "$", short: (a) => compact(a), long: (a) => group(a) },
-  krw: { sign: "₩", short: myriads, long: wonLong },
+  krw: { sign: "₩", short: (a) => (korean() ? myriads(a) : wonEnglish(a, false)), long: (a) => (korean() ? wonLong(a) : wonEnglish(a, true)) },
 };
 
 let active = CURRENCIES.krw;
@@ -119,7 +137,7 @@ const signed = (n, body) => (n < 0 ? "-" : "") + body;
 
 export const currencySign = (unit) => currency(unit).sign;
 
-/** Rounded money with its sign: $29.3T, ₩2,404조. `unit` is a currency id; without one the active currency is used. */
+/** Rounded money with its sign: $29.3T, ₩2,404조 (₩2,404tn in English). `unit` is a currency id; without one the active currency is used. */
 export function money(n, unit) {
   if (n == null || Number.isNaN(n)) return "–";
   const c = currency(unit);
@@ -132,7 +150,7 @@ export function moneyBare(n, unit) {
   return signed(n, currency(unit).short(Math.abs(n)));
 }
 
-/** Money at full precision: $84,780, ₩4,215만, ₩3억 2,500만. */
+/** Money at full precision: $84,780, ₩4,215만, ₩3억 2,500만 (₩42.15 million, ₩325 million in English). */
 export function moneyFull(n, unit) {
   if (n == null || Number.isNaN(n)) return "–";
   const c = currency(unit);

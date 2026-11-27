@@ -135,11 +135,11 @@ eq(compact(0), "0");
 eq(compact(null), "–");
 eq(count3(1234567), "123만");
 eq(count3(8500), "8,500");
-eq(money(2404e12, "krw"), "₩2,404조", "won reads the same in both languages");
+eq(money(2404e12, "krw"), "₩2,404조");
 eq(pct(0.1234), "12.3%");
 eq(int(5112345), "5,112,345");
 setLang("en");
-eq(money(2404e12, "krw"), "₩2,404조");
+eq(money(2404e12, "krw"), "₩2,404tn", "an English reader gets trillions, not 조");
 
 // What a person types, in either language.
 eq(parseAmount("1,234"), 1234);

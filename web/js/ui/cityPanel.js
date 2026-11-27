@@ -22,6 +22,7 @@ export function openCityPanel(city, ctx) {
     .join("");
 
   const growth = growthSpan(city, n);
+  const ranked = (ctx.cities || []).filter((c) => c.ranks?.gold != null).length;
 
   showPanel({
     kind: "city",
@@ -32,7 +33,7 @@ export function openCityPanel(city, ctx) {
     sub: `${esc(city.full || "")}${states ? `<div class="chips">${states}</div>` : ""}`,
     headExtra: popLine(city, growth),
     sections: [
-      { title: t("panel.sec_yields"), html: `<div class="yield-grid">${yieldGrid(nation, city.yields, city.ranks, (ctx.cities || []).filter((c) => c.ranks?.gold != null).length, { set: "city", origin: city.id })}</div>` },
+      { title: ranked ? t("panel.sec_yields_rank_city", { n: ranked }) : t("panel.sec_yields"), html: `<div class="yield-grid">${yieldGrid(nation, city.yields, city.ranks, ranked, { set: "city", origin: city.id })}</div>` },
       { title: t("panel.sec_economy"), html: gdpRow(city) + economyRows(city, n) + amenities(city, n) },
       { key: "jobs", title: t("panel.sec_jobs_city"), html: industries(city, nation) },
     ],

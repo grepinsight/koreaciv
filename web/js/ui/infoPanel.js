@@ -17,6 +17,8 @@ const panelEl = () => document.getElementById("city-panel");
 
 // Yield tiles; `ranks` (optional) adds "#3 of 49" under each.
 // rankSet: {set: "city" | "state", origin: the place's id} makes each rank a button that opens the full ranking.
+// A tile is about 66px wide: the rank is "#12" alone, and the section title says among how many (the hover text and
+// the button's label say it in full).
 export function yieldGrid(nation, yields, ranks = null, rankOf = 0, rankSet = null) {
   return nation.yields
     .map((y) => {
@@ -30,7 +32,7 @@ export function yieldGrid(nation, yields, ranks = null, rankOf = 0, rankSet = nu
         <div class="val" style="color:${esc(y.color)}">${yieldValue(y, v)}</div>
         <div class="lbl">${esc(label)}</div>
         ${r ? `<div class="rank" title="${t(rankSet?.set === "city" ? "panel.rank_title_city" : "panel.rank_title", { n: rankOf })}">${
-          rankSet ? rankButton(rankSet.set, y.key, rankSet.origin, r, rankOf, nation, t("panel.rank", { r, n: rankOf })) : t("panel.rank", { r, n: rankOf })}</div>` : ""}</div>`;
+          rankSet ? rankButton(rankSet.set, y.key, rankSet.origin, r, rankOf, nation, t("panel.rank_short", { r })) : t("panel.rank_short", { r })}</div>` : ""}</div>`;
     })
     .join("");
 }
