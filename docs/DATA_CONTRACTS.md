@@ -996,6 +996,7 @@ Sources: `osm_subway` (route relations: track and stops), `osm_rail` (which trac
     "counted": true,                   // false: no ridership file covers this line's stations
     "riders": 2289754,                 // boardings + alightings a day booked to this line; null when not counted
     "top": [189, 221, 214, 201, 239],  // station indices, busiest first by this line's own count (up to 5)
+    "order": [[402, 371, 372, "…"], [417, 422, "…"]],   // station indices along the line, one list per run; see below
     "yearly": [511220000, …, 461091000],   // boardings per year, one per `years`; null = not open; [] = no KOSIS row
     "yearly_rows": ["서울교통공사 1", "한국철도공사 경부선", "…"],   // the KOSIS rows added up
     "paths": [{"shared": 1, "pts": [2139.4, 1408.8, 2140.4, 1400.6, …]}]
@@ -1006,7 +1007,7 @@ Sources: `osm_subway` (route relations: track and stops), `osm_rail` (which trac
     "lines": [0, 3, 9, 14, 16],        // indices into lines, ascending
     "on": 111317, "off": 110499,       // boardings and alightings a day; null when no line here has a figure
     "riders": 221816,                  // on + off, or null
-    "by_line": [[0, 82338, 71421, 0]], // [line index, on, off, period index]; [] when there is no figure
+    "by_line": [[0, 82338, 71421, 0, 0]],  // [line index, on, off, period index, ridership index]; [] when there is no figure
     "uncounted": [16]                  // lines stopping here that no file covers: their riders are not in `riders`
   }],
   "rail_links_covered": [[3507, 3651]],   // infrastructure.json rail links [a, b], a < b, that carry only subway track
@@ -1056,13 +1057,46 @@ infrastructure.json already draws as Railway or High-speed rail links (908 of th
 * The railway layer snaps to hex centres and the subway layer follows the real track, so a kept railway link can sit up
   to a hex radius away from the coloured line it accompanies. That is two drawings of one corridor, not an error.
 
-**Stations.** One per physical station. `lines` says which lines stop there. Dots can be sized by `riders`
+**The order of stations along a line** (`lines[].order`). A list of runs, longest first; a run is a list of
+station indices in the order trains call. Every station of the line is in at least one run. The order is the stop
+order of the line's OpenStreetMap route relations, not a projection onto the drawn path:
+
+* A relation's stops, in the order it lists them, are one calling pattern. A pattern that is another one reversed,
+  or that calls at a subset of another's stations (the other direction, an express, a short working), is left out.
+* Two patterns that are one route become one run: they share a station, agree on the order of what they share,
+  and only one of them has stations before the first shared station and after the last. So a stop one direction's
+  relation misses is filled in from the other (경강선 성남), and a shuttle beyond a terminal continues the run
+  (경의중앙선 문산 to 도라산). Between two shared stations both may have stations of their own when a path through
+  all of them is at most 1.25 times the longer stretch (서해선 around 대곡).
+* What is left is one run per route. A **forked line** has runs that share their trunk: 5호선 is 방화 to 하남검단산 and
+  방화 to 마천, the same up to 강동; 1호선 is four runs (인천 to 연천, 신창 to 광운대, 서동탄 to 의정부, 광명 to 영등포);
+  경의중앙선 is 지평 to 도라산 and 서울역 to 문산; 경춘선 starts at 청량리 and at 광운대. A **loop** is one run that ends
+  on the station it starts from: 2호선 is 시청, 을지로입구, … , 충정로, 시청, with the 성수 to 신설동 and 신도림 to 까치산
+  branches as two more runs; 6호선's run passes 응암 twice. GTX-A is two runs that share nothing: the line is open
+  in two parts.
+* **Direction.** The first run goes the way its station numbers rise in the official list (`kric_stations` `code`,
+  by the numbering most of its stations carry; a loop by the numbers after its first station). A later run goes
+  the way that keeps the stations it shares with an earlier run in the same order, or by its own numbers when it
+  shares fewer than two.
+* Three repairs, each printed by the build: a stop a relation lists far from where it lies (more than 2 km and
+  three times the way) is moved between its neighbours (대경선 북삼, listed last); a pattern of two stations is not a
+  run beside longer ones; and a station no run calls at is put into the run where it lengthens the way least
+  (경의중앙선 지평, 공항철도 디지털미디어시티, 우이신설선 보문, 동해선 부산원동).
+* To list a line, print run 0 whole and, for each later run, the stations it does not share with the runs before
+  it, with the shared station where it leaves them.
+
+**Stations.** One per physical station. `name_en` is the English name of the official station list where a row of
+that name lies within 0.5 km (940 stations: `Seoul Station`, `Hongik Univ.`, `Express Bus Terminal`; the most
+common of several rows, a first letter the list writes small is capitalised), else the OpenStreetMap `name:en`
+(6), else the Korean name romanised with each word capitalised (1). `lines` says which lines stop there. Dots can be sized by `riders`
 (range 9 to 221,816; the square root keeps areas honest). A station with `riders: null` has no figure: draw it,
 smaller and without a number, never as zero. `uncounted` non-empty with `riders` set means the figure leaves out
 those lines (강남: 2호선 counted, 신분당선 not).
 
 **Ridership.** `on`, `off`: boardings and alightings a day at the gates, the total over the period divided by its
-days. Transfers inside the gates are not counted. `by_line` splits the figure by line, each row with its `period`;
+days. Transfers inside the gates are not counted. `by_line` splits the figure by line, each row with its `period`
+and, last, the index of the `ridership` entry it was read from, so a tooltip can name that one file
+(`ridership[k].name`) and its period (`periods[p].label`);
 ridership files name lines by track (경부선, 경원선), and koreaciv books a row to the first service of that track that
 stops at the station, so the split at shared gates is the operator's bookkeeping.
 
@@ -1077,7 +1111,10 @@ stops at the station, so the split at shared gates is the operator's bookkeeping
 
 **Gaps** (also in `notes`): no station figures for 신분당선, 김포골드라인, 의정부경전철, GTX-A, 부산김해경전철, 인천공항
 자기부상철도 (`counted: false`), nor for the 구리 and 남양주 stations of 8호선 and 진접선 on 4호선. 76 of 947 stations
-have `riders: null`. Their lines, except the maglev, still have `yearly`.
+have `riders: null`. Their lines, except the maglev, still have `yearly`. `opened` is null for 9호선, 경춘선, GTX-A,
+신림선, 김포골드라인 and 대경선: the Wikidata item their OpenStreetMap relations link to states no opening date, or they
+link to none. OpenStreetMap's own `start_date` is not a substitute: on the six lines that carry both, it is the date
+of an extension (1호선 1982, 2019 and 2023 against 1974), so those six stay null and a note in `notes` names them.
 
 **Yearly.** `yearly` is boardings (not boardings plus alightings) from KOSIS 한국철도통계. Korail books by track, so
 1호선 includes the 용산 to 회기 stations that 경의중앙선 serves, and 4호선 the 안산선 stations 수인분당선 shares.

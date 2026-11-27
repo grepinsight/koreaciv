@@ -28,7 +28,7 @@ from pathlib import Path
 
 from ..core.geo import haversine_km, km, units
 from ..core.hexgrid import HexGrid
-from ..core.romanize import romanize
+from ..core.romanize import name_en as romanized_name
 from ..core.store import load_interim, load_interim_payload, save_interim, write_web
 from ..core.text import Bi, bi, is_bi
 from . import transit_lines as table
@@ -304,6 +304,233 @@ def complete_from_list(stations: list[dict], kric: list[dict], kric_lines: dict[
     return gained, added
 
 
+def english_names(stations: list[dict], kric: list[dict]) -> tuple[list[str], Counter]:
+    """(English name per station, how many came from where). The official station list's English name of the
+    rows of that name within JOIN_KM comes first (the most common, the longer of two equally common: Seoul
+    Station over Seoul), then the OpenStreetMap `name:en` of its stops, then the romanised Korean name."""
+    by_key: dict[str, list[dict]] = defaultdict(list)
+    for row in kric:
+        if row.get("name_en"):
+            by_key[station_key(row["name"])].append(row)
+    names, origin = [], Counter()
+    for s in stations:
+        listed = Counter(r["name_en"].strip() for key in s["keys"] for r in by_key.get(key, [])
+                         if haversine_km((r["lon"], r["lat"]), (s["lon"], s["lat"])) <= JOIN_KM)
+        if listed:
+            official = min(listed, key=lambda n: (-listed[n], -len(n), n))
+            names.append(official[:1].upper() + official[1:])  # the list writes three names without a capital
+            origin["kric"] += 1
+        elif s["name_en"]:
+            names.append(s["name_en"])
+            origin["osm"] += 1
+        else:
+            names.append(romanized_name(s["name"]))
+            origin["romanized"] += 1
+    return names, origin
+
+
+# ------------------------------------------------------------------ the order of stations along a line
+
+
+def stop_station(line: str, stop: dict, stations: list[dict]) -> int | None:
+    """The station a line's stop node belongs to: the line's station of that name nearest to the node, or, for a
+    platform under another name, the line's station within MISNAMED_KM."""
+    at, key = (stop["lon"], stop["lat"]), station_key(stop["name"])
+    own = [i for i, s in enumerate(stations) if line in s["lines"]]
+    near = sorted((haversine_km(at, (stations[i]["lon"], stations[i]["lat"])), i) for i in own)
+    named = [(d, i) for d, i in near if key in stations[i]["keys"]]
+    if named:
+        return named[0][1]
+    return near[0][1] if near and near[0][0] <= MISNAMED_KM else None
+
+
+def is_subsequence(short: list, long: list) -> bool:
+    """True when `long` holds every entry of `short` in the same order (not necessarily side by side)."""
+    rest = iter(long)
+    return all(x in rest for x in short)
+
+
+ONE_WAY = 1.25  # two stretches are one way when a path through the stations of both is at most this much longer
+
+
+def woven(own: list[int], other: list[int], before: int, after: int, dist) -> list[int] | None:
+    """The stations of two stretches between the same two stations as one stretch, each station of the shorter
+    put where it lengthens the longer least; None when that path is more than ONE_WAY times the longer stretch
+    (they are two ways)."""
+    def length(path: list[int]) -> float:
+        return sum(dist(x, y) for x, y in zip(path, path[1:]))
+
+    base, extra = (own, other) if len(own) >= len(other) else (other, own)
+    path = [before, *base, after]
+    longest = max(length(path), length([before, *extra, after]))
+    for x in extra:
+        path.insert(min((dist(p, x) + dist(x, q) - dist(p, q), k + 1) for k, (p, q) in enumerate(zip(path, path[1:])))[1], x)
+    return path[1:-1] if length(path) <= ONE_WAY * longest else None
+
+
+def merged_pattern(a: list[int], b: list[int], dist=None) -> list[int] | None:
+    """One pattern calling at every station of `a` and `b`, when they are one route: they share a station, agree
+    on the order of the stations they share, and never part ways: before the first shared station and after the
+    last only one of them has stations of its own, and between two shared stations either only one has, or (with
+    `dist(i, j)` in km) the stations of both lie along one way (woven). So a stop one direction's relation misses
+    is filled in and a shuttle beyond a terminal is added on, while a fork stays two patterns. None otherwise."""
+    if len(set(a)) != len(a) or len(set(b)) != len(b):
+        return None
+    at = {x: k for k, x in enumerate(b)}
+    shared = [x for x in a if x in at]
+    if not shared or any(at[x] >= at[y] for x, y in zip(shared, shared[1:])):
+        return None
+
+    def gaps(seq: list[int]) -> list[list[int]]:
+        cuts = [-1, *(seq.index(x) for x in shared), len(seq)]
+        return [seq[i + 1:j] for i, j in zip(cuts, cuts[1:])]
+
+    out: list[int] = []
+    for k, (own, other) in enumerate(zip(gaps(a), gaps(b))):
+        if own and other:
+            if not dist or k == 0 or k == len(shared):  # past the shared stations two ways mean two terminals
+                return None
+            both = woven(own, other, shared[k - 1], shared[k], dist)
+            if not both:
+                return None
+            out += both
+        else:
+            out += own or other
+        if k < len(shared):
+            out.append(shared[k])
+    return out
+
+
+def straightened(seq: list[int], stations: list[dict]) -> tuple[list[int], list[int]]:
+    """(`seq` with each misplaced stop moved, the stops moved). A relation can list a newly opened stop last
+    instead of where trains call: a stop that makes the way more than 2 km and three times longer where it is
+    listed than where it lies between two neighbours is moved there."""
+    def d(a: int, b: int) -> float:
+        return haversine_km((stations[a]["lon"], stations[a]["lat"]), (stations[b]["lon"], stations[b]["lat"]))
+
+    def added(run: list[int], k: int, x: int) -> float:
+        """What calling at x before run[k] adds to the way."""
+        if k == 0:
+            return d(x, run[0])
+        return d(run[-1], x) if k == len(run) else d(run[k - 1], x) + d(x, run[k]) - d(run[k - 1], run[k])
+
+    moved = []
+    if len(set(seq)) != len(seq) or len(seq) < 4:
+        return seq, moved
+    for x in list(seq):
+        k = seq.index(x)
+        rest = seq[:k] + seq[k + 1:]
+        here = added(rest, k, x)
+        best = min(range(1, len(rest)), key=lambda j: added(rest, j, x))
+        if best != k and here > 2 + 3 * added(rest, best, x):
+            seq = rest[:best] + [x] + rest[best:]
+            moved.append(x)
+    return seq, moved
+
+
+def line_runs(calls: list[list[int]], dist=None) -> list[list[int]]:
+    """Calling patterns of one line (station indices in the order trains call) → its runs, longest first.
+
+    A pattern that is another one reversed, or that calls at a subset of another's stations in the same or the
+    opposite order (the other direction, an express, a short working), says nothing new and is left out. Two
+    patterns that are one route (merged_pattern; `dist(i, j)` gives the km between two stations) become one run.
+    What stays is one run per route: the main line and one run per branch, each from terminal to terminal, so a
+    forked line has runs that share their trunk and a loop is one run that ends where it starts. A pattern of
+    two stations is no run beside longer ones (place_unlisted puts its stations where they lie).
+    """
+    seen, patterns = set(), []
+    for seq in calls:
+        seq = [x for k, x in enumerate(seq) if k == 0 or x != seq[k - 1]]
+        if len(seq) >= 2 and tuple(seq) not in seen:
+            seen.add(tuple(seq))
+            patterns.append(seq)
+
+    def within(seq: list[int], run: list[int]) -> bool:
+        return is_subsequence(seq, run) or is_subsequence(seq[::-1], run)
+
+    runs: list[list[int]] = []
+    for seq in sorted(patterns, key=len, reverse=True):  # stable: of two equal ones the first listed stays
+        if any(within(seq, run) for run in runs):
+            continue
+        for k, run in enumerate(runs):
+            both = merged_pattern(run, seq, dist) or merged_pattern(run, seq[::-1], dist)
+            if both:
+                runs[k] = both
+                break
+        else:
+            runs.append(seq)
+    for k in range(len(runs) - 1, 0, -1):  # a run that grew may now continue an earlier one
+        for j in range(k):
+            both = merged_pattern(runs[j], runs[k], dist) or merged_pattern(runs[j], runs[k][::-1], dist)
+            if both:
+                runs[j] = both
+                del runs[k]
+                break
+    runs = [run for k, run in enumerate(runs) if not any(within(run, other) for other in runs[:k] + runs[k + 1:] if len(other) > len(run))]
+    long = [run for run in runs if len(run) > 2]
+    return sorted(long or runs, key=len, reverse=True)
+
+
+def station_codes(stations: list[dict], kric: list[dict]) -> list[dict[str, str]]:
+    """Per station {KRIC line code: station number} from the list rows of its name within JOIN_KM."""
+    by_key: dict[str, list[dict]] = defaultdict(list)
+    for row in kric:
+        by_key[station_key(row["name"])].append(row)
+    out = []
+    for s in stations:
+        rows = [r for key in s["keys"] for r in by_key.get(key, [])
+                if haversine_km((r["lon"], r["lat"]), (s["lon"], s["lat"])) <= JOIN_KM]
+        out.append({r["line_code"]: r["code"] for r in rows if r.get("line_code") and r.get("code")})
+    return out
+
+
+def numbered_forward(run: list[int], codes: list[dict[str, str]]) -> list[int]:
+    """`run` in the direction its station numbers rise, by the numbering most of its stations carry (a loop:
+    the direction in which the numbers after the starting station rise). A run with fewer than two numbered
+    stations stays as its relation lists it."""
+    spaces = Counter(space for i in dict.fromkeys(run) for space in codes[i])
+    if not spaces:
+        return run
+    space = min(spaces, key=lambda k: (-spaces[k], k))
+    numbered = [codes[i][space] for i in run if space in codes[i]]
+    if run[0] == run[-1] and len(numbered) > 2:
+        numbered = numbered[1:-1]
+    return run[::-1] if len(numbered) >= 2 and numbered[0] > numbered[-1] else run
+
+
+def oriented(runs: list[list[int]], codes: list[dict[str, str]]) -> list[list[int]]:
+    """Every run in one direction: the first by its station numbers, each later one so that the stations it
+    shares with an earlier run come in the order they have there (a branch sharing one station or none: by its
+    own numbers)."""
+    out: list[list[int]] = []
+    for run in runs:
+        for earlier in out:
+            at = [earlier.index(i) for i in run if i in earlier]
+            if len(at) >= 2 and at[0] != at[-1]:
+                out.append(run if at[0] < at[-1] else run[::-1])
+                break
+        else:
+            out.append(numbered_forward(run, codes))
+    return out
+
+
+def place_unlisted(runs: list[list[int]], unlisted: list[int], stations: list[dict]) -> None:
+    """A station of the line that no run calls at (it comes from the official list, or from a relation that
+    lists two stops) goes into the run, and the place in it, where it lengthens the way least: between two
+    neighbours, or past a terminal."""
+    def d(a: int, b: int) -> float:
+        return haversine_km((stations[a]["lon"], stations[a]["lat"]), (stations[b]["lon"], stations[b]["lat"]))
+
+    for i in unlisted:
+        spots = []
+        for run in runs:
+            spots += [(d(a, i) + d(i, b) - d(a, b), run, k + 1) for k, (a, b) in enumerate(zip(run, run[1:]))]
+            if run[0] != run[-1]:
+                spots += [(d(i, run[0]), run, 0), (d(run[-1], i), run, len(run))]
+        _, run, at = min(spots, key=lambda spot: spot[0])
+        run.insert(at, i)
+
+
 # ------------------------------------------------------------------ paths
 
 
@@ -444,7 +671,7 @@ def korail_counts(years: dict, first: str, last: str) -> list[dict]:
 
 
 def join_counts(counts: list[Count], kric: list[dict], stations: list[dict]) -> tuple[dict[int, list], dict[str, JoinReport]]:
-    """Ridership rows → stations. Returns ({station index: [(line id, on, off, period)]}, {source: report}).
+    """Ridership rows → stations. Returns ({station index: [(line id, on, off, period, source)]}, {source: report}).
 
     A row belongs to the station of its name on one of the map lines its file line counts for. Where that
     name is on those lines twice, the KRIC row of the same line name and station name says which, by
@@ -486,13 +713,26 @@ def join_counts(counts: list[Count], kric: list[dict], stations: list[dict]) -> 
         if line is None:
             rep.unmatched.append({"line": c.line, "station": c.station, "riders": round(riders)})
             continue
-        out[hit].append((line, c.on, c.off, c.period))
+        out[hit].append((line, c.on, c.off, c.period, c.source))
         rep.matched += 1
         rep.riders_matched += riders
     return out, reports
 
 
 # ------------------------------------------------------------------ periods, yearly, summaries
+
+
+def undated_note(lines: list[dict]) -> list[Bi]:
+    """The note naming the lines without an opening year, or nothing when every line has one."""
+    names = [ln["name"] for ln in lines if ln["opened"] is None]
+    if not names:
+        return []
+    return [bi(f"No opening year for {', '.join(names)}: their OpenStreetMap relations link to no Wikidata item that "
+               "states a date of official opening. An OpenStreetMap `start_date` is not used, because on the lines "
+               "that have both it is the date of an extension.",
+               f"{', '.join(names)}에는 개통 연도가 없습니다. 이 노선의 OpenStreetMap 관계가 가리키는 Wikidata 항목에 공식 "
+               "개통일이 없거나 가리키는 항목이 없습니다. OpenStreetMap의 `start_date`는 쓰지 않았습니다. 둘 다 있는 "
+               "노선에서 그 값은 연장 구간의 개통일이었습니다.")]
 
 
 def period_label(p: dict) -> Bi:
@@ -611,12 +851,13 @@ def build() -> None:
     joined, reports = join_counts(counts, kric, stations)
     counted_lines = table.counted_lines()
 
+    source_index = {source: k for k, source in enumerate(reports)}  # the order of the `ridership` list
     for i, s in enumerate(stations):
         rows = joined.get(i, [])
         s["by_line"] = sorted(
-            [line_index[line], round(sum(r[1] for r in rows if r[0] == line and r[3] == p)),
-             round(sum(r[2] for r in rows if r[0] == line and r[3] == p)), p]
-            for line, p in {(r[0], r[3]) for r in rows})
+            [line_index[line], round(sum(r[1] for r in rows if r[0] == line and r[3] == p and r[4] == src)),
+             round(sum(r[2] for r in rows if r[0] == line and r[3] == p and r[4] == src)), p, source_index[src]]
+            for line, p, src in {(r[0], r[3], r[4]) for r in rows})
         s["on"] = sum(r[1] for r in s["by_line"]) if rows else None
         s["off"] = sum(r[2] for r in s["by_line"]) if rows else None
         s["riders"] = s["on"] + s["off"] if rows else None
@@ -630,9 +871,28 @@ def build() -> None:
         and not any(haversine_km((k["lon"], k["lat"]), (s["lon"], s["lat"])) <= SAME_SPOT_KM for s in stations)]
 
     # --- lines, assembled --------------------------------------------------------------------------
-    lines_out = []
+    codes = station_codes(stations, kric)
+    lines_out, unlisted_report, moved_report = [], [], []
     for spec in table.LINES:
         ln = osm_lines[spec.id]
+        node = {stop["id"]: stop for stop in ln["stops"]}
+        calls, misplaced = [], set()
+        for route in ln["routes"]:
+            seq = [i for i in (stop_station(spec.id, node[n], stations) for n in route["stops"]) if i is not None]
+            seq, moved = straightened([x for k, x in enumerate(seq) if k == 0 or x != seq[k - 1]], stations)
+            calls.append(seq)
+            misplaced.update(moved)
+        if misplaced:
+            moved_report.append(f"{spec.name} {', '.join(stations[i]['name'] for i in sorted(misplaced))}")
+        runs = oriented(line_runs(calls, lambda i, j: haversine_km((stations[i]["lon"], stations[i]["lat"]),
+                                                                    (stations[j]["lon"], stations[j]["lat"]))), codes)
+        if not runs:
+            raise ValueError(f"line {spec.id}: no OpenStreetMap relation lists two of its stations in order")
+        called = {i for run in runs for i in run}
+        unlisted = [i for i, s in enumerate(stations) if spec.id in s["lines"] and i not in called]
+        place_unlisted(runs, unlisted, stations)
+        if unlisted:
+            unlisted_report.append(f"{spec.name} {', '.join(stations[i]['name'] for i in unlisted)}")
         paths, length, shared_len = line_paths(ln["ways"], rail_ids, proj)
         colour = line_colour(ln["colour"])
         if colour is None:
@@ -652,6 +912,7 @@ def build() -> None:
             "stations": len(own), "counted": spec.id in counted_lines,
             "riders": sum(r[1] + r[2] for _, r in rows) if rows else None,
             "top": [i for i, _ in sorted(rows, key=lambda ir: (-(ir[1][1] + ir[1][2]), ir[0]))[:TOP_N]],
+            "order": runs,
             "yearly": yearly, "yearly_rows": yearly_rows, "paths": paths,
         })
 
@@ -693,12 +954,13 @@ def build() -> None:
             out[key] = row
         return out
 
+    names_en, name_origin = english_names(stations, kric)
     stations_out = [{
-        "name": s["name"], "name_en": s["name_en"] or romanize(s["name"]), "x": s["x"], "y": s["y"], "cell": s["cell"],
+        "name": s["name"], "name_en": names_en[i], "x": s["x"], "y": s["y"], "cell": s["cell"],
         "county": s["county"], "cbsa": s["cbsa"], "state": s["state"], "place": s["place"],
         "lines": sorted(line_index[ln] for ln in s["lines"]), "on": s["on"], "off": s["off"], "riders": s["riders"],
         "by_line": s["by_line"], "uncounted": s["uncounted"],
-    } for s in stations]
+    } for i, s in enumerate(stations)]
 
     doc = {
         "version": 1,
@@ -706,7 +968,7 @@ def build() -> None:
                     "yearly": kosis_p["vintage"]},
         "sources": SOURCES,
         "rules": RULES,
-        "notes": NOTES,
+        "notes": NOTES + undated_note(lines_out),
         "geometry": {"tolerance_m": TOLERANCE_M, "coordinate_step_m": COORD_STEP_M, "corridor_m": CORRIDOR_M,
                      "merge_m": round(MERGE_KM * 1000)},
         "kinds": KINDS,
@@ -760,6 +1022,11 @@ def build() -> None:
           f"{near_kric} of {len(kric)} KRIC line-stations have a station within {JOIN_KM} km")
     print(f"    from the KRIC list: {len(gained)} stations corrected ({', '.join(gained) or 'none'}); "
           f"{len(added)} stations added ({', '.join(added) or 'none'})")
+    print(f"    English station names: {name_origin['kric']} from the KRIC list, {name_origin['osm']} from OpenStreetMap "
+          f"name:en, {name_origin['romanized']} romanised")
+    print("    line order: " + ", ".join(f"{ln['name']} {'+'.join(str(len(run)) for run in ln['order'])}" for ln in lines_out))
+    print("    placed in a run by position (no relation calls there): " + ("; ".join(unlisted_report) or "none"))
+    print("    moved from where a relation lists them to where they lie: " + ("; ".join(moved_report) or "none"))
     print("    stations of the KRIC list with no stop on the map: "
           + (", ".join(f"{m['line']} {m['name']}" for m in missing_stations) or "none"))
     print(f"    {len(covered)} railway links carry only subway track; "
@@ -801,6 +1068,13 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
             fails.append(f"{what}: yearly has {len(ln['yearly'])} values for {len(doc.get('years') or [])} years")
         if any(v is not None and v < 0 for v in ln.get("yearly") or []):
             fails.append(f"{what}: negative yearly passengers")
+        k = lines.index(ln)
+        own = {i for i, s in enumerate(stations) if k in (s.get("lines") or [])}
+        runs = ln.get("order")
+        if not (isinstance(runs, list) and runs and all(isinstance(run, list) and len(run) >= 2 for run in runs)):
+            fails.append(f"{what}: order must be one run or more, each of at least two stations")
+        elif {i for run in runs for i in run} != own:
+            fails.append(f"{what}: order must list every station of the line and no other")
     geoids = {c["geoid"] for c in world["counties"]} if world else None
     n_cells = len(world["owner"]) if world else None
     for i, s in enumerate(stations):
@@ -818,6 +1092,10 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
             fails.append(f"{what}: riders is not boardings plus alightings")
         if any(not 0 <= row[3] < len(doc["periods"]) or row[0] not in s["lines"] for row in s.get("by_line") or []):
             fails.append(f"{what}: a by_line row names a period or a line the station does not have")
+        if any(len(row) != 5 or not 0 <= row[4] < len(doc.get("ridership") or []) for row in s.get("by_line") or []):
+            fails.append(f"{what}: a by_line row must end with the index of its ridership source")
+        if not s.get("name_en") or s["name_en"][:1].islower():
+            fails.append(f"{what}: the English name {s.get('name_en')!r} must start with a capital or a digit")
     if world:
         links = {(a, b) for a, b in doc.get("rail_links_covered") or []}
         infra_path = Path(web_dir) / "infrastructure.json"

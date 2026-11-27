@@ -162,6 +162,77 @@ def station(name, lines, km_north=0.0):
     return {"name": name, "key": key, "keys": {key}, "lon": 127.0, "lat": 37.0 + km_north * DEG_PER_KM, "lines": lines}
 
 
+class LineOrderTest(unittest.TestCase):
+    """Runs from calling patterns. Stations are numbers; `at` puts station n at n km north (30 and up: a branch
+    to the east of station 3)."""
+
+    @staticmethod
+    def dist(i, j):
+        def at(n):
+            return (0.0, float(n)) if n < 30 else (float(n - 29), 3.0)
+        (x0, y0), (x1, y1) = at(i), at(j)
+        return ((x0 - x1) ** 2 + (y0 - y1) ** 2) ** 0.5
+
+    def test_the_other_direction_an_express_and_a_short_working_add_nothing(self):
+        calls = [[1, 2, 3, 4, 5], [5, 4, 3, 2, 1], [1, 3, 5], [5, 3, 1], [2, 3, 4]]
+        self.assertEqual(transit.line_runs(calls), [[1, 2, 3, 4, 5]])
+
+    def test_a_fork_is_two_runs_that_share_their_trunk(self):
+        calls = [[1, 2, 3, 4, 5], [1, 2, 3, 30, 31], [31, 30, 3, 2, 1]]
+        self.assertEqual(transit.line_runs(calls, self.dist), [[1, 2, 3, 4, 5], [1, 2, 3, 30, 31]])
+
+    def test_a_loop_is_one_run_that_ends_where_it_starts_and_its_branch_another(self):
+        ring = [1, 2, 3, 4, 1]
+        self.assertEqual(transit.line_runs([ring, ring[::-1], [3, 30, 31], [31, 30, 3]], self.dist), [ring, [3, 30, 31]])
+
+    def test_a_stop_one_direction_misses_is_filled_in_from_the_other(self):
+        self.assertEqual(transit.line_runs([[1, 2, 4, 5], [5, 4, 3, 1]], self.dist), [[1, 2, 3, 4, 5]])
+        self.assertEqual(transit.merged_pattern([1, 2, 4, 5], [1, 3, 4, 5]), None, "without distances the order of 2 and 3 is unknown")
+
+    def test_a_shuttle_beyond_the_terminal_continues_the_run(self):
+        self.assertEqual(transit.line_runs([[1, 2, 3], [3, 4, 5], [5, 4, 3]], self.dist), [[1, 2, 3, 4, 5]])
+
+    def test_a_pattern_of_two_stations_is_no_run_beside_longer_ones(self):
+        self.assertEqual(transit.line_runs([[1, 2, 3, 4], [2, 30]], self.dist), [[1, 2, 3, 4]])
+        self.assertEqual(transit.line_runs([[1, 2]]), [[1, 2]], "alone, it is the line")
+
+    def test_runs_go_the_way_the_station_numbers_rise_and_later_runs_follow_the_first(self):
+        codes = [{}, {"A": "105"}, {"A": "104"}, {"A": "103"}, {"A": "102"}, {"A": "101"}] + [{}] * 30
+        self.assertEqual(transit.oriented([[1, 2, 3, 4, 5], [31, 30, 3, 2, 1]], codes), [[5, 4, 3, 2, 1], [31, 30, 3, 2, 1]])
+        self.assertEqual(transit.numbered_forward([1, 2, 3], [{}] * 4), [1, 2, 3], "no numbers: as the relation lists it")
+        loop = [{}, {"A": "201"}, {"A": "243"}, {"A": "220"}, {"A": "202"}]
+        self.assertEqual(transit.numbered_forward([1, 2, 3, 4, 1], loop), [1, 4, 3, 2, 1])
+
+    def test_a_stop_listed_out_of_place_is_moved_to_where_it_lies(self):
+        stations = [station(str(n), ["x"], km) for n, km in enumerate([0, 10, 20, 30, 15])]
+        self.assertEqual(transit.straightened([0, 1, 2, 3, 4], stations), ([0, 1, 4, 2, 3], [4]))
+        self.assertEqual(transit.straightened([0, 1, 4, 2, 3], stations), ([0, 1, 4, 2, 3], []))
+
+    def test_a_station_no_run_calls_at_is_placed_between_its_neighbours(self):
+        stations = [station(str(n), ["x"], km) for n, km in enumerate([0, 10, 20, 15, 40])]
+        runs = [[0, 1, 2]]
+        transit.place_unlisted(runs, [3, 4], stations)
+        self.assertEqual(runs, [[0, 1, 3, 2, 4]])
+
+    def test_a_stop_node_finds_its_station_by_name_then_by_position(self):
+        stations = [station("가", ["x"], 0), station("나", ["x"], 5), station("가", ["y"], 0.1)]
+        self.assertEqual(transit.stop_station("x", line_stop("나", 5.2), stations), 1)
+        self.assertEqual(transit.stop_station("x", line_stop("다", 0.05), stations), 0, "a platform under another name")
+        self.assertIsNone(transit.stop_station("x", line_stop("다", 2), stations))
+
+
+class EnglishNameTest(unittest.TestCase):
+    def test_the_official_list_comes_first_then_openstreetmap_then_romanisation(self):
+        stations = [{**station("서울역", ["x"]), "name_en": "Seoul Station (KTX)"}, {**station("대흥", ["x"], 5), "name_en": "Daeheung Stn"},
+                    {**station("월곡", ["x"], 9), "name_en": None}, {**station("박물관", ["x"], 20), "name_en": None}]
+        kric = [{"name": "서울역", "name_en": "Seoul", "lon": 127.0, "lat": 37.0}, {"name": "서울", "name_en": "Seoul Station", "lon": 127.0, "lat": 37.0},
+                {"name": "대흥", "name_en": "Daeheung", "lon": 127.0, "lat": 37.0 + 30 * DEG_PER_KM},  # another 대흥, far away
+                {"name": "박물관", "name_en": "museum", "lon": 127.0, "lat": 37.0 + 20 * DEG_PER_KM}]
+        names, origin = transit.english_names(stations, kric)
+        self.assertEqual(names, ["Seoul Station", "Daeheung Stn", "Wolgok", "Museum"])
+        self.assertEqual(dict(origin), {"kric": 2, "osm": 1, "romanized": 1})
+
+
 class RidershipJoinTest(unittest.TestCase):
     def setUp(self):
         self.stations = [station("불암산", ["capital-4"]), station("양평", ["capital-5"], 10),
@@ -176,7 +247,7 @@ class RidershipJoinTest(unittest.TestCase):
         counts = transit.daily_counts("seoul", rows, 365, 0)
         self.assertEqual([(c.station, round(c.on), round(c.off)) for c in counts], [("불암산", 100, 50)])
         joined, reports = transit.join_counts(counts, self.kric, self.stations)
-        self.assertEqual(joined[0], [("capital-4", 100.0, 50.0, 0)])
+        self.assertEqual(joined[0], [("capital-4", 100.0, 50.0, 0, "seoul")])
         self.assertEqual((reports["seoul"].rows, reports["seoul"].matched), (1, 1))
 
     def test_the_same_name_on_two_lines_goes_to_each_lines_own_station(self):
@@ -301,6 +372,53 @@ class RealBuildTest(unittest.TestCase):
         cls.doc = json.loads((WEB_DATA / "transit.json").read_text())
         cls.lines = cls.doc["lines"]
         cls.stations = cls.doc["stations"]
+
+    def names(self, line_name: str) -> list[list[str]]:
+        return [[self.stations[i]["name"] for i in run] for run in next(ln for ln in self.lines if ln["name"] == line_name)["order"]]
+
+    def test_line_2_is_a_ring_from_city_hall_and_two_branches(self):
+        ring, *branches = self.names("2호선")
+        self.assertEqual(ring[:4] + ring[-2:], ["시청", "을지로입구", "을지로3가", "을지로4가", "충정로", "시청"])
+        self.assertEqual(len(set(ring)), len(ring) - 1)
+        self.assertLess(ring.index("성수"), ring.index("강남"))
+        self.assertLess(ring.index("강남"), ring.index("신도림"))
+        self.assertEqual(sorted((b[0], b[-1]) for b in branches), [("성수", "신설동"), ("신도림", "까치산")])
+
+    def test_busan_line_1_runs_from_dadaepo_beach_to_nopo(self):
+        (run,) = self.names("부산 1호선")
+        self.assertEqual((run[0], run[-1], len(run)), ("다대포해수욕장", "노포", 40))
+        self.assertLess(run.index("서면"), run.index("동래"))
+
+    def test_a_forked_line_has_two_runs_that_share_a_trunk(self):
+        main, branch = self.names("5호선")
+        self.assertEqual((main[0], main[-1], branch[0], branch[-1]), ("방화", "하남검단산", "방화", "마천"))
+        fork = main.index("강동")
+        self.assertEqual(main[:fork + 1], branch[:fork + 1])
+        self.assertFalse(set(main[fork + 1:]) & set(branch[fork + 1:]))
+        runs = self.names("1호선")
+        self.assertEqual({(r[0], r[-1]) for r in runs}, {("인천", "연천"), ("신창", "광운대"), ("서동탄", "의정부"), ("광명", "영등포")})
+        gyeongui = self.names("경의중앙선")
+        self.assertEqual([(r[0], r[-1]) for r in gyeongui], [("지평", "도라산"), ("서울역", "문산")])
+
+    def test_every_station_of_a_line_is_in_its_order(self):
+        for k, ln in enumerate(self.lines):
+            own = {i for i, s in enumerate(self.stations) if k in s["lines"]}
+            self.assertEqual({i for run in ln["order"] for i in run}, own, ln["name"])
+
+    def test_english_station_names_are_the_official_ones(self):
+        en = {s["name"]: s["name_en"] for s in self.stations}
+        for name, official in (("서울역", "Seoul Station"), ("강남", "Gangnam"), ("홍대입구", "Hongik Univ."),
+                               ("고속터미널", "Express Bus Terminal")):
+            self.assertEqual(en[name], official)
+        self.assertEqual([s["name_en"] for s in self.stations if s["name_en"][:1].islower()], [])
+
+    def test_a_ridership_row_names_its_source_and_period(self):
+        gangnam = next(s for s in self.stations if s["name"] == "강남")
+        (row,) = gangnam["by_line"]
+        self.assertEqual(self.doc["ridership"][row[4]]["source"], "seoul")
+        self.assertEqual(self.doc["periods"][row[3]]["from"][:4], "2025")
+        used = {self.doc["ridership"][r[4]]["source"] for s in self.stations for r in s["by_line"]}
+        self.assertEqual(used, {r["source"] for r in self.doc["ridership"]})
 
     def test_every_system_has_its_lines(self):
         self.assertEqual({s["id"]: len(s["lines"]) for s in self.doc["systems"]}, table.EXPECTED_LINES)

@@ -81,12 +81,15 @@ def most_common(values) -> str | None:
 
 
 def group_lines(relations: list[dict], ways: dict[int, dict], nodes: dict[int, dict]) -> list[dict]:
-    """Relations → lines: [{system, name, name_en, colour, operator, route, ref, wikidata, relations, ways, stops}].
+    """Relations → lines: [{system, name, name_en, colour, operator, route, ref, wikidata, relations, ways, stops,
+    routes}].
 
     Every relation of one line in one system lands in one line, whatever its direction or pattern; the same
     name in two systems (부산 1호선, 대구 1호선) stays two lines because the system is part of the key.
     `ways` are the line's distinct track ways ({id, railway, line}), those of its longest relation first;
-    `stops` its distinct stop nodes ({id, name, name_en, lon, lat}).
+    `stops` its distinct stop nodes ({id, name, name_en, lon, lat}); `routes` the stop node ids of each relation
+    in the order the relation lists them, which is the order its trains call (a relation with fewer than two
+    named stops gives none).
     """
     grouped: dict[tuple[str, str], list[dict]] = defaultdict(list)
     for rel in relations:
@@ -96,7 +99,7 @@ def group_lines(relations: list[dict], ways: dict[int, dict], nodes: dict[int, d
             grouped[(system_of(name), name)].append(rel)
     lines = []
     for (system, name), rels in sorted(grouped.items()):
-        way_ids, stop_ids, lengths = {}, {}, {}
+        way_ids, stop_ids, lengths, routes = {}, {}, {}, []
         for rel in rels:
             track = [ways[m["ref"]] for m in rel.get("members", [])
                      if m["type"] == "way" and m["ref"] in ways and m.get("role", "") in ("", "forward", "backward")]
@@ -109,11 +112,15 @@ def group_lines(relations: list[dict], ways: dict[int, dict], nodes: dict[int, d
         for rel in sorted(rels, key=lambda r: (-lengths[r["id"]][0], r["id"])):
             for way in lengths[rel["id"]][1]:
                 way_ids[way["id"]] = None
+            calls = []
             for m in rel.get("members", []):
                 if m["type"] == "node" and m.get("role", "").startswith("stop") and m["ref"] in nodes:
                     tags = nodes[m["ref"]].get("tags") or {}
                     if tags.get("name") and tags.get("railway") != "construction":
                         stop_ids[m["ref"]] = None
+                        calls.append(m["ref"])
+            if len(calls) >= 2:
+                routes.append({"relation": rel["id"], "stops": calls})
         longest = max(km for km, _ in lengths.values())
         if not way_ids or not stop_ids:
             continue
@@ -132,6 +139,7 @@ def group_lines(relations: list[dict], ways: dict[int, dict], nodes: dict[int, d
                       "line": [(round(p["lon"], 6), round(p["lat"], 6)) for p in ways[i]["geometry"]]} for i in way_ids],
             "stops": [{"id": i, "name": nodes[i]["tags"]["name"], "name_en": nodes[i]["tags"].get("name:en"),
                        "lon": round(nodes[i]["lon"], 6), "lat": round(nodes[i]["lat"], 6)} for i in stop_ids],
+            "routes": sorted(routes, key=lambda r: r["relation"]),
         })
     return lines
 

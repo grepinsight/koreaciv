@@ -10,6 +10,8 @@ final position and the ㅎ contractions do not occur in the names of the 229 uni
 
 from __future__ import annotations
 
+import re
+
 SIDO_EN = {
     "서울특별시": "Seoul", "부산광역시": "Busan", "대구광역시": "Daegu", "인천광역시": "Incheon", "광주광역시": "Gwangju",
     "대전광역시": "Daejeon", "울산광역시": "Ulsan", "세종특별자치시": "Sejong", "경기도": "Gyeonggi-do",
@@ -83,3 +85,11 @@ def unit_name_en(name: str) -> str:
 def place_name_en(name: str) -> str:
     """A name without its unit suffix (수원, 평창) in English."""
     return romanize(name).capitalize()
+
+
+_WORD_START = re.compile(r"(?<![a-z])[a-z]")
+
+
+def name_en(name: str) -> str:
+    """Any Korean name romanised with each word capitalised: 대흥 → Daeheung, 4.19민주묘지 → 4.19Minjumyoji."""
+    return _WORD_START.sub(lambda m: m.group().upper(), romanize(name))
