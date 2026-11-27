@@ -380,13 +380,18 @@ FIELDS = [
         lambda u: share(u["grdp"], u["population"])),
     Field("income", bi("Wage income", "근로소득"), "krw", bi("won per employee", "근로자 1인당 원"), "good",
           "nts_income", bi(
-        f"Average pay of employees who settled their {nts_income.YEAR} income tax (급여총계 ÷ 인원), by where they live "
-        f"(국세청, KOSIS {nts_income.ORG}/{nts_income.TABLE}). {_OURS.en} Employees only: the self-employed and people "
-        "without earned income are not in it, so this is not household income.",
-        f"{nts_income.YEAR}년 귀속 근로소득 연말정산을 신고한 근로자의 평균 급여(급여총계 ÷ 인원)이며 주소지 "
-        f"기준입니다(국세청, KOSIS {nts_income.ORG}/{nts_income.TABLE}). {_OURS.ko} 근로자만 집계하므로 자영업자와 "
-        "근로소득이 없는 사람은 빠져 있고 가구소득이 아닙니다."),
-        lambda u: share((u["income"] or {}).get("pay"), (u["income"] or {}).get("earners"))),
+        f"1인당 평균 총급여 {nts_income.YEAR}: the taxable pay (총급여, 과세대상근로소득) of employees whose income tax "
+        "was settled at year end, divided by everyone who settled, by where they live (국세청 근로소득 연말정산, KOSIS "
+        f"{nts_income.ORG}/{nts_income.TABLE}). {_OURS.en} Non-taxable allowances are left out, as in 국세청's own "
+        "average. Employees only: the self-employed and people without earned income are not in it, so this is not "
+        "household income. People who worked part of the year count with what they earned in it, which pulls the "
+        "average below a full year's pay.",
+        f"{nts_income.YEAR}년 귀속 1인당 평균 총급여입니다. 근로소득 연말정산 신고자의 총급여(과세대상근로소득)를 신고 "
+        f"인원으로 나눈 값이며 주소지 기준입니다(국세청 근로소득 연말정산, KOSIS {nts_income.ORG}/{nts_income.TABLE}). "
+        f"{_OURS.ko} 국세청이 발표하는 평균과 같이 비과세소득은 넣지 않았습니다. 근로자만 집계하므로 자영업자와 "
+        "근로소득이 없는 사람은 빠져 있고 가구소득이 아닙니다. 한 해의 일부만 일한 사람은 그 기간의 급여로 집계되어 "
+        "평균이 1년치 급여보다 낮게 나옵니다."),
+        lambda u: nts_income.average_pay(u["income"])),
     Field("bachelors", bi("Degrees", "대졸 이상"), "pct", bi("of people 15+", "15세 이상 인구 대비"), "good",
           "kosis_census", bi(
         f"Share of people aged 15 and over whose highest school is a four-year university or graduate school "

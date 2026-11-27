@@ -88,6 +88,21 @@ Rules for the copy itself:
   it back as `Member(class_id, level, id, parent, name)`, so a source names lower members by id instead of offering
   every possible code. `TableRequest(ptype="Y")` picks the period letter of a table published at several.
   `kosis_migration` uses all three; the sources written before them still join by name and can move over one by one.
+  `kosis.download_note()` caches the table's footnote (`cmmtInfo.do`), where an agency writes its definitions.
+* **One crosswalk for tables joined by code** (`pipeline/sources/_crosswalk.py`; used by `kosis_housing`,
+  `kdca_health`, `kosis_fiscal`, `hira_doctors`). Agencies number regions differently (Statistics Korea's census
+  codes, an older variant of them in the e-지방지표 tables, 질병관리청's serials, 건강보험심사평가원's opaque ids), so
+  `Crosswalk(members, bounds, scheme)` places every member of a table's region tree once and rows are then joined by
+  member id. Order: 전국, a 시도 and 전남광주통합특별시 by name; under a 시도, by Statistics Korea code when the table
+  declares `scheme=KOSTAT`, otherwise by name inside that 시도 (`ALIASES` holds spellings that differ: 부산 `진구`);
+  `수원시 권선구`, or a member below a unit, is a part of that unit; a 시군구 directly under the unified 시도 is the 광주
+  구 or 전남 시군 of the same name. Anything else has no unit: `fold` leaves it out and names it in `unplaced` when it
+  carries a value (the four 인천 구 of 2026-07 cut across 2025 구, so nothing is guessed). `fold(rows,
+  combine_parts=True)` sums the counts of parts into a unit that has no row of its own and reports a unit whose own
+  row differs from its parts; with `combine_parts=False` a published rate is never combined, and a unit with part
+  rows only gets no value. `edition` says which map the member list is on: `2025-12-31`, or the month of the latest
+  later name it shows (`LATER_MAP`). Each of these interims carries `map` = `{edition, later_names}` and `report` =
+  `{units_with_value, from_parts, parts_only, part_mismatch, unplaced, without_value}`.
 * **Parked modules.** A module named in `PARKED` (in `pipeline/sources/__init__.py` or `pipeline/build/__init__.py`) is
   not imported, run or checked. Take a name off the list when its module is ported.
 * The **`_world` interim** (made by `world`) holds: `grid`, `projection` (`MapProjection` kwargs: `min_x`, `max_y` in
@@ -134,6 +149,28 @@ Rules for the copy itself:
     `detail` (division and group numbers), `counties[geoid]` for all 229 units, `states[fips]` and `nation`, each
     `{code or "total": workers}`; a cell the census withholds is null. `states` are on the 2025-12-31 map. It is
     the only source of workers by industry: the panels' `jobs` and `employed`, and districts.json.
+  * `kosis_housing` (2025 census, map 2025-12-31): one object per table key (`homes` 101/DT_1JU1501, `old_homes`
+    101/DT_1JU1521, `vacant` 101/DT_1JU1512, `households` 101/DT_1JC1505, `tenure` 101/DT_1PE2502), each
+    `{counties[geoid], states[fips], nation, map, report}` with counts: `homes` `{total, detached, apartment, rowhouse,
+    multiplex, in_nonresidential}`; `old_homes` `{years_20_29, years_30_plus}`; `vacant` `{vacant, vacant_apartment}`;
+    `households` `{total, one_person}`; `tenure` `{total, owned, jeonse, monthly_deposit, monthly_no_deposit, sagulse,
+    free}` (20% sample). The tables list a 시 with 일반구 whole and by 구; the units add up to the national row exactly.
+  * `kdca_health` (지역사회건강조사 2025, map 2025-12-31): per indicator key (`smoking` 177/DT_H_SM, `obesity`
+    177/DT_H_OBE_OBE, `depression` 177/DT_H_MENTAL_DEPRESS, `drinking` 177/DT_117075_H_DR_HIGH_WH, `walking`
+    177/DT_H_EX_WALK) `{counties[geoid]: {respondents, rate, se, std_rate, std_se}, states, definition, summary, map,
+    report}`. Rates are percentages as published; `rate` is the crude rate (조율), `se` its standard error. `process`
+    stops when the table's footnote no longer contains the quoted `definition`, or the median standard error no
+    longer equals the one the descriptions cite (`Indicator.typical_se`).
+  * `kosis_fiscal` (재정자립도 2026, 101/DT_1YL20921; member list on the 2026-07 map, figures of the 2025 units):
+    `counties[geoid]` = `{rate, rate_old_headings}` in percent (`rate` is the series after the 2014 change of revenue
+    headings), `states`, `nation`, `no_budget` (`{"50110": "제주시", "50130": "서귀포시"}`: no value by design), `map`,
+    `report`.
+  * `hira_doctors` (354/DT_HIRA4T, 2026 Q2; member list on the 2026-02 map: 화성시's four 일반구):
+    `counties[geoid]` = `{doctors}` (의사 only, where they work; 13 cities are the sum of their 일반구), `states`,
+    `nation`, `as_of`, `map`, `report`.
+  * `nts_income`: `counties[geoid]`, `states[fips]` and `nation`, each `{earners, gross_pay, taxable_earners, pay}`:
+    `earners` everyone who settled (the 인원 of the 급여총계 row), `gross_pay` 급여총계 in won, `taxable_earners` and
+    `pay` the 인원 and 금액 (won) of the 과세대상근로소득(총급여) row. Average pay is `pay ÷ earners`.
   * `kosis_migration`: `year` (2025, the latest full year), `units` (the 229 geoids, kr_boundaries order), `matrix`
     (`matrix[i][j]` = people who moved from `units[i]` to `units[j]` in the year; the diagonal is moves inside the
     unit), `arrivals[geoid]` and `departures[geoid]` (the table's own totals for the unit, moves inside it included),
@@ -387,7 +424,8 @@ takes its value, unit, format, source and description from its column), from the
 {
   "vintage": "행정안전부 주민등록 인구통계, 2025-12",
   "groups": [{"id": "people", "name": "People"}, {"id": "prosperity", "name": "Prosperity"}, {"id": "knowledge", "name": "Knowledge"},
-             {"id": "life", "name": "Daily life"}, {"id": "faith", "name": "Faith"}, {"id": "politics", "name": "Politics"},
+             {"id": "life", "name": "Daily life"}, {"id": "housing", "name": "Housing"}, {"id": "health", "name": "Health"},
+             {"id": "shops", "name": "Shops"}, {"id": "faith", "name": "Faith"}, {"id": "politics", "name": "Politics"},
              {"id": "land", "name": "Land"}],
   "lenses": [{
     "id": "density", "group": "people", "name": "Population", "icon": "l-people", "emoji": "👥",
@@ -395,6 +433,7 @@ takes its value, unit, format, source and description from its column), from the
     "scale": "log|linear", "domain": [lo, hi], "ramp": ["#..", "..."], "higher_is": "good|bad|neutral",
     "source": "mois_population", "description": "...",
     "values": [number|null],       // per cell; null outside South Korea
+    "coverage": {"units": 227, "of": 229},   // lenses of a 시군구 column only: units with a value, out of all units
     "note": "..."                  // optional: a short caveat the legend always shows
   }]
 }
@@ -420,6 +459,10 @@ takes its value, unit, format, source and description from its column), from the
 | `vote_margin` | politics | `vote_margin` (Lee Jae-myung minus Kim Moon-soo) | pct, signed | symmetric around 0 |
 | `turnout` | politics | `turnout` | pct | percentile |
 | `forest`, `farmland`, `developed` | land | world.json `pct` | pct | percentile |
+| `apartments`, `one_person`, `vacant_homes`, `old_homes`, `home_owners` | housing | the column of the same name (2025 census shares) | pct | percentile |
+| `smoking`, `obesity`, `depression` | health | the column of the same name (지역사회건강조사 2025, crude rates) | pct | percentile; the note gives the 95% margin |
+| `doctors_per_1000` | health | `doctors_per_1000` (의사 where they work ÷ registered residents) | float, log | percentile |
+| `fiscal_independence` | prosperity | `fiscal_independence` (재정자립도 2026) | pct | percentile; no value on 제주's hexes (제주시 and 서귀포시 have no budget), which the note says |
 | `subway_distance` | life | not a column: km from the hex centre to the nearest transit.json station (`_transit` interim) | float, log | fixed `[0.5, 50]`; near is the bright end, and beyond 50 km (39% of hexes) is the darkest colour |
 | `academies`, `cafes`, `chicken`, `convenience`, `clinics` | shops | shops of that kind whose coordinates fall in the hex (`_shops` interim); the 시군구 columns of the same names hold the unit's count, `<kind>_per_1000` its rate | int, log | fixed `[1, the fullest hex]`; 0 where there is none |
 
@@ -547,13 +590,17 @@ One row per 시군구 (229, world.json `counties` order), **column-oriented**, b
 {
   "vintage": "행정안전부 주민등록 인구통계, 2025-12",
   "fields": [{"key": "population", "label": "Population", "format": "int", "unit": "people", "higher_is": "neutral",
-              "source": "mois_population", "description": "..."}],    // one entry per column, in column order
+              "source": "mois_population", "description": "...",
+              "coverage": {"units": 229, "of": 229}}],                // one entry per column, in column order
   "columns": ["geoid", "name", "state", "population", "land_km2", "density", "growth", "elderly", "children",
               "extinction_risk", "fertility", "foreign", "net_migration", "in_migration", "out_migration", "gdp", "gdp_per_capita", "income", "bachelors", "professionals",
               "farmers", "transit", "car", "long_commute", "religious", "buddhist", "protestant", "catholic", "religion",
               "vote_lee_jm", "vote_kim_ms", "vote_lee_js", "vote_margin", "turnout", "subway_stations", "subway_boardings",
               "academies", "academies_per_1000", "cafes", "cafes_per_1000", "chicken", "chicken_per_1000",
-              "convenience", "convenience_per_1000", "clinics", "clinics_per_1000", "forest",
+              "convenience", "convenience_per_1000", "clinics", "clinics_per_1000",
+              "apartments", "one_person", "vacant_homes", "old_homes", "home_owners", "jeonse", "monthly_rent",
+              "smoking", "obesity", "depression", "high_risk_drinking", "walking", "doctors", "doctors_per_1000",
+              "fiscal_independence", "forest",
               "farmland", "developed", "cbsa", "cell"],
   "rows": [["11110", "종로구", "서울", 137048, 23.9, 5730.1, ...]]
 }
@@ -576,7 +623,7 @@ means no data. Field descriptions name the table and year and are shown in the E
 | `net_migration` | (arrivals − departures) ÷ registered residents × 1,000, year 2025 (101/DT_1B26003_A02). Float, signed. Registered moves (전입신고) of one year, a flow and not a stock; a small 군 swings on a few hundred registrations (신안군 +102.8) | `kosis_migration` |
 | `in_migration`, `out_migration` | people who moved in from, or out to, another 시군구 in 2025 ÷ registered residents × 1,000. Moves inside the 시군구 are left out, so in − out = net | `kosis_migration` |
 | `gdp`, `gdp_per_capita` | GRDP 2023; ÷ registered residents | `kosis_grdp` |
-| `income` | 급여총계 ÷ 인원, employees by residence, 2023 (133/DT_133001N_4215) | `nts_income` |
+| `income` | 1인당 평균 총급여: 총급여 (과세대상근로소득) ÷ everyone who settled (the 인원 of the 급여총계 row), employees by residence, 2023 (133/DT_133001N_4215). 국세청's own average; 급여총계 ÷ 인원 would count non-taxable pay and read about 2% higher | `nts_income` |
 | `bachelors` | four-year university or graduate school ÷ people 15+ (101/DT_1PC2504) | `kosis_census` |
 | `professionals`, `farmers` | occupation group ÷ employed residents, 2026 H1 (101/DT_1ES3A31S) | `kosis_occupation` |
 | `transit`, `car` | bus, coach, subway, rail and 복합수단; car and truck ÷ commuters (101/DT_1PA2504) | `kosis_census` |
@@ -588,12 +635,26 @@ means no data. Field descriptions name the table and year and are shown in the E
 | `subway_boardings` | boardings a day at those stations ÷ registered residents (float; above 1 in office districts); stations without a file add nothing; null when no station has a figure | `seoul_subway_card` and the other ridership sources of transit.json |
 | `academies`, `cafes`, `chicken`, `convenience`, `clinics` | business locations of that kind whose coordinates fall in the unit's outline, 소상공인시장진흥공단 상가(상권)정보 2026-09 (the file's own 시군구 codes follow the 2026 map and are not used). A register, not a census of open shops | `sbiz_shops` |
 | `academies_per_1000`, `cafes_per_1000`, `chicken_per_1000`, `convenience_per_1000`, `clinics_per_1000` | that count ÷ registered residents × 1,000 (float). Residents are counted where registered, so resorts, garrison towns and office districts read high | `sbiz_shops` |
+| `apartments` | 아파트 ÷ 주택_계, 2025 (101/DT_1JU1501). A 주택 leaves out 오피스텔; a 다가구 house is one home | `kosis_housing` |
+| `one_person` | 1인 가구 ÷ 일반가구, 2025 (101/DT_1JC1505) | `kosis_housing` |
+| `vacant_homes` | 미거주 주택(빈집) (101/DT_1JU1512) ÷ 주택_계 (101/DT_1JU1501), 2025. Homes with no resident on 1 November: unsold new flats and second homes count, so resort 군 lead (평창군 27.0%) | `kosis_housing` |
+| `old_homes` | homes in the table's band 30년 이상 (101/DT_1JU1521) ÷ 주택_계, 2025. Age, not condition | `kosis_housing` |
+| `home_owners`, `jeonse`, `monthly_rent` | 자기집; 전세(월세없음); 보증금 있는 월세 + 보증금 없는 월세 + 사글세, each ÷ 일반가구, 2025, 20% sample (101/DT_1PE2502). The three do not add to 1: the rest is 무상 | `kosis_housing` |
+| `smoking`, `obesity`, `depression`, `high_risk_drinking`, `walking` | crude rate (조율) of the 2025 지역사회건강조사 ÷ 100 (177/DT_H_SM, DT_H_OBE_OBE, DT_H_MENTAL_DEPRESS, DT_117075_H_DR_HIGH_WH, DT_H_EX_WALK). About 900 adults per 시군구; the description quotes the survey's definition and its standard error (95% margin about ±1.8 to ±3.7 points). A city with 일반구 is the survey's own city row | `kdca_health` |
+| `doctors`, `doctors_per_1000` | 의사 working in the unit at the end of 2026-06 (354/DT_HIRA4T; no dentists or 한의사); ÷ registered residents × 1,000. Counted where they work: 종로구 18.2 | `hira_doctors` |
+| `fiscal_independence` | 재정자립도 2026 ÷ 100, original budget, after the 2014 change of revenue headings (101/DT_1YL20921). Null for 제주시 and 서귀포시, which have no budget (not the province's 31.07%) | `kosis_fiscal` |
 | `forest`, `farmland`, `developed` | mean of the hex shares over the unit's sample points; null when no sample hits | `modis_landcover` |
 | `cbsa` | cities.json id of its city (its 특별시 or 광역시, otherwise itself) | |
 | `cell` | the hex under the centre of its residents, or the nearest land hex of its 시도 | |
 
 `_county_points` (interim): `{"counties": {geoid: {"x", "y", "km2", "name"}}}`, the centre of each unit's residents in
 map units (the city banner rule) and its area. lenses.py places unsampled units by it and `check` tests it.
+
+**Coverage.** `fields[].coverage` is `{units, of}`: how many of the 229 units have a value in the column. A lens of a
+column carries the same object. `pipeline/build/county_living.py` (the housing, health, doctors and 재정자립도
+columns and lenses, defined once for both files) has `check(web_dir)`: a column of its own fails under 95% coverage
+unless the units without a value are exactly the ones declared absent by design (`ABSENT_BY_DESIGN`: 제주시 and
+서귀포시 for `fiscal_independence`); a share must lie between 0 and 1; a lens must carry its column's coverage.
 
 A census cell the sample withholds is restored when it is the only one missing from a row that adds up to its total
 (`kosis_census.restore_withheld`); two or more stay null.
