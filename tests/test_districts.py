@@ -118,6 +118,14 @@ class RuleTest(unittest.TestCase):
         rural = {**granary, "lq": 6.9, "share": 0.45}
         self.assertEqual(districts.badge_district([rural, lodging])["id"], "granary")
 
+    def test_a_city_is_named_by_the_speciality_with_the_highest_quotient(self):
+        # Steel at 14 times the national share and research labs at 5 times: steel names the place.
+        row = districts.city_row(city(100_000, C=20_000, c24=10_000, c70=5_000), NATION, True, False)
+        self.assertEqual([d["sub"] for d in row["districts"]], ["24", "70"])
+        self.assertEqual(districts.speciality(row), {"label": districts.BY_ID["industrial_zone"]["sub"]["24"], "lq": 14.29})
+        self.assertIsNone(districts.speciality(districts.city_row(city(100_000, C=40_000), NATION, True, False)))
+        self.assertIsNone(districts.speciality(None))
+
     def test_no_district_no_badge(self):
         d = districts.evaluate(city(100_000, C=20_000, K=3_000, O=3_000), NATION)
         self.assertEqual(d, [])
@@ -162,10 +170,38 @@ class CheckTest(unittest.TestCase):
         self.assertFalse([m for lv, m in self.run_check(self.doc({})) if lv == "FAIL"])
         self.assertFalse([m for lv, m in self.run_check(self.doc({"11110": {"emp": 100, "districts": []}})) if lv == "FAIL"])
 
+    def test_cities_json_carries_the_speciality_the_districts_name(self):
+        doc = self.doc({})
+        named = districts.speciality(doc["cities"]["A"])
+        self.assertEqual(named["label"]["en"], "Steel & primary metals")
+        for rows, wrong in (([{"id": "A", "speciality": named}, {"id": "B"}], False),
+                            ([{"id": "A"}], True), ([{"id": "A", "speciality": {**named, "lq": 1.0}}], True)):
+            with tempfile.TemporaryDirectory() as d:
+                (Path(d) / "districts.json").write_text(json.dumps(doc))
+                (Path(d) / "cities.json").write_text(json.dumps(rows))
+                fails = [m for lv, m in districts.check(Path(d)) if lv == "FAIL"]
+            self.assertEqual(any("speciality" in m for m in fails), wrong, fails)
+
     def test_badge_must_name_one_of_the_districts(self):
         doc = self.doc({})
         doc["cities"]["A"]["badge"]["district"] = "harbor"
         self.assertTrue(any("badge does not name" in m for lv, m in self.run_check(doc) if lv == "FAIL"))
+
+
+
+class BuiltSpecialityTest(unittest.TestCase):
+    """The starting-points strip names 신안 by its speciality, read from cities.json."""
+
+    def test_the_cities_a_reader_knows_are_named_by_what_they_make(self):
+        path = districts.WEB_DATA / "cities.json"
+        if not path.exists():
+            self.skipTest("web/data is not built")
+        named = {c["full"]: c.get("speciality") for c in json.loads(path.read_text())}
+        for full, en, ko in (("전라남도 신안군", "Quarrying & salt", "채석, 소금"), ("울산광역시", "Motor vehicles", "자동차"),
+                             ("경상북도 포항시", "Steel & primary metals", "철강, 1차 금속")):
+            self.assertEqual(named[full]["label"], {"en": en, "ko": ko}, full)
+            self.assertGreater(named[full]["lq"], districts.SPECIALTY_LQ, full)
+        self.assertTrue(any(v is None for v in named.values()), "a city without a named speciality has no such key")
 
 
 if __name__ == "__main__":

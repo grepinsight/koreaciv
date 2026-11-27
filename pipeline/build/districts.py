@@ -359,23 +359,40 @@ def city_row(rec: dict | None, nation: dict, wet: bool, capital: bool, farm: int
             "badge": badge_for(badge_district(dists), capital)}
 
 
+def city_rows(model, cities: list[dict], world: dict, data: dict, farms: dict) -> dict[str, dict | None]:
+    """districts.json `cities`: one entry per city of the model, from the census row that describes it whole.
+    `cities` are the cities.json rows (footprint, cell, capital)."""
+    nation, nat_farm = data["nation"], farm_workers(farms["nation"])
+    by_id = {c["id"]: c for c in cities}
+    wet = coastal_cities(cities, world)
+    out: dict[str, dict | None] = {}
+    for c in model:
+        level = "states" if c.whole_sido else "counties"
+        key = c.state_fips if c.whole_sido else c.id
+        out[c.id] = city_row(data[level].get(key), nation, c.id in wet, bool(by_id.get(c.id, {}).get("capital")),
+                             farm_workers(farms[level].get(key)), nat_farm)
+    return out
+
+
+def speciality(row: dict | None) -> dict | None:
+    """{label, lq} of a city entry's strongest named speciality: among its districts, the `sub` with the highest
+    location quotient, under the name the catalogue gives it. None when no district names one."""
+    named = [d for d in (row or {}).get("districts", []) if d["sub"] is not None and d["sub_lq"] is not None]
+    if not named:
+        return None
+    best = max(named, key=lambda d: d["sub_lq"])
+    return {"label": BY_ID[best["id"]]["sub"][best["sub"]], "lq": best["sub_lq"]}
+
+
 def build() -> None:
     payload = load_interim_payload("kosis_economic_census")
     data = payload["data"]
     nation = data["nation"]
     bounds = load_interim("kr_boundaries")
     cities = json.loads((WEB_DATA / "cities.json").read_text())
-    by_id = {c["id"]: c for c in cities}
-    wet = coastal_cities(cities, load_interim("_world"))
     farms = load_interim("kosis_farm")
     nat_farm = farm_workers(farms["nation"])
-
-    out_cities: dict[str, dict | None] = {}
-    for c in cities_of(bounds):
-        level = "states" if c.whole_sido else "counties"
-        key = c.state_fips if c.whole_sido else c.id
-        out_cities[c.id] = city_row(data[level].get(key), nation, c.id in wet, bool(by_id.get(c.id, {}).get("capital")),
-                                    farm_workers(farms[level].get(key)), nat_farm)
+    out_cities = city_rows(cities_of(bounds), cities, load_interim("_world"), data, farms)
 
     out_counties = {}
     for geoid, rec in sorted(data["counties"].items()):
@@ -506,8 +523,23 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
     for geoid, row in (doc["counties"] or {}).items():
         if not isinstance(row, dict) or not isinstance(row.get("districts"), list):
             bad(f"시군구 {geoid}: needs a districts list (empty when none passes)")
+    cities_path = Path(web_dir) / "cities.json"
+    n_named = None
+    if cities_path.exists():
+        rows = json.loads(cities_path.read_text())
+        n_named = 0
+        for c in rows if isinstance(rows, list) else []:
+            if c.get("id") not in cities:
+                continue
+            expected = speciality(cities[c["id"]])
+            n_named += expected is not None
+            if c.get("speciality") != expected:
+                bad(f"city {c['id']}: cities.json speciality {c.get('speciality')!r} is not its strongest named "
+                    f"speciality here ({expected!r})")
     if any(lv == "FAIL" for lv, _ in out):
         return out[:50]
+    if n_named is not None:
+        out.append(("PASS", f"cities.json: {n_named} cities carry the speciality their districts name"))
     out.append(("PASS", f"districts.json: {len(cities)} cities ({n_null} without jobs data), {n_badge} with a city "
                         f"type, {len(doc['counties'])} 시군구"))
     out.append(("NOTE", "districts.json: cities per district: " + ", ".join(f"{k} {v}" for k, v in counts.items())))

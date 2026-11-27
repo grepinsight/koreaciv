@@ -23,6 +23,7 @@ from .core.text import LANGS, banned_in, is_bi
 
 TEXT: dict[str, list[str]] = {
     "build.json": ["changelog[].sections[].title", "changelog[].sections[].items[]"],
+    "cities.json": ["[].speciality.label"],
     "citizens.json": ["groups.*[].label", "groups.*[].lines", "rows.*", "rule.text", "vintage.*"],
     "counties.json": ["fields[].label", "fields[].unit", "fields[].description", "vintage"],
     "districts.json": [

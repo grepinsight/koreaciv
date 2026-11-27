@@ -319,6 +319,14 @@ def build() -> None:
         c["footprint_residents"] = [hex_residents[cell] for cell in c["footprint"]]
         del c["state_fips"]
     add_ranks(cities)
+    # The name of what each city does most unlike the rest of the country, so a caller need not load districts.json.
+    from . import districts  # here, not at the top: districts imports world, and world imports this module
+
+    rows = districts.city_rows(model, cities, world, jobs, farm)
+    for c in cities:
+        named = districts.speciality(rows[c["id"]])
+        if named:
+            c["speciality"] = named
 
     by_area = [c.full for c in model if where[c.id][2] == "area"]
     print(f"    {len(cities)} cities: {sum(c.whole_sido for c in model)} whole 시도, "
