@@ -6,7 +6,8 @@ the admin table is by code: a 일반구 row (수원시 장안구) is added to it
 replaced before the 2025-12-31 map (RECODED) counts under today's code.
 
 MONTH is the population every panel shows. SERIES_YEARS are the Decembers of the population series;
-growth compares two of them (see build/growth.py).
+growth compares two of them (see build/growth.py). MONTH is also fetched in five-year bands (`five_year`):
+ages 65 and over, and women aged 20 to 39, do not fall on ten-year band edges.
 """
 
 from __future__ import annotations
@@ -28,6 +29,8 @@ MONTH = (2025, 12)  # the month of the boundary map the pipeline is built on
 SERIES_YEARS = [2020, 2021, 2022, 2023, 2024, 2025]
 AGE_BANDS = ["0-9", "10-19", "20-29", "30-39", "40-49", "50-59", "60-69", "70-79", "80-89", "90-99", "100+"]
 BAND_WIDTH = 10
+FINE_WIDTH = 5
+FINE_BANDS = [f"{a}-{a + 4}" for a in range(0, 100, 5)] + ["100+"]
 
 # Codes that changed before the 2025-12-31 map. A whole 시도 was renumbered twice (강원 42 → 51 in June 2023,
 # 전북 45 → 52 in January 2024) and 군위군 moved from 경북 to 대구 in July 2023. Old rows count under the new code,
@@ -40,17 +43,18 @@ BRANCH_OFFICE = "출장소"
 _CODE = re.compile(r"^(.*?)\s*\((\d{10})\)\s*$")
 
 
-def form_body(year: int, month: int) -> bytes:
+def form_body(year: int, month: int, width: int = BAND_WIDTH) -> bytes:
     ym = {"searchYearStart": year, "searchMonthStart": f"{month:02d}", "searchYearEnd": year, "searchMonthEnd": f"{month:02d}"}
     return urllib.parse.urlencode({
         "sltOrgType": "1", "sltOrgLvl1": "A", "sltOrgLvl2": "", "gender": "gender", "sum": "sum", "sltUndefType": "",
-        **ym, "sltOrderType": "1", "sltOrderValue": "ASC", "sltArgTypes": str(BAND_WIDTH), "sltArgTypeA": "0",
+        **ym, "sltOrderType": "1", "sltOrderValue": "ASC", "sltArgTypes": str(width), "sltArgTypeA": "0",
         "sltArgTypeB": "100", "category": "month",
     }).encode()
 
 
-def file_name(level: int, year: int, month: int) -> str:
-    return f"age_{'sgg' if level == SGG else 'dong'}_{year}{month:02d}.csv"
+def file_name(level: int, year: int, month: int, width: int = BAND_WIDTH) -> str:
+    fine = "" if width == BAND_WIDTH else f"_{width}yr"
+    return f"age_{'sgg' if level == SGG else 'dong'}_{year}{month:02d}{fine}.csv"
 
 
 def current_code(code5: str) -> str:
@@ -59,11 +63,11 @@ def current_code(code5: str) -> str:
     return RECODED_SIDO.get(code5[:2], code5[:2]) + code5[2:]
 
 
-def parse_rows(raw: bytes) -> list[dict]:
-    """One dict per row: code (10 digits), name, total, male, female, age, age_male, age_female (lists by AGE_BANDS)."""
+def parse_rows(raw: bytes, bands: list[str] = AGE_BANDS) -> list[dict]:
+    """One dict per row: code (10 digits), name, total, male, female, age, age_male, age_female (lists by `bands`)."""
     lines = list(csv.reader(io.StringIO(raw.decode(ENCODING))))
     header = lines[0]
-    n = len(AGE_BANDS)
+    n = len(bands)
     if len(header) != 1 + 3 * (2 + n) or not header[1].endswith("_계_총인구수"):
         raise ValueError(f"population CSV has an unexpected header ({len(header)} columns, starts {header[:3]})")
     out = []
@@ -110,8 +114,9 @@ def sum_to_units(rows: list[dict], counties: list[dict]) -> tuple[dict[str, dict
         if geoid is None:
             unmatched.append(f"{r['name']} ({r['code']})")
             continue
-        u = units.setdefault(geoid, {"total": 0, "male": 0, "female": 0, "age": [0] * len(AGE_BANDS),
-                                     "age_male": [0] * len(AGE_BANDS), "age_female": [0] * len(AGE_BANDS)})
+        n = len(r["age"])
+        u = units.setdefault(geoid, {"total": 0, "male": 0, "female": 0, "age": [0] * n,
+                                     "age_male": [0] * n, "age_female": [0] * n})
         for k in ("total", "male", "female"):
             u[k] += r[k]
         for k in ("age", "age_male", "age_female"):
@@ -165,6 +170,9 @@ class MoisPopulation(Source):
                 URL.format(level=level), file_name(level, y, m), force=force, headers={"Referer": REFERER},
                 data=form_body(y, m), extra={"form": form_body(y, m).decode()},
             )
+        body = form_body(*MONTH, FINE_WIDTH)
+        self.download(URL.format(level=SGG), file_name(SGG, *MONTH, FINE_WIDTH), force=force,
+                      headers={"Referer": REFERER}, data=body, extra={"form": body.decode()})
 
     def process(self):
         bounds = load_interim("kr_boundaries")
@@ -197,6 +205,18 @@ class MoisPopulation(Source):
             for g in geoids:
                 series[g].append(units[g]["total"] if g in units else None)
 
+        fine_rows = parse_rows((self.raw_dir / file_name(SGG, *MONTH, FINE_WIDTH)).read_bytes(), FINE_BANDS)
+        fine, _ = sum_to_units(fine_rows, bounds["counties"])
+        off = [f"{names[g]} ({g})" for g in geoids if g not in fine or fine[g]["total"] != counties.get(g, {}).get("total")]
+        print(f"    five-year bands: {len(fine)} of {len(geoids)} units"
+              + (f"; totals differ from the ten-year file for {', '.join(off)}" if off else ", totals equal the ten-year file"))
+        five_year = {
+            "bands": FINE_BANDS,
+            "counties": {g: {"age": u["age"], "age_female": u["age_female"]} for g, u in fine.items()},
+            "nation": {k: [sum(r[k][i] for r in fine_rows if is_sido(r["code"])) for i in range(len(FINE_BANDS))]
+                       for k in ("age", "age_female")},
+        }
+
         dong_rows = parse_rows((self.raw_dir / file_name(DONG, *MONTH)).read_bytes())
         dongs, leftover = dong_totals(dong_rows, {d["code"] for d in bounds["dongs"]})
         line = f"    행정동: {len(dongs)} of {len(bounds['dongs'])} matched by code, {sum(dongs.values()):,} residents"
@@ -206,7 +226,7 @@ class MoisPopulation(Source):
 
         return {
             "vintage": f"행정안전부 주민등록 인구통계, {MONTH[0]}-{MONTH[1]:02d}",
-            "_files": [file_name(*f) for f in self._files()],
+            "_files": [file_name(*f) for f in self._files()] + [file_name(SGG, *MONTH, FINE_WIDTH)],
             "month": f"{MONTH[0]}-{MONTH[1]:02d}", "year": MONTH[0],
             "age_bands": AGE_BANDS,
             "counties": counties,
@@ -214,4 +234,5 @@ class MoisPopulation(Source):
             "nation": sum(s["total"] for s in states.values()),
             "series": {"years": SERIES_YEARS, "month": 12, "counties": series},
             "dongs": dongs,
+            "five_year": five_year,
         }
