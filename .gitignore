@@ -9,3 +9,6 @@ __pycache__/
 out/
 dist/
 web/data/build.json
+.env
+.env.*
+!.env.example
