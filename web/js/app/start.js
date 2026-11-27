@@ -7,6 +7,7 @@ import { esc, compact, int } from "../format.js";
 import { icon, glyph } from "../ui/icon.js";
 import { formatLensValue } from "../ui/lenses.js";
 import { t, getLang, onLangChange } from "../i18n.js";
+import { countyLine, placeName } from "../place.js";
 import { computeStories } from "./stories.js";
 
 export const STORAGE_KEY = "koreaciv.start";
@@ -38,16 +39,9 @@ export function initStart(app, { linked = false } = {}) {
   // must not colour the map under the line about a national park, nor the arcs stay over the line about an election.
   const lent = { lens: null, migration: false };
 
-  const stateOf = (c) => (states || world.states || []).find((s) => s.fips === c.state_fips);
-  // "대구 군위군" in Korean; the romanized name in English, with its 시도 when several 시군구 share the name (six
-  // are called 중구).
-  const countyName = (index) => {
-    const c = world.counties[index];
-    if (getLang() !== "en") return `${stateOf(c)?.abbr ?? ""} ${c.name}`.trim();
-    const shared = world.counties.filter((x) => x.name === c.name).length > 1;
-    return shared && stateOf(c)?.name_en ? `${c.name_en || c.name}, ${stateOf(c).name_en}` : c.name_en || c.name;
-  };
-  const placeName = (p) => (getLang() === "en" ? p.name_en || p.name : p.short || p.name);
+  const countyName = (index) => countyLine(world.counties[index]);
+  // A national park or a museum has a short Korean name for a sentence; cities and English use the place's name.
+  const shortName = (p) => (getLang() === "ko" && p.short ? p.short : placeName(p));
   const lensNumber = (lens, v) => {
     if (lens.id === "vote_margin") return `${v >= 0 ? "+" : "−"}${formatLensValue(lens, Math.abs(v))}`;
     return lens.format === "float" ? v.toFixed(2) : formatLensValue(lens, v);
@@ -63,20 +57,20 @@ export function initStart(app, { linked = false } = {}) {
     }
     if (s.kind === "rate") {
       const a = countyName(s.a.county);
-      return { ic: glyph(s.lens, 15), text: t("start.shops", { lens: s.lens.name, unit: s.unit, a, av: s.a.v.toFixed(1), nv: s.national.toFixed(1) }), tip: t("start.tip_rate", { lens: s.lens.name, a }) };
+      return { ic: glyph(s.lens, 15), text: t("start.shops", { lens: s.lens.name, a, av: s.a.v.toFixed(1), nv: s.national.toFixed(1) }), tip: t("start.tip_rate", { lens: s.lens.name, a }) };
     }
     if (s.kind === "city") {
-      const a = placeName(s.city);
+      const a = shortName(s.city);
       return { ic: icon("pop", "🏙️", { size: 15 }), text: t("start.specialty", { a, industry: inSentence(s.label || industry(s.industry)), lq: int(Math.round(s.lq)) }), tip: t("start.tip_city", { a }) };
     }
     if (s.kind === "flow") {
-      const p = { a: placeName(s.a), b: placeName(s.b) };
+      const p = { a: shortName(s.a), b: shortName(s.b) };
       return { ic: icon("l-net_migration", "🧳", { size: 15 }), text: t("flows.story", { ...p, n: int(s.count), back: int(s.back), year: s.year }), tip: t("flows.story_tip", p) };
     }
-    const a = placeName(s.a);
+    const a = shortName(s.a);
     return {
       ic: icon("pedia", "🏛️", { size: 15 }),
-      text: t("start.wonder", { a, av: compact(s.a.metrics.visits), b: placeName(s.b), bv: compact(s.b.metrics.visits), year: s.year ?? "" }),
+      text: t("start.wonder", { a, av: compact(s.a.metrics.visits), b: shortName(s.b), bv: compact(s.b.metrics.visits), year: s.year ?? "" }),
       tip: t("start.tip_wonder", { a }),
     };
   }
