@@ -110,6 +110,6 @@ export default {
     sort_count: "이동 인원 순",
     sort_pair_net: "차이 순",
     story: "{year}년 도시 간 이동 1위: {a} → {b} {n}명, 반대 방향 {back}명",
-    story_tip: "인구 이동 곡선을 켜고 두 도시를 함께 보여 줘요.",
+    story_tip: "인구 이동 곡선을 켜고 {a}, {b} 두 도시를 함께 보여 줘요.",
   },
 };
