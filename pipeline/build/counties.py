@@ -218,9 +218,11 @@ def _migration_fields() -> list[Field]:
     return [
         Field("net_migration", bi("Net migration", "순이동률"), "float", _PER_1000, "neutral", "kosis_migration", bi(
             f"People who moved in from another 시군구 minus people who moved out to one in {year}, per 1,000 "
-            f"registered residents ({_POP.en}). {_MOVES.en} {_OURS.en} Positive: more arrived than left.",
+            f"registered residents ({_POP.en}). {_MOVES.en} {_OURS.en} Positive: more arrived than left. In a small "
+            "군 a few hundred registrations move the rate.",
             f"{year}년에 다른 시군구에서 전입한 사람에서 다른 시군구로 전출한 사람을 뺀 값을 주민등록인구 1,000명당으로 "
-            f"나타냈습니다({_POP.ko}). {_MOVES.ko} {_OURS.ko} 양수면 떠난 사람보다 들어온 사람이 많은 곳입니다."),
+            f"나타냈습니다({_POP.ko}). {_MOVES.ko} {_OURS.ko} 양수면 떠난 사람보다 들어온 사람이 많은 곳입니다. 작은 "
+            "군에서는 전입신고 수백 건으로도 값이 크게 달라집니다."),
             lambda u: per_1000(u, 1, -1)),
         Field("in_migration", bi("Arrivals", "전입률"), "float", _PER_1000, "neutral", "kosis_migration", bi(
             f"People who moved in from another 시군구 in {year}, per 1,000 registered residents ({_POP.en}). Moves "

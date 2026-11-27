@@ -13,6 +13,8 @@ Member ids are the 행정안전부 5-digit codes the map uses (41110 수원시; 
 units are joined by code. The table also lists codes of other maps, which `Crosswalk` places:
 
 * a unit renamed, merged or moved before the 2025-12-31 map is counted in its successor (SUCCESSOR);
+* an 일반구 code (41111 수원시 장안구) is counted in its 시. The table lists such a 시 as one member today, so
+  no row needs this, but the admin table knows the codes and a later edition may list them;
 * a 시군구 of 전남광주통합특별시 (2026-07 map, codes 12xxx) is its 광주 or 전남 unit of the same name;
 * any other code that carries movers has no unit here and is reported (`unplaced`), never dropped
   silently: the four 인천 구 created in 2026 cut across 2025 구.
@@ -59,14 +61,18 @@ class Crosswalk:
 
     units: set[str]
     names: dict[str, str]                                   # every 시군구 member code → its name
+    parts: dict[str, str] = field(default_factory=dict)     # 일반구 code → the geoid of its 시
     unified: dict[str, str] = field(default_factory=dict)   # 12xxx → geoid
     folded: dict[str, int] = field(default_factory=dict)
     unplaced: dict[str, int] = field(default_factory=dict)
 
     @classmethod
-    def from_tree(cls, members: list[kosis.Member], units: set[str]) -> "Crosswalk":
-        """`members`: the tree of one region classification. A member of the unified 시도 takes the unit of
-        the same name in the 시도 it came from: its 구 were 광주's, its 시 and 군 전남's."""
+    def from_tree(cls, members: list[kosis.Member], counties: list[dict]) -> "Crosswalk":
+        """`members`: the tree of one region classification; `counties`: the admin table's units. A member
+        of the unified 시도 takes the unit of the same name in the 시도 it came from: its 구 were 광주's, its
+        시 and 군 전남's."""
+        units = {c["geoid"] for c in counties}
+        parts = {m["code"]: c["geoid"] for c in counties for m in c.get("sgg", ()) if m["code"] != c["geoid"]}
         level2 = [m for m in members if m.level == UNIT_LEVEL]
         by_parent_name = {(m.parent, kosis.squash(m.name)): m.id for m in level2}
         unified = {}
@@ -75,12 +81,12 @@ class Crosswalk:
             old = by_parent_name.get((GWANGJU if name.endswith("구") else JEONNAM, name))
             if m.parent == UNIFIED_SIDO and old in units:
                 unified[m.id] = old
-        return cls(units=units, names={m.id: kosis.squash(m.name) for m in level2}, unified=unified)
+        return cls(units=units, names={m.id: kosis.squash(m.name) for m in level2}, parts=parts, unified=unified)
 
     def place(self, code: str) -> str | None:
         if code in self.units:
             return code
-        target = SUCCESSOR.get(code) or self.unified.get(code)
+        target = SUCCESSOR.get(code) or self.parts.get(code) or self.unified.get(code)
         return target if target in self.units else None
 
     def tally(self, code: str, movers: int) -> None:
@@ -210,7 +216,7 @@ class KosisMigration(Source):
         def cells(name: str):
             return read_cells(kosis.parse_csv((self.raw_dir / name).read_bytes()))
 
-        walk = Crosswalk.from_tree(members, set(order))
+        walk = Crosswalk.from_tree(members, bounds["counties"])
         year_cells = cells(MATRIX_FILE)
         year = fold_matrix(year_cells, walk, order)
         listed = {m.id for m in members if m.level == UNIT_LEVEL}
@@ -234,7 +240,7 @@ class KosisMigration(Source):
                 print(f"    {what}: " + ", ".join(f"{k} ({n:,})" for k, n in report[what].items()))
         print(f"    movers kept {kept:,} of {year.nation:,} published (difference {report['difference']:+,})")
 
-        series_walk = Crosswalk.from_tree(members, set(order))
+        series_walk = Crosswalk.from_tree(members, bounds["counties"])
         arr_series, arr_nation = fold_series(cells(ARRIVALS_FILE), series_walk, order, 1)
         dep_series, dep_nation = fold_series(cells(DEPARTURES_FILE), series_walk, order, 0)
         if arr_nation != dep_nation:
