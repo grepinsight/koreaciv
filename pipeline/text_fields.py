@@ -49,6 +49,7 @@ TEXT: dict[str, list[str]] = {
         "items[].source_note", "vintage.*",
     ],
     "sources.json": ["[].title", "[].license", "[].description", "[].used_for[]", "[].vintage"],
+    "sources_index.json": ["[].title", "[].vintage"],
     "states.json": ["[].energy.note"],
     "transit.json": ["vintage.*", "rules.*", "notes[]", "kinds[].name", "periods[].label", "ridership[].name"],
     "wonders.json": ["notes", "rules[].name", "rules[].text", "vintage.*"],
@@ -97,6 +98,7 @@ NEUTRAL: dict[str, list[str]] = {
     ],
     "sources.json": ["[].id", "[].publisher", "[].homepage", "[].files[].file", "[].files[].url", "[].files[].retrieved",
                      "[].files[].sha256", "[].files[].partial"],
+    "sources_index.json": ["[].id", "[].publisher"],
     "states.json": ["[].fips", "[].abbr", "[].name", "[].name_en", "[].energy.unit"],
     "transit.json": [
         "sources[]", "kinds[].id", "periods[].from", "periods[].to", "systems[].id", "systems[].name", "systems[].name_en",

@@ -40,6 +40,7 @@ covers every string in every data file:
 | `nation.json` | `vintage`, `gdp_vintage`, `jobs_vintage`, `farm_vintage`, `yields[].label`, `yields[].description`, `yield_parts.note`, `industries.*`, `gdp_industries.*`, `rules.*` | `yields[].key`, `yields[].icon`, `yields[].emoji`, `yields[].color`, `yields[].unit`, `yields[].gdp_industries[]`, `yield_parts.unassigned[]` |
 | `resources.json` | `notes`, `summary.note`, `types[].name`, `types[].description`, `items[].name`, `items[].detail`, `items[].source_note`, `vintage.*` | `sources[]`, `types[].id`, `types[].category`, `types[].emoji`, `types[].icon`, `types[].color`, `types[].unit`, `types[].source`, `items[].type`, `items[].county`, `items[].cbsa`, `items[].state`, `items[].place`, `summary.national.*.unit`, `summary.states.*.*.unit` |
 | `sources.json` | `[].title`, `[].license`, `[].description`, `[].used_for[]`, `[].vintage` | `[].id`, `[].publisher`, `[].homepage`, `[].files[].file`, `[].files[].url`, `[].files[].retrieved`, `[].files[].sha256`, `[].files[].partial` |
+| `sources_index.json` | `[].title`, `[].vintage` | `[].id`, `[].publisher` |
 | `states.json` | `[].energy.note` | `[].fips`, `[].abbr`, `[].name`, `[].name_en`, `[].energy.unit` |
 | `transit.json` | `vintage.*`, `rules.*`, `notes[]`, `kinds[].name`, `periods[].label`, `ridership[].name` | `sources[]`, `kinds[].id`, `periods[].from`, `periods[].to`, `systems[].id`, `systems[].name`, `systems[].name_en`, `lines[].id`, `lines[].name`, `lines[].name_en`, `lines[].full`, `lines[].color`, `lines[].kind`, `lines[].operator`, `lines[].yearly_rows[]`, `stations[].id`, `stations[].name`, `stations[].name_en`, `stations[].county`, `stations[].cbsa`, `stations[].state`, `stations[].place`, `ridership[].source`, `ridership[].cite`, `ridership[].unmatched[].line`, `ridership[].unmatched[].station`, `missing_stations[].line`, `missing_stations[].name` |
 | `wonders.json` | `notes`, `rules[].name`, `rules[].text`, `vintage.*` | `sources[]`, `rules[].id`, `rules[].kind`, `wonders[].id`, `wonders[].name`, `wonders[].short`, `wonders[].name_en`, `wonders[].kind`, `wonders[].rule`, `wonders[].ref`, `wonders[].county`, `wonders[].cbsa`, `wonders[].state`, `wonders[].place`, `wonders[].metrics.school_kind`, `unplaced.*[].name`, `capped.*[]` |
@@ -1326,6 +1327,20 @@ own name, with its English name in brackets where it has one). `license` records
 KOSIS tables carry the KOSIS terms of use (통계정보 이용지침), not a KOGL type.
 `files` lists only files the latest `process()` used (`_files`), or every manifest entry if the source didn't say. A file
 saved by `download_prefix()` has a `partial` note in the manifest, and its `sha256`/`bytes` describe the saved part.
+
+The whole catalogue is 131 kB (32 kB with gzip -9), and only the Almanac's sources page reads `homepage`, `license`,
+`description`, `used_for` and `files`. It is the detail file: fetch it when that page opens.
+
+### sources_index.json (first screen)
+
+`[{id, title, publisher, vintage}]`: the same rows in the same order as sources.json, cut down to what a legend's
+source line, a panel's source note and the advisors' source titles read. 21 kB (5 kB with gzip -9). Written by
+`catalog.py` with the catalogue; `check` fails when a row differs from the catalogue's.
+
+Front end, one step: load `sources_index.json` where the start files load `sources.json` today (every reader of
+`app.data.sources` on the first screen uses only `id`, `title`, `publisher` and `vintage`), and have the Almanac's
+sources page call `app.loadData("sources")` for the catalogue. sources.json keeps its name and form, so nothing
+breaks before the switch.
 
 ## Browser module boundaries (web/js)
 
