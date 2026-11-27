@@ -11,10 +11,16 @@
 //                                                         when state.cityBadges has one: the City View extension
 //                                                         fills it from districts.json once the map is zoomed in)
 //
-// De-cluttering: the selected and hovered cities go first, then cities by population, down to a population floor
-// that falls with zoom and a count budget that scales with the screen area. Only the biggest few cities in view
-// (plus the selected and hovered ones) get the yield tier. Plates keep a margin from each other, so they never sit
-// edge to edge. state.bannerFocus fades every other banner (see drawBanners).
+// De-cluttering: the selected city goes first, then cities by population. A city gets a plate when
+//   1. its population passes the floor for the zoom (popFloor), or a quarter of it when no city with a plate lies
+//      within SEP_ISOLATED px, so a region without a large city still shows its largest one;
+//   2. no city with a plate lies within SEP px of it, so a metropolitan area shows its biggest cities and not a
+//      wall of plates; and
+//   3. its plate fits beside the plates already placed: above the city, or, zoomed out, to its left, right or
+//      below, joined to it by a short leader. That is what lets 인천 stand beside 서울 and 창원 beside 부산.
+// A count budget scales with the screen area. Only the biggest few cities in view (plus the selected and hovered
+// ones) get the yield tier. Plates keep a margin from each other, so they never sit edge to edge.
+// state.bannerFocus fades every other banner (see drawBanners).
 //
 // Each banner is painted once into an offscreen sprite (per city, layout, selection and device scale) and then
 // blitted, so panning costs one drawImage per banner.
@@ -49,6 +55,15 @@ const GROWTH_FAST = 0.05; // ...and at or over this as fast (a double chevron)
 const TIER_MAX = 7; // yield tiers for at most this many cities in view (plus the selected and hovered ones)...
 const TIER_AREA = 250000; // ...and one per this many square px of screen, so a laptop gets about five
 const GAP_X = 5, GAP_Y = 4; // collision margin on each side, so placed plates stay 10px / 8px apart
+// Spacing between two cities that both carry a plate: 25 km, or 34 px once the map is zoomed in past that, so the
+// rule thins the national view and lets go close up. 서울 to 인천 is 28 km, so 인천 always keeps its plate.
+const SEP_KM = 25, SEP = 34;
+// ...and how far from every plate a city under the floor must be to get one: 52 km, at most 70 px.
+const SEP_ISOLATED_KM = 52, SEP_ISOLATED = 70;
+const KM_PER_UNIT = 0.12; // pipeline/core/geo.py: one map unit is 0.12 km
+const ISOLATED_SHARE = 0.25; // such a city still needs this share of the floor
+const SIDE_FAR = 12;
+const SIDE_MAX_RPX = 24; // plates move beside or below their city only while cities are dots or small tiles
 const EDGE = 8; // plates of on-screen cities stay this far inside the screen edges
 const FOCUS_FADE = 0.35; // alpha of the other banners while state.bannerFocus is set
 
@@ -353,18 +368,20 @@ function paintBanner(ctx, ox, oy, W, m, L, col, { selected, showYields, ptr = nu
     ctx.restore();
   }
 
-  // pointer down to the city
-  const pcx = ox + (ptr == null ? W / 2 : ptr);
-  ctx.beginPath();
-  ctx.moveTo(pcx - 4.5, bottom - 1);
-  ctx.lineTo(pcx + 4.5, bottom - 1);
-  ctx.lineTo(pcx, bottom + POINTER);
-  ctx.closePath();
-  ctx.fillStyle = vGrad(ctx, bottom - 1, bottom + POINTER, [metal[1], metal[2]]);
-  ctx.fill();
-  ctx.lineWidth = 0.8;
-  ctx.strokeStyle = INK;
-  ctx.stroke();
+  // pointer down to the city (a plate beside or below its city has a leader instead, drawn by drawBanners)
+  if (ptr !== false) {
+    const pcx = ox + (ptr == null ? W / 2 : ptr);
+    ctx.beginPath();
+    ctx.moveTo(pcx - 4.5, bottom - 1);
+    ctx.lineTo(pcx + 4.5, bottom - 1);
+    ctx.lineTo(pcx, bottom + POINTER);
+    ctx.closePath();
+    ctx.fillStyle = vGrad(ctx, bottom - 1, bottom + POINTER, [metal[1], metal[2]]);
+    ctx.fill();
+    ctx.lineWidth = 0.8;
+    ctx.strokeStyle = INK;
+    ctx.stroke();
+  }
 
   // lower tier: yield row, tucked under the plate
   if (tierH) {
@@ -564,11 +581,34 @@ function badgeFor(badges, city) {
   return { label: b.label, color: b.color, rgb };
 }
 
-/** Population floor for a hex radius in screen px: national view shows the big metros, close zoom everything. */
-// The smallest city that gets a banner at each zoom. Tuned to Korea's city sizes: about a dozen cities pass a
-// million, so the national view (Rpx under 5) shows those.
-function popFloor(Rpx) {
-  return Rpx < 5 ? 1e6 : Rpx < 8 ? 5e5 : Rpx < 14 ? 2.5e5 : Rpx < 24 ? 1.5e5 : Rpx < 40 ? 1e5 : Rpx < 70 ? 4e4 : 0;
+/**
+ * Population floor for a hex radius in screen px. Seventeen cities pass 600,000, and seven of them stand within
+ * 40 km of 서울, so the floor alone would bury the capital region: the spacing rule (SEP) thins them, and the
+ * isolated tier (a quarter of the floor, 150,000 at the home view) fills 강원, the south coast, 제주 and northern
+ * 경북. At 1440 x 900 that is 20 plates.
+ */
+export function popFloor(Rpx) {
+  return Rpx < 5 ? 6e5 : Rpx < 8 ? 2.5e5 : Rpx < 14 ? 1.5e5 : Rpx < 24 ? 1e5 : Rpx < 40 ? 4e4 : 0;
+}
+
+/** The leader from a city to a plate that stands beside or below it: a dark line under a bronze one, and a dot. */
+function drawLeader(ctx, sx, sy, ex, ey) {
+  ctx.lineCap = "round";
+  for (const [color, width] of [[INK, 3.2], [BRONZE[0], 1.4]]) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(ex, ey);
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.arc(sx, sy, 2.2, 0, Math.PI * 2);
+  ctx.fillStyle = BRONZE[0];
+  ctx.fill();
+  ctx.lineWidth = 0.8;
+  ctx.strokeStyle = INK;
+  ctx.stroke();
 }
 
 /**
@@ -590,9 +630,10 @@ export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
   const minPop = popFloor(Rpx);
   const showYields = Rpx > 24;
   const L = Rpx < 8 ? LAYOUTS.compact : LAYOUTS.full;
-  // count budget: about 0.3 plates per plate-sized patch of screen (the plates themselves stay well under that)
+  // count budget: about 0.5 plates per plate-sized patch of screen (the spacing rule keeps the plates themselves
+  // well under that; at 0.3 a phone stopped at 12 and the capital region used up a laptop's whole budget)
   const unit = L === LAYOUTS.compact ? 170 * 50 : 320 * 90;
-  const budget = Math.max(6, Math.round(((cam.w * cam.h) / unit) * 0.3));
+  const budget = Math.max(6, Math.round(((cam.w * cam.h) / unit) * 0.5));
   const tierMax = Math.max(3, Math.min(TIER_MAX, Math.round((cam.w * cam.h) / TIER_AREA)));
   const t = typeof ctx.getTransform === "function" ? ctx.getTransform() : null;
   const scale = t ? Math.max(0.5, Math.round(Math.hypot(t.a, t.b) * 4) / 4) : 1;
@@ -606,6 +647,18 @@ export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
   const bx0 = state.bannerBounds?.x0 ?? 0, bx1 = state.bannerBounds?.x1 ?? cam.w;
   const badges = state.cityBadges || null; // Map id → {label, color}: the city-type tab on tiered banners
   const blocked = (r) => placed.some((p) => r.x < p.x + p.w && p.x < r.x + r.w && r.y < p.y + p.h && p.y < r.y + r.h);
+  const anchors = []; // [sx, sy] of every city with a plate
+  const nearest = (sx, sy) => {
+    let best = null, d2 = Infinity;
+    for (const a of anchors) {
+      const d = (a[0] - sx) ** 2 + (a[1] - sy) ** 2;
+      if (d < d2) { d2 = d; best = a; }
+    }
+    return best && { dx: best[0] - sx, d: Math.sqrt(d2) };
+  };
+  const isoPop = minPop * ISOLATED_SHARE;
+  const pxPerKm = cam.scale / KM_PER_UNIT;
+  const sep = Math.min(SEP, SEP_KM * pxPerKm), sepIsolated = Math.min(SEP_ISOLATED, SEP_ISOLATED_KM * pxPerKm);
   let shown = 0, tiers = 0;
 
   for (let k = sel ? -1 : 0; k < cities.length; k++) {
@@ -613,11 +666,13 @@ export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
     const city = pinned ? sel : cities[k];
     if (!pinned) {
       if (city === sel) continue; // already placed
-      if (city.population < minPop || shown >= budget) break; // cities are sorted by population
+      if (city.population < isoPop || shown >= budget) break; // cities are sorted by population
     }
     if (city.cell == null) continue;
     const [sx, sy] = cam.toScreen(grid.cx(city.cell), grid.cy(city.cell));
     if (sx < -200 || sy < -80 || sx > cam.w + 200 || sy > cam.h + 100) continue;
+    const near = nearest(sx, sy);
+    if (!pinned && near && near.d < (city.population < minPop ? sepIsolated : sep)) continue;
 
     const focused = focus == null || inFocus(focus, city, sel);
     const m = measure(ctx, city, yields, nation, L);
@@ -625,7 +680,7 @@ export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
     const tierOk = pinned || city === hov || (focus != null ? focused : tiers < tierMax);
     let tiered = showYields && m.parts.length > 0 && tierOk;
     const badge0 = badges && showYields ? badgeFor(badges, city) : null;
-    let width, height, x, y, rect, ptr, tab;
+    let width, height, x, y, rect, ptr, tab, lead = null;
     const layout = () => {
       width = Math.ceil(tiered ? Math.max(m.plateW, m.tierW + 12) : m.plateW);
       height = L.h + (tiered ? L.yieldH - 2 : 0);
@@ -644,13 +699,35 @@ export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
       tab = tiered && badge0 ? TAB_H : 0;
       rect = { x: x - GAP_X, y: y - GAP_Y - tab, w: width + 2 * GAP_X, h: height + POINTER + 2 * GAP_Y + tab };
     };
+    // The plate beside (dir -1 left, 1 right) or below (0) its city, with the leader's end on the plate's edge.
+    const beside = (dir, far = 0) => {
+      const off = Math.max(9, Rpx * 0.9) + far;
+      ptr = false;
+      x = Math.round(dir ? (dir > 0 ? sx + off : sx - off - width) : sx - width / 2);
+      y = Math.round(dir ? sy - height / 2 : sy + off);
+      lead = dir ? [dir > 0 ? x : x + width, sy] : [sx, y];
+      rect = { x: x - GAP_X, y: y - GAP_Y, w: width + 2 * GAP_X, h: height + 2 * GAP_Y };
+      return x >= bx0 + EDGE && x + width <= bx1 - EDGE && y + height <= cam.h - EDGE;
+    };
     layout();
     if (blocked(rect) && tiered) {
       tiered = false; // no room for the yield row: try the one-line plate
       layout();
     }
-    if (blocked(rect)) continue;
+    // A city that passed the floor and the spacing but finds no room still holds its ground: a smaller neighbour
+    // must not take the plate it could not have (용인 in place of 수원 on a phone).
+    const noRoom = () => { if (!pinned) anchors.push([sx, sy]); };
+    if (blocked(rect)) {
+      if (tiered || Rpx >= SIDE_MAX_RPX) { noRoom(); continue; }
+      // Away from the nearest plate first: 인천 goes west of 서울, 울산 east of 부산.
+      // Close to the city first, then SIDE_FAR px further out on a longer leader (천안, hemmed in by 청주's plate).
+      const a = near && near.dx < 0 ? 1 : -1;
+      // A city under the floor only takes a plate that fits close by.
+      const slots = [[a, 0], [-a, 0], [0, 0], ...(city.population < minPop && !pinned ? [] : [[a, SIDE_FAR], [-a, SIDE_FAR], [0, SIDE_FAR]])];
+      if (!slots.some(([dir, far]) => beside(dir, far) && !blocked(rect))) { noRoom(); continue; }
+    }
     placed.push(rect);
+    anchors.push([sx, sy]);
     const onScreen = x + width > 0 && x < cam.w && y + height > 0 && y < cam.h;
     if (!pinned && onScreen) {
       shown++;
@@ -666,6 +743,7 @@ export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
     const key = `${city.id}|${L.name}|${tiered ? 1 : 0}|${selected ? 1 : 0}|${scale}|${col.join(",")}|${width}|${ptr ?? ""}|${badge ? `${badge.label}|${badge.color}` : ""}`;
     const sp = bannerSprite(key, m, L, col, width, height, scale, flags);
     if (alpha < 1) ctx.globalAlpha = alpha;
+    if (lead) drawLeader(ctx, sx, sy, lead[0], lead[1]);
     if (sp) {
       let dx = x - PAD, dy = y - PAD - tab;
       if (t && t.b === 0 && t.c === 0 && t.a > 0 && t.d > 0) {

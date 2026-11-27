@@ -219,6 +219,9 @@ export function applyLens(w, lens, band = null) {
 
 // For each state: anchor at the hex farthest from its border (BFS), angle from the PCA of the hex centres of
 // that part of the state (clamped to ±35°), and a font size (km) that fits the state's extent.
+// A 시도 with a short name (경기, 강원) is labelled with it, set level: the full names (강원특별자치도) ran
+// along long diagonals at the home view and were half hidden behind city plates. A 시도 that is one city (서울,
+// 세종) is marked `single`: its plate already names it.
 function computeStateLabels(w) {
   const { grid } = w;
   const { owner, states } = w.raw;
@@ -259,6 +262,8 @@ function computeStateLabels(w) {
     if (best[o] < 0 || score(i) > score(best[o])) best[o] = i;
   }
 
+  const singleCity = new Set();
+  for (const c of w.cityByCell.values()) if (c.metro && c.states?.length === 1 && c.states[0] === c.name) singleCity.add(c.name);
   const labels = [];
   const seen = new Uint8Array(n);
   for (let s = 0; s < states.length; s++) {
@@ -306,16 +311,13 @@ function computeStateLabels(w) {
       }
       return pick;
     };
-    let pick = bestFit(name);
-    // Names that cannot be set at a readable size fall back to the short name (capped, so it stays modest).
-    const short = pick.size < 18 && !!states[s].abbr;
-    if (short) {
-      pick = bestFit(states[s].abbr);
-      pick.size = Math.min(pick.size, 40);
-    }
+    const abbr = states[s].abbr;
+    const short = !!abbr;
+    const level = (text) => ({ ...fitAlong(w, s, a, 0, text, Math.min(0.62 * across(0), 0.75 * depth, 150)), text, angle: 0 });
+    const pick = short ? level(abbr) : bestFit(name);
     labels.push({
       state: s, text: pick.text, x: pick.x, y: pick.y, angle: pick.angle, size: pick.size, depth: dist[a],
-      short, em: labelEm(pick.text), spacing: labelSpacing(pick.text),
+      short, single: short && singleCity.has(abbr), em: labelEm(pick.text), spacing: labelSpacing(pick.text),
     });
   }
   return labels;

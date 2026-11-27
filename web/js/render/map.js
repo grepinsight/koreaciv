@@ -581,7 +581,16 @@ function stateCells(w) {
   return w._stateCells;
 }
 
-function drawStateLabels(ctx, vp, w, Rpx) {
+const LABEL_SHORT_MAX = 30; // px: the largest a short 시도 name is set
+// Where a label may move to get clear of a city plate, in steps of its own height (down, up) and half width.
+const LABEL_NUDGES = [[0, 0], [0, 1.3], [0, -1.3], [0.6, 0], [-0.6, 0], [0, 2.4], [0, -2.4], [0.6, 1.3], [-0.6, 1.3], [0.6, -1.3], [-0.6, -1.3]];
+
+/**
+ * The 시도 names, in screen css px of `vp` ({x0, y0, s, cssW, cssH, fit}). `avoid` (optional): rectangles
+ * {x, y, w, h} in the same px, the city plates. A label that would touch one moves to the nearest free spot that
+ * is still inside its own 시도, and is left out when there is none.
+ */
+export function drawStateLabels(ctx, vp, w, Rpx, avoid = null) {
   const { s } = vp;
   const spaced = "letterSpacing" in ctx;
   const cells = stateCells(w);
@@ -594,28 +603,49 @@ function drawStateLabels(ctx, vp, w, Rpx) {
   for (const lbl of order) {
     let a = stateLabelAlpha(lbl, Rpx, s, vp.fit);
     if (a < 0.02) continue;
+    if (lbl.single) continue;
     let px = Math.min(lbl.size * s, 110);
     const abbr = lbl.short;
     if (abbr) {
-      // Small states: a modest short name that must fit the state on screen.
+      // A short name must fit its 시도 on screen.
       const extent = Math.sqrt(cells[lbl.state] || 1) * Rpx * 1.6;
-      px = Math.min(px, 15, (extent * 0.65) / lbl.em); // two Latin capitals are about 1.55 em wide, two Hangul syllables 2.2
+      px = Math.min(px, LABEL_SHORT_MAX, (extent * 0.65) / lbl.em); // two Latin capitals are about 1.55 em wide, two Hangul syllables 2.2
       if (px < 9) continue;
       a = Math.min(a, smoothstep(9, 11, px));
     }
-    const sx = (lbl.x - vp.x0) * s, sy = (lbl.y - vp.y0) * s;
+    let sx = (lbl.x - vp.x0) * s, sy = (lbl.y - vp.y0) * s;
     if (sx < -600 || sy < -200 || sx > vp.cssW + 600 || sy > vp.cssH + 200) continue;
     // The text as a row of circles along its baseline. The bounding box of a long tilted name covers its
     // neighbours' ground too, and would drop a label that does not touch it.
     const tw = px * lbl.em, rad = px * 0.45;
     const n = Math.max(1, Math.ceil(tw / (rad * 1.5)));
     const ux = Math.cos(lbl.angle), uy = Math.sin(lbl.angle);
-    const dots = [];
-    for (let k = 0; k < n; k++) {
-      const t = n === 1 ? 0 : (k / (n - 1) - 0.5) * (tw - 2 * rad);
-      dots.push([sx + ux * t, sy + uy * t, rad]);
+    const dotsAt = (cx, cy) => {
+      const out = [];
+      for (let k = 0; k < n; k++) {
+        const t = n === 1 ? 0 : (k / (n - 1) - 0.5) * (tw - 2 * rad);
+        out.push([cx + ux * t, cy + uy * t, rad]);
+      }
+      return out;
+    };
+    const free = (list) => !list.some(([x, y, r]) =>
+      placed.some(([px2, py2, r2]) => (x - px2) ** 2 + (y - py2) ** 2 < (r + r2) ** 2) ||
+      (avoid && avoid.some((b) => x > b.x - r - 3 && x < b.x + b.w + r + 3 && y > b.y - r - 3 && y < b.y + b.h + r + 3)));
+    let dots = null;
+    for (const [nx, ny] of avoid ? LABEL_NUDGES : LABEL_NUDGES.slice(0, 1)) {
+      const cx = sx + nx * tw, cy = sy + ny * px;
+      if (nx || ny) {
+        const cell = w.grid.cellAt(vp.x0 + cx / s, vp.y0 + cy / s);
+        if (cell < 0 || w.raw.owner[cell] !== lbl.state) continue;
+      }
+      const list = dotsAt(cx, cy);
+      if (!free(list)) continue;
+      dots = list;
+      sx = cx;
+      sy = cy;
+      break;
     }
-    if (dots.some(([x, y, r]) => placed.some(([px2, py2, r2]) => (x - px2) ** 2 + (y - py2) ** 2 < (r + r2) ** 2))) continue;
+    if (!dots) continue;
     placed.push(...dots);
     ctx.save();
     ctx.translate(sx, sy);

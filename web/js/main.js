@@ -61,7 +61,6 @@ const DATA_NAME = /^[a-z0-9_-]+$/;
 const snapshotModule = import("./render/snapshot.js").catch(() => null);
 
 const PANEL_W = 394; // city panel width + margins (css #city-panel)
-const TOPBAR_H = 40;
 const CACHE_MARGIN = 160; // css px of map rendered beyond each edge of the viewport, so short pans are a blit
 const PAN_LEAD = 0.6; // a pan that runs off the cache re-renders it shifted this share of the margin ahead
 // A static render costs 40 to 120 ms at a zoom whose sprites are not painted yet, so a zoom in motion renders as
@@ -180,6 +179,7 @@ async function main() {
     drawStatic(cctx, vp, w, {
       lens: state.lens, showResources: state.showResources, resourceFilter: state.resourceFilter, selectedCity: state.selectedCity, hits: hitsOut,
       layers: staticLayers, app, moving,
+      labels: false, // drawn each frame in draw(), where they can keep clear of the city plates
     });
     cache.moving = moving;
     cache.hits = { resources: hitsOut.resources || [] };
@@ -302,6 +302,7 @@ async function main() {
     const d = isMobile() ? null : dockState();
     state.bannerBounds = d && d.open ? { x0: d.l, x1: cam.w - d.r } : null;
     hits = drawBanners(ctx, cam, w, state, nation.yields, nation);
+    mapRender.drawStateLabels(ctx, { x0: v.x0, y0: v.y0, s, cssW: cam.w, cssH: cam.h, fit: cam.fitScale }, w, w.grid.R * s, hits);
     if (overlays.length) drawOverlays(ctx, cam, overlays, app, { dpr, zMin: 100 });
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     minimap.draw();
@@ -351,19 +352,42 @@ async function main() {
   const HOME_M = 190; // fallback frame if the world has no owned cells (map units; the original margin was 200)
   const HOME_PAD_X = 92;
   const HOME_PAD_Y = 26;
+  // Outlying islands do not set the frame: columns or rows of land cut off from the rest by OUTLIER_GAP empty ones
+  // and holding under OUTLIER_SHARE of the land cells (울릉도, 독도 and 백령도; 제주 is 2% and stays). With them the
+  // box is nearly square and a portrait phone shows the country as a strip between two bands of open sea.
+  const OUTLIER_GAP = 3;
+  const OUTLIER_SHARE = 0.005;
   const landBox = (() => {
     const g = w.grid, own = w.raw.owner;
-    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    const byCol = new Int32Array(g.cols), byRow = new Int32Array(g.rows);
+    let n = 0;
     for (let i = 0; i < g.size; i++) {
       if (!(own[i] >= 0)) continue;
-      const x = g.cx(i), y = g.cy(i);
-      if (x < x0) x0 = x;
-      if (x > x1) x1 = x;
-      if (y < y0) y0 = y;
-      if (y > y1) y1 = y;
+      byCol[i % g.cols]++;
+      byRow[(i / g.cols) | 0]++;
+      n++;
     }
-    if (!Number.isFinite(x0)) return { x0: HOME_M, y0: HOME_M, x1: world.width - HOME_M, y1: world.height - HOME_M };
-    return { x0: x0 - g.R, y0: y0 - g.R, x1: x1 + g.R, y1: y1 + g.R };
+    if (!n) return { x0: HOME_M, y0: HOME_M, x1: world.width - HOME_M, y1: world.height - HOME_M };
+    // [first, last] index of the main body along one axis.
+    const body = (count) => {
+      const edge = (from, step) => {
+        let k = from, cut = 0;
+        while (!count[k]) k += step;
+        for (;;) {
+          let end = k, sum = 0;
+          while (count[end]) sum += count[end], end += step; // the run of occupied lines starting at k
+          let gap = 0;
+          while (end + gap * step >= 0 && end + gap * step < count.length && !count[end + gap * step]) gap++;
+          const more = end + gap * step >= 0 && end + gap * step < count.length;
+          if (!more || gap < OUTLIER_GAP || cut + sum >= n * OUTLIER_SHARE) return k;
+          cut += sum;
+          k = end + gap * step;
+        }
+      };
+      return [edge(0, 1), edge(count.length - 1, -1)];
+    };
+    const [c0, c1] = body(byCol), [r0, r1] = body(byRow);
+    return { x0: g.W * c0 - g.R, y0: g.H * r0 - g.R, x1: g.W * (c1 + 0.5) + g.R, y1: g.H * r1 + g.R };
   })();
   // Portrait phones: the whole country would be a thin strip between big bands of fog, so start closer in.
   const isPortraitPhone = () => cam.w <= 700 && cam.h > cam.w * 1.15;
@@ -386,11 +410,14 @@ async function main() {
   // Centre and scale of the home view.
   function homeView() {
     const fs = fitScale();
-    const s = isPortraitPhone() ? fs * PORTRAIT_ZOOM : fs;
+    // ...and never so far out that the sea beyond the world's edge shows above and below the map.
+    const s = isPortraitPhone() ? Math.max(fs * PORTRAIT_ZOOM, (cam.h / world.height) * 1.04) : fs;
     const a = visibleArea(false, false);
     const cx = (landBox.x0 + landBox.x1) / 2, cy = (landBox.y0 + landBox.y1) / 2;
     // Put the land's centre in the middle of the visible area, not of the whole canvas.
-    return { x: cx - ((a.x0 + a.x1) / 2 - cam.w / 2) / s, y: cy - ((a.y0 + a.y1) / 2 - cam.h / 2) / s, s, fs };
+    const hh = cam.h / 2 / s;
+    const y = cy - ((a.y0 + a.y1) / 2 - cam.h / 2) / s;
+    return { x: cx - ((a.x0 + a.x1) / 2 - cam.w / 2) / s, y: 2 * hh <= world.height ? Math.min(world.height - hh, Math.max(hh, y)) : y, s, fs };
   }
   function home() {
     if (!(cam.w > 160 && cam.h > 160)) return false; // hidden or still being laid out
@@ -428,6 +455,8 @@ async function main() {
   // (css px). Open docks always count (an extension's dashboard covers the map whether or not a panel is open);
   // only the home fit calls visibleArea(false, false), so URL zoom levels stay comparable.
   const panelShown = () => !!panelEl && !panelEl.hidden;
+  const topbarEl = document.getElementById("topbar");
+  const topbarH = () => topbarEl?.offsetHeight || 40; // one row on desktop, two on phones (css)
   const NO_DOCKS = { l: 0, r: 0, open: false };
   const dockState = () => (ui
     ? { l: ui.dockWidth("left") || 0, r: ui.dockWidth("right") || 0, open: !!(ui.isDockOpen("left") || ui.isDockOpen("right")) }
@@ -477,11 +506,11 @@ async function main() {
     const d = docks === true ? dockState() : docks || NO_DOCKS;
     if (isMobile()) {
       const sheet = panelOpen || d.open;
-      return { x0: 0, y0: TOPBAR_H, x1: cam.w, y1: sheet ? cam.h * 0.45 : cam.h - 56 };
+      return { x0: 0, y0: topbarH(), x1: cam.w, y1: sheet ? cam.h * 0.45 : cam.h - 56 };
     }
     const dl = d.l, dr = d.r;
     const x1 = cam.w - dr - (panelOpen && cam.w > 760 ? PANEL_W : 0);
-    return { x0: Math.min(dl, x1 - 100), y0: TOPBAR_H, x1, y1: cam.h };
+    return { x0: Math.min(dl, x1 - 100), y0: topbarH(), x1, y1: cam.h };
   }
 
   // Fly so that world point (x, y) lands in the middle of the visible area at scale s.
@@ -1302,6 +1331,7 @@ async function main() {
     cellAt,
     hitResource,
     hitCity: (mx, my) => hitCity(mx, my) || null,
+    bannerCities: () => hits.map((h) => h.city), // the cities whose plates the last frame drew, largest first
     // events
     on: events.on, off: events.off, emit: events.emit,
     // modes + URL
