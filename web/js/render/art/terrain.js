@@ -1,6 +1,6 @@
 // Land-tile art: a painterly texture over the flat tile colours, then per-cell "stamps" for land cover (forests,
 // farmland patchwork, pasture, prairie grass, desert scrub, marsh, suburbs, barren rock, ice) and relief (rolling
-// hills, mountain ranges, snowy peaks, desert mesas), combined sensibly (forested hills, desert mountains...).
+// hills, mountain ranges, snowy peaks), combined sensibly (forested hills, desert mountains...).
 //
 // Interface (used by render/map.js and web/dev/gallery.js):
 //
@@ -27,14 +27,13 @@
 //      across gets its own irregular direction.
 //   3. Stamps: every piece of art is a sprite (render/art/sprites.js) painted once per (kind, variant, zoom
 //      bucket) in "R units" (1 unit = the hex radius) and blitted with drawImage. Ground-level stamps (pastures,
-//      marsh pools, centre pivots) go first; upright stamps (trees, hills, mountains, houses) are then sorted by
+//      marsh pools) go first; upright stamps (trees, hills, mountains, houses) are then sorted by
 //      their base line so nearer things overlap farther ones, also across cells.
 //   Relief is composed per cell, not stamped once: 1–3 jittered, rescaled massifs or mounds, plus "bridge"
 //   stamps on the edges shared with neighbours of the same relief so ranges run on across hexes. Wooded hills
 //   are earthy mounds strung along the local ridge direction with single trees on
 //   their crests and flanks; desert ranges are grey-brown fault-block mountains; snow follows the highest sample
-//   (elev_max). The regional landforms usaciv drew for the American West (mesas and buttes, basin-and-range
-//   country, centre-pivot fields) are off unless the world asks for them (see REGIONAL ART below).
+//   (elev_max).
 //   Sprites are never mirrored: the light always comes from the upper left, so variety comes from variants,
 //   jitter, scale and composition instead.
 //   LOD: far = texture, fields, mountains, hills and one clump per forest; mid = + marsh, suburbs, sparse scrub;
@@ -365,22 +364,6 @@ function speckle(g, S, r, n, dark, light) {
   }
 }
 
-// --- regional art ----------------------------------------------------------------------------------------------------
-
-// usaciv placed three landforms by longitude and latitude boxes: Colorado Plateau mesas, Great Basin basin-and-range
-// and High Plains centre pivots. Korea has none of them, so a world gets them only by asking in `art`
-// ({mesas, basins, pivots}); world.json does not, the dev gallery's synthetic worlds do.
-const regional = (w, key) => w.raw.art?.[key] === true;
-
-/** Canyon country: tablelands between the low desert and the high ranges, where mesas and buttes are drawn. */
-function onPlateau(w, i) {
-  const e = w.raw.elev[i];
-  return regional(w, "mesas") && e >= 1400 && e <= 2400 && hash01(i, 97) < 0.5;
-}
-
-const inGreatBasin = (w) => regional(w, "basins");
-const pivotCountry = (w) => regional(w, "pivots");
-
 // --- 2. cropland patchwork ----------------------------------------------------------------------------------------
 
 const RAD = Math.PI / 180;
@@ -569,7 +552,7 @@ const CLUMPS = [
 // Midpoints of the edges shared with the E, SE and SW neighbours (R units): where "bridge" stamps go, so a range
 // runs on across hexes. Each pair of cells is bridged once (by the cell to the west / north).
 const BRIDGE = [[Math.sqrt(3) / 2, 0], [Math.sqrt(3) / 4, 0.75], [-Math.sqrt(3) / 4, 0.75]];
-const NV_MTN = 12, NV_HILL = 12, NV_RIDGE = 4, NV_MESA = 6;
+const NV_MTN = 12, NV_HILL = 12, NV_RIDGE = 4;
 
 // Ridge directions on screen (rad; 0 = east, negative = rising to the north-east), already foreshortened.
 const RIDGE_ANG = [-0.9, -0.72, -0.54, -0.37, -0.2, -0.04, 0.12];
@@ -600,24 +583,14 @@ function planCell(env, i) {
   const isForest = cv === COVER.DECIDUOUS || cv === COVER.EVERGREEN || cv === COVER.MIXED;
   const forestPct = w.pct?.forest ? w.pct.forest[i] || 0 : isForest ? 70 : 0;
   const desert = cv === COVER.SCRUB || cv === COVER.BARREN;
-  // Snow from absolute height: the highest sample in the hex (world.json elev_max) catches ranges like the Sierra
-  // Nevada whose mean is held down by their valleys. Arid ranges stay bare below ~3200 m.
+  // Snow from absolute height: the highest sample in the hex (world.json elev_max) catches ranges whose mean is
+  // held down by their valleys. Arid ranges stay bare below ~3200 m.
   const emax = w.raw.elev_max ? w.raw.elev_max[i] : elev;
   const snowy = cv === COVER.ICE || rel === 3 || (desert ? elev > 3000 || emax > 3200 : elev > 2400 || emax > 3000);
   const alpine = rel === 3 || (rel === 2 && emax > 3500); // the tallest summits get the big snow-capped peak
   const near = atLeast(lod, "near"), mid = atLeast(lod, "mid"), close = lod === "close";
   const c = { w, i, h, vary, up, rel, cv, elev, alpine, isForest, forestPct, desert, snowy, near, lod, city, bridges: env.bridges };
 
-  // Basin and range: in the Great Basin about a third of the "mountain" hexes are drawn as the basin between two
-  // ranges (sage flats and a dry lake), so the ranges read as separate north–south ridges, not a carpet of peaks.
-  if (rel >= 2 && desert && !snowy && !city && inGreatBasin(w, i) && h(61) < 0.32) {
-    flat("cracks", "", vary(62, 6), (h(63) - 0.5) * 0.3, (h(64) - 0.5) * 0.3, 0.7 + h(65) * 0.3);
-    if (mid) {
-      const n = lod === "mid" ? 2 : lod === "near" ? 4 : 6;
-      for (let k = 0; k < n; k++) up(h(66 + k) < 0.8 ? "sage" : "rocks", "", vary(70 + k, 6), (h(80 + k) - 0.5) * 1.1, (h(90 + k) - 0.5) * 1.0, 0.8 + h(100 + k) * 0.3);
-    }
-    return;
-  }
   if (rel >= 2) return planMountains(c);
   // tops: spots on the hills where small stamps can sit ([x, y, z, spread]); null on flat ground.
   const tops = rel === 1 ? planHills(c) : null;
@@ -657,12 +630,7 @@ function planCell(env, i) {
   // Ground cover.
   switch (cv) {
     case COVER.CROP: {
-      // The fields themselves are the world-anchored patchwork (drawFields); here: pivots and farmsteads.
-      if (!onHill && pivotCountry(w, i) && h(105) < (elev > 700 ? 0.5 : 0.3)) {
-        const two = h(106) < 0.35;
-        const P = two ? [[-0.3, -0.16], [0.3, 0.24]] : [[0, 0.04]];
-        P.forEach(([px, py], k) => flat("pivot", "", vary(107 + k, 6), px + (h(109 + k) - 0.5) * 0.3, py + (h(111 + k) - 0.5) * 0.24, 0.85 + h(113 + k) * 0.3));
-      }
+      // The fields themselves are the world-anchored patchwork (drawFields); here: farmsteads.
       if (near && h(101) < 0.3) {
         if (onHill) onTops(1, 115, (px, py, z) => up("barn", "", vary(102, 4), px, py, 0.8, z));
         else up("barn", "", vary(102, 4), (h(103) - 0.5) * 0.7, 0.1 + (h(104) - 0.5) * 0.5, 1);
@@ -745,35 +713,23 @@ function planCell(env, i) {
 /** Mountains and peaks: 1–3 massifs per cell (jittered, rescaled), bridges toward mountain neighbours, foothills. */
 function planMountains(c) {
   const { w, i, h, vary, up, cv, elev, desert, isForest, snowy, near, city, lod, bridges } = c;
-  const plateau = desert && !snowy && onPlateau(w, i);
   const hf = Math.min(1.14, Math.max(0.82, 0.8 + (elev - 1200) / 6000)); // higher ground, taller peaks
-  if (plateau && h(3) < 0.34) {
-    // Canyon country: a table mesa, sometimes with a butte standing off it.
-    const jx = (h(1) - 0.5) * 0.4, jy = (h(2) - 0.5) * 0.16;
-    up("mesa", "mesa", vary(4, NV_MESA), jx, 0.3 + jy, 0.9 + h(5) * 0.25);
-    if (h(6) < 0.5) up("mesa", "butte", vary(7, NV_MESA), jx + (h(8) < 0.5 ? -0.62 : 0.64), 0.52 + (h(9) - 0.5) * 0.1, 0.62 + h(10) * 0.2);
-  } else {
-    const style = mtnStyle(c, plateau);
-    const basin = desert && !snowy && inGreatBasin(w, i);
-    const jx = (h(1) - 0.5) * 0.5, jy = (h(2) - 0.5) * 0.22;
-    // Great Basin ranges vary more in size and line up north–south; elsewhere massifs cluster side by side.
-    const f0 = basin ? 0.6 + h(5) * 0.55 : 0.8 + h(5) * 0.3;
-    up("mtn", style, vary(4, NV_MTN), jx * (basin ? 0.5 : 1), (basin ? 0.02 : 0.26) + jy, f0 * hf);
-    const extra = lod === "far" ? 0 : h(8) < 0.3 ? 0 : h(8) < 0.78 ? 1 : 2;
-    const side = h(9) < 0.5 ? -1 : 1;
-    for (let k = 0; k < extra; k++) {
-      const sd = k ? -side : side;
-      const ex = basin ? jx * 0.5 + (h(10 + k) - 0.5) * 0.3 : jx * 0.4 + sd * (0.45 + h(10 + k) * 0.2);
-      const ey = basin ? (k ? -0.42 : 0.52) + (h(12 + k) - 0.5) * 0.1
-        : k ? 0.5 + (h(12 + k) - 0.5) * 0.1 : 0.02 + (h(12 + k) - 0.5) * 0.14;
-      up("mtn", style, vary(16 + k, NV_MTN), ex, ey, (basin ? 0.4 + h(14 + k) * 0.35 : 0.5 + h(14 + k) * 0.22) * hf);
-    }
-    for (let d = 0; d < (bridges ? 3 : 0); d++) {
-      const j = w.grid.neighbour(i, d);
-      if (j < 0 || w.water[j] || w.relief[j] < 2 || h(20 + d) > 0.8) continue;
-      const [bx, by] = BRIDGE[d];
-      up("mtn", style, vary(24 + d, NV_MTN), bx + (h(27 + d) - 0.5) * 0.2, by + 0.2 + (h(30 + d) - 0.5) * 0.1, (0.55 + h(33 + d) * 0.2) * hf);
-    }
+  const style = mtnStyle(c);
+  const jx = (h(1) - 0.5) * 0.5, jy = (h(2) - 0.5) * 0.22;
+  up("mtn", style, vary(4, NV_MTN), jx, 0.26 + jy, (0.8 + h(5) * 0.3) * hf);
+  const extra = lod === "far" ? 0 : h(8) < 0.3 ? 0 : h(8) < 0.78 ? 1 : 2;
+  const side = h(9) < 0.5 ? -1 : 1;
+  for (let k = 0; k < extra; k++) {
+    const sd = k ? -side : side;
+    const ex = jx * 0.4 + sd * (0.45 + h(10 + k) * 0.2);
+    const ey = k ? 0.5 + (h(12 + k) - 0.5) * 0.1 : 0.02 + (h(12 + k) - 0.5) * 0.14;
+    up("mtn", style, vary(16 + k, NV_MTN), ex, ey, (0.5 + h(14 + k) * 0.22) * hf);
+  }
+  for (let d = 0; d < (bridges ? 3 : 0); d++) {
+    const j = w.grid.neighbour(i, d);
+    if (j < 0 || w.water[j] || w.relief[j] < 2 || h(20 + d) > 0.8) continue;
+    const [bx, by] = BRIDGE[d];
+    up("mtn", style, vary(24 + d, NV_MTN), bx + (h(27 + d) - 0.5) * 0.2, by + 0.2 + (h(30 + d) - 0.5) * 0.1, (0.55 + h(33 + d) * 0.2) * hf);
   }
   if (!near || city) return;
   // Foothills: a stand of trees or some sage and boulders at the foot of the range.
@@ -787,24 +743,20 @@ function planMountains(c) {
   }
 }
 
-function mtnStyle({ alpine, cv, desert, snowy, isForest }, plateau) {
+function mtnStyle({ alpine, cv, desert, snowy, isForest }) {
   if (alpine) return snowy ? "peak" : "arid";
-  if (desert) return snowy ? "rocksnow" : plateau ? "desert" : "arid";
+  if (desert) return snowy ? "rocksnow" : "arid";
   if (isForest || cv === COVER.GRASS || cv === COVER.PASTURE || cv === COVER.CROP || cv === COVER.WETLAND) return snowy ? "greensnow" : "green";
   return snowy ? "rocksnow" : "rock";
 }
 
-/** Hills: forest ridges, plateau buttes, or 1–3 cover-tinted mounds plus bridges. Returns the spots on top. */
+/** Hills: forest ridges, or 1–3 cover-tinted mounds plus bridges. Returns the spots on top. */
 function planHills(c) {
   const { w, i, h, vary, up, cv, desert, isForest, forestPct, lod, bridges } = c;
   const tops = [];
   if (isForest ? forestPct >= 20 : forestPct >= 40) {
     planWoodedHills(c);
     tops.ridge = true;
-    return tops;
-  }
-  if (desert && onPlateau(w, i) && h(3) < 0.34) {
-    up("mesa", "butte", vary(4, NV_MESA), (h(1) - 0.5) * 0.4, 0.3 + (h(2) - 0.5) * 0.16, 0.72 + h(5) * 0.25);
     return tops;
   }
   const tone = hillTone(w, cv);
@@ -936,7 +888,6 @@ const SPRITES = {
   clump: { box: { x0: -0.54, y0: -0.76, x1: 0.7, y1: 0.18 }, paint: paintClump },
   tree: { box: { x0: -0.2, y0: -0.6, x1: 0.32, y1: 0.1 }, paint: paintTree },
   mtn: { box: { x0: -1.0, y0: -1.46, x1: 1.12, y1: 0.26 }, paint: paintMountain },
-  mesa: { box: { x0: -1.02, y0: -0.8, x1: 1.08, y1: 0.24 }, paint: paintMesa },
   hill: { box: { x0: -0.76, y0: -0.5, x1: 0.94, y1: 0.2 }, paint: paintHill },
   ridge: { box: { x0: -1.2, y0: -1.02, x1: 1.3, y1: 1.16 }, paint: paintRidge },
   tuft: { box: { x0: -0.17, y0: -0.26, x1: 0.2, y1: 0.06 }, paint: paintTuft },
@@ -945,7 +896,6 @@ const SPRITES = {
   rocks: { box: { x0: -0.22, y0: -0.2, x1: 0.32, y1: 0.07 }, paint: paintRocks },
   dune: { box: { x0: -0.46, y0: -0.2, x1: 0.6, y1: 0.12 }, paint: paintDune },
   barn: { box: { x0: -0.3, y0: -0.36, x1: 0.42, y1: 0.09 }, paint: paintBarn },
-  pivot: { box: { x0: -0.38, y0: -0.38, x1: 0.42, y1: 0.4 }, paint: paintPivot },
   pasture: { box: HEX_BOX, paint: paintPasture },
   meadow: { box: HEX_BOX, paint: paintMeadow },
   marsh: { box: HEX_BOX, paint: paintMarsh },
@@ -1176,14 +1126,12 @@ function paintTree(g, upx, v, kind) {
 
 // --- mountains ---------------------------------------------------------------------------------------------------
 
-// Rock palettes. arid = Great Basin fault-block ranges (grey-brown, sage on the lower slopes, no snow);
-// desert = the red rock of the Colorado Plateau (faint bedding only, so nothing reads as a striped pyramid).
+// Rock palettes. arid = bare grey-brown ranges on scrub or barren ground (sage on the lower slopes, no snow).
 const MTN = {
   rock: { lit: "#b9a990", lit2: "#8d7d68", sh: "#5f5246", sh2: "#43392f", line: "#2a2119", snow: 0, h: 0.95 },
   rocksnow: { lit: "#aea89f", lit2: "#837c72", sh: "#5b5752", sh2: "#3d3a37", line: "#24211e", snow: 0.42, h: 1.02 },
   peak: { lit: "#b3aea7", lit2: "#8a847c", sh: "#5c5956", sh2: "#3e3c3a", line: "#211f1d", snow: 0.6, h: 1.24 },
   arid: { lit: "#c3b296", lit2: "#9a876b", sh: "#6b6052", sh2: "#4a4239", line: "#2b241c", snow: 0, h: 0.84, sage: true },
-  desert: { lit: "#cf9a6c", lit2: "#a8754e", sh: "#7b4c34", sh2: "#583626", line: "#361f13", snow: 0, h: 0.82, strata: true, sage: true },
   green: { lit: "#a59b85", lit2: "#6c7a4a", sh: "#4f5442", sh2: "#2e3a25", line: "#1d2317", snow: 0, h: 0.9, trees: true },
   greensnow: { lit: "#aaa49a", lit2: "#6f7b52", sh: "#55574d", sh2: "#30392a", line: "#1f2219", snow: 0.36, h: 1.02, trees: true },
 };
@@ -1274,21 +1222,7 @@ function drawPeak(g, p, S, r, px) {
   g.fillStyle = gr;
   g.fill();
 
-  // Strata for desert rock; gullies on both faces.
-  if (S.strata) {
-    g.save();
-    poly(g, sil);
-    g.clip();
-    for (let yy = sy + p.h * 0.3, k = 0; yy < by - 0.04; yy += 0.09 + r() * 0.05, k++) {
-      g.beginPath();
-      g.moveTo(sx - p.wl - 0.1, yy);
-      g.quadraticCurveTo(sx, yy + (r() - 0.5) * 0.05, sx + p.wr + 0.1, yy + 0.02);
-      g.strokeStyle = k % 2 ? "rgba(255,214,160,.13)" : "rgba(90,36,14,.13)";
-      g.lineWidth = 0.014;
-      g.stroke();
-    }
-    g.restore();
-  }
+  // Gullies on both faces.
   g.lineWidth = Math.max(px, 0.012);
   for (let k = 1; k < ridge.length - 1; k++) {
     const [rx, ry] = ridge[k];
@@ -1343,169 +1277,8 @@ function drawPeak(g, p, S, r, px) {
   g.stroke();
 }
 
-/**
- * Colorado Plateau tablelands. "mesa": a broad table (sometimes with a butte standing off it); "butte": a narrow
- * tower. Both: a flat caprock top, sheer cliffs (lit front face, shaded side face, vertical fluting, a dark caprock
- * lip) standing on a concave talus skirt that fans out onto the ground.
- */
-function paintMesa(g, upx, v, kind) {
-  const r = rng(v * 331 + kind.length * 17 + 5);
-  const px = 1 / upx;
-  const butte = kind === "butte";
-  const forms = butte
-    ? [{ x: (r() - 0.5) * 0.08, tw: 0.1 + r() * 0.04, h: 0.6 + r() * 0.1, y: 0 }]
-    : v % 2
-      ? [{ x: -0.16, tw: 0.27 + r() * 0.07, h: 0.5 + r() * 0.08, y: 0 }, { x: 0.56, tw: 0.075 + r() * 0.03, h: 0.52 + r() * 0.08, y: 0.07 }]
-      : [{ x: (r() - 0.5) * 0.1, tw: 0.3 + r() * 0.08, h: 0.5 + r() * 0.08, y: 0 }];
-  softShadow(g, 0.26, 0.05, butte ? 0.42 : 0.72, 0.15, 0.42);
-  for (const f of forms) paintTable(g, f, r, px, upx);
-}
-
 // Bedding of the cliff, top to bottom: a cream caprock, then rust and ochre sandstone.
 const STRATA = [["#efd3a2", "#a88a62"], ["#c8693c", "#7c3820"], ["#d8975a", "#8a5530"], ["#b9583a", "#6e301c"]];
-
-/**
- * A mesa or butte standing on its base line (0 = ground): a sheer banded cliff on top of a broad sloping talus
- * apron, a flat caprock with a ragged lip, lit from the upper left (front face lit, right face in shade).
- */
-function paintTable(g, { x, tw, h, y: by }, r, px, upx) {
-  const top = by - h, cliffB = by - h * 0.48; // the cliff is the upper half; the talus apron is the lower
-  const out = 0.08 + h * 0.42; // how far the apron fans out beyond the cliff foot
-  const lean = Math.min(0.02, tw * 0.08); // cliffs lean in slightly toward the top
-  const split = x + tw * 0.38; // corner between the lit front and the shaded side
-  const d = Math.min(0.055, tw * 0.28); // depth of the flat top seen from above
-  const line = Math.max(px * 1.4, 0.009);
-
-  // Talus apron: a concave skirt from the cliff foot out onto the plain.
-  const talus = new Path2D();
-  talus.moveTo(x - tw - 0.004, cliffB - 0.008);
-  talus.bezierCurveTo(x - tw - out * 0.25, cliffB + (by - cliffB) * 0.55, x - tw - out * 0.6, by - 0.004, x - tw - out, by);
-  talus.lineTo(x + tw + out * 1.2, by);
-  talus.bezierCurveTo(x + tw + out * 0.7, by - 0.004, x + tw + out * 0.3, cliffB + (by - cliffB) * 0.55, x + tw + 0.01, cliffB - 0.008);
-  talus.closePath();
-  let gr = g.createLinearGradient(0, cliffB, 0, by);
-  gr.addColorStop(0, "#a85f3a");
-  gr.addColorStop(0.6, "#c48a5c");
-  gr.addColorStop(1, "rgba(206,160,112,.0)");
-  g.fillStyle = gr;
-  g.fill(talus);
-  g.save();
-  g.clip(talus);
-  // shade on the right of the apron, gullies and scree streaks fanning down it
-  poly(g, [[split, cliffB - 0.02], [x + tw + out * 0.5, by + 0.02], [x + tw + out * 2, by + 0.02], [x + tw + 0.3, cliffB - 0.02]]);
-  g.fillStyle = "rgba(78,32,14,.32)";
-  g.fill();
-  g.lineWidth = Math.max(px, 0.006);
-  for (let k = 0, n = Math.round(tw * 26) + 4; k < n; k++) {
-    const sx = x - tw + ((k + 0.5) / n) * tw * 2, ex = sx + (sx - x) * 0.9 + (r() - 0.5) * 0.04;
-    g.strokeStyle = k % 2 ? "rgba(80,34,14,.28)" : "rgba(255,228,184,.2)";
-    g.beginPath();
-    g.moveTo(sx, cliffB);
-    g.quadraticCurveTo(sx + (sx - x) * 0.2, (cliffB + by) / 2, ex, by - 0.01);
-    g.stroke();
-  }
-  if (upx * h > 20) {
-    for (let k = 0; k < 12; k++) {
-      const t = r(), bx = x - tw - out * 0.5 + t * (tw * 2 + out * 1.4), byy = cliffB + (by - cliffB) * (0.25 + r() * 0.65);
-      const br = Math.max(px * 1.1, 0.006 + r() * 0.008);
-      g.fillStyle = "rgba(60,26,10,.5)";
-      g.beginPath();
-      g.arc(bx + br * 0.4, byy + br * 0.3, br, 0, TAU);
-      g.fill();
-      g.fillStyle = "#d9aa7c";
-      g.beginPath();
-      g.arc(bx, byy, br, 0, TAU);
-      g.fill();
-    }
-  }
-  g.restore();
-
-  // Cliff block: lit front face and shaded side face, leaning in a little; a ragged caprock edge.
-  const xl = x - tw, xr = x + tw;
-  const lip = [];
-  for (let k = 0, n = Math.max(5, Math.round(tw * 30)); k <= n; k++) {
-    const t = k / n, lx = xl + lean + (xr - xl - 2 * lean) * t;
-    const notch = k > 0 && k < n && r() < 0.22 ? 0.012 + r() * 0.012 : (r() - 0.5) * 0.006;
-    lip.push([lx, top + notch]);
-  }
-  const front = [[xl + lean, top], ...lip.filter(([lx]) => lx <= split), [split, top], [split + 0.004, cliffB], [xl - 0.004, cliffB]];
-  const side = [[split, top], ...lip.filter(([lx]) => lx > split), [xr - lean, top], [xr + 0.01, cliffB], [split + 0.004, cliffB]];
-  const block = new Path2D();
-  [[xl + lean, top], ...lip, [xr - lean, top], [xr + 0.01, cliffB], [xl - 0.004, cliffB]].forEach(([qx, qy], k) => (k ? block.lineTo(qx, qy) : block.moveTo(qx, qy)));
-  block.closePath();
-  g.strokeStyle = "rgba(52,22,9,.8)";
-  g.lineWidth = line * 1.3;
-  g.stroke(block);
-  // Strata: horizontal bands across both faces (lit colour on the front, shade colour on the side).
-  const bands = [0, 0.2 + r() * 0.06, 0.46 + r() * 0.08, 0.74 + r() * 0.06, 1];
-  for (let b = 0; b < 4; b++) {
-    const y0 = top + (cliffB - top) * bands[b], y1 = top + (cliffB - top) * bands[b + 1] + 0.002;
-    const [lit, shd] = STRATA[b];
-    g.save();
-    g.beginPath();
-    g.rect(xl - 0.05, y0, xr - xl + 0.1, y1 - y0);
-    g.clip();
-    poly(g, front);
-    g.fillStyle = lit;
-    g.fill();
-    poly(g, side);
-    g.fillStyle = shd;
-    g.fill();
-    g.restore();
-  }
-  g.save();
-  g.clip(block);
-  // soft vertical shading on the front (darker toward the corner), varnish streaks, a dark seam at each bed
-  gr = g.createLinearGradient(xl, 0, split, 0);
-  gr.addColorStop(0, "rgba(255,236,200,.12)");
-  gr.addColorStop(1, "rgba(60,20,8,.18)");
-  g.fillStyle = gr;
-  g.fillRect(xl - 0.02, top - 0.03, split - xl + 0.02, cliffB - top + 0.04);
-  g.lineWidth = Math.max(px, 0.006);
-  for (let fx = xl + 0.012; fx < xr; fx += 0.02 + r() * 0.024) {
-    g.strokeStyle = fx < split ? "rgba(92,36,14,.24)" : "rgba(30,10,4,.26)";
-    g.beginPath();
-    g.moveTo(fx, top + 0.015);
-    g.lineTo(fx + (r() - 0.5) * 0.006, cliffB - r() * (cliffB - top) * 0.45);
-    g.stroke();
-  }
-  for (let b = 1; b < 4; b++) {
-    g.fillStyle = "rgba(50,18,6,.28)";
-    g.fillRect(xl - 0.02, top + (cliffB - top) * bands[b] - Math.max(px * 0.6, 0.003), xr - xl + 0.05, Math.max(px, 0.005));
-  }
-  g.restore();
-  g.beginPath();
-  g.moveTo(split, top);
-  g.lineTo(split + 0.004, cliffB);
-  g.strokeStyle = "rgba(255,226,186,.4)";
-  g.lineWidth = Math.max(px, 0.006);
-  g.stroke();
-
-  // Flat caprock top seen from above, a lit lip along its front edge, a little juniper.
-  const capTop = [[xl + lean, top], [xl + lean + d * 0.6, top - d * 0.8], [x - tw * 0.1, top - d + (r() - 0.5) * 0.01], [xr - lean - d * 0.4, top - d * 0.75], [xr - lean, top], ...lip.slice().reverse()];
-  poly(g, capTop);
-  gr = g.createLinearGradient(xl, top - d, xr, top);
-  gr.addColorStop(0, "#f3d2a0");
-  gr.addColorStop(1, "#d2a06c");
-  g.fillStyle = gr;
-  g.fill();
-  g.strokeStyle = "rgba(52,22,9,.7)";
-  g.lineWidth = line;
-  g.stroke();
-  g.beginPath();
-  lip.filter(([lx]) => lx <= split + 0.01).forEach(([lx, ly], k) => (k ? g.lineTo(lx, ly) : g.moveTo(lx, ly)));
-  g.strokeStyle = "rgba(255,240,210,.85)";
-  g.lineWidth = Math.max(px * 1.1, 0.007);
-  g.stroke();
-  if (upx * tw > 16) {
-    g.fillStyle = "#6f7a4c";
-    for (let k = 0, n = Math.round(tw * 12); k < n; k++) {
-      g.beginPath();
-      g.arc(x - tw * 0.75 + r() * tw * 1.5, top - d * (0.25 + r() * 0.55), Math.max(px * 1.1, 0.009), 0, TAU);
-      g.fill();
-    }
-  }
-}
 
 // --- hills -------------------------------------------------------------------------------------------------------
 
@@ -1983,47 +1756,6 @@ function pickWeighted(r, weights) {
   let t = r() * weights.reduce((p, q) => p + q, 0);
   for (let k = 0; k < weights.length; k++) if ((t -= weights[k]) <= 0) return k;
   return weights.length - 1;
-}
-
-/** A centre-pivot circle (High Plains irrigation) laid over the field patchwork: a green or ripening disc with
- *  wheel tracks and the sprinkler arm, a soft dark rim where it meets the surrounding dry corners. */
-function paintPivot(g, upx, v) {
-  const r = rng(v * 557 + 19);
-  const px = 1 / upx;
-  const pr = 0.3;
-  const ripe = v % 3 === 2;
-  g.beginPath();
-  g.arc(0.012, 0.012, pr + Math.max(px, 0.008), 0, TAU);
-  g.fillStyle = "rgba(60,48,20,.35)";
-  g.fill();
-  const gr = g.createRadialGradient(-pr * 0.35, -pr * 0.35, pr * 0.05, 0, 0, pr);
-  gr.addColorStop(0, ripe ? "#e6cd72" : "#a8cc5e");
-  gr.addColorStop(1, ripe ? "#c19c45" : "#5f8f35");
-  g.fillStyle = gr;
-  g.beginPath();
-  g.arc(0, 0, pr, 0, TAU);
-  g.fill();
-  if (upx * pr > 10) {
-    g.strokeStyle = ripe ? "rgba(110,80,20,.3)" : "rgba(30,60,10,.3)";
-    g.lineWidth = Math.max(px, 0.005);
-    for (const f of [0.3, 0.52, 0.74, 0.92]) {
-      g.beginPath();
-      g.arc(0, 0, pr * f, 0, TAU);
-      g.stroke();
-    }
-    const a = r() * TAU;
-    g.strokeStyle = "rgba(245,245,235,.75)";
-    g.lineWidth = Math.max(px * 1.2, 0.007);
-    g.beginPath();
-    g.moveTo(0, 0);
-    g.lineTo(Math.cos(a) * pr, Math.sin(a) * pr);
-    g.stroke();
-  }
-  g.strokeStyle = "rgba(255,250,215,.3)";
-  g.lineWidth = Math.max(px, 0.006);
-  g.beginPath();
-  g.arc(0, 0, pr, Math.PI * 0.9, Math.PI * 1.6);
-  g.stroke();
 }
 
 /** Meadow underlay for grassland up close: dense grass strokes in mixed greens and straw, wildflower patches
