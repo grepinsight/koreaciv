@@ -1272,15 +1272,34 @@ saved by `download_prefix()` has a `partial` note in the manifest, and its `sha2
 ## Browser extension API (window.__app; main.js "extension API", app/api.js)
 
 Extensions live in `web/js/ext/<name>/index.js` and export `install(app)`; `ext/index.js` loads `cityView`, `advisors` and
-`layers` (roads, rail, ports, airports and wonders). The API:
+`layers` (roads, rail, ports, airports and wonders), and `layers` installs `transit` (the subway layer) and `flows`
+(the migration arcs). The API:
 
 **Data.**
 * `app.data.<name>`: the core files (`world`, `cities`, `states`, `nation`, `lenses`, `resources`, `sources`) are loaded
   before anything runs. Optional files: `undefined` until loaded, `null` when missing (404) or invalid.
+  `app.data.lenses` is the lens catalogue's `{vintage, groups, lenses}`: every lens is there from the start, its
+  `values` only once it is ready (below).
 * `app.loadData(name) → Promise<data | null>`: loads `data/<name>.json` once (cached promise; later calls return the same
   promise) and sets `app.data[name]`. Emits `"data"` `{name, data}` when it arrives. `infrastructure` and `wonders`
   are requested automatically right after the first frame; `citizens`, `districts` (and `counties`) only when
   something calls `loadData`. `app.loadCounties()` = `app.loadData("counties")`.
+
+**Lens values** (`web/js/lensData.js`; `app.lensById` is the catalogue's `Map<id, lens>`). A lens is *ready* when
+`lens.values` holds one value per map cell; until then it has its metadata only.
+* `app.lenses.ready(lens) → bool`; `app.lenses.ensure(lens) → Promise<lens>` fetches the lens's part once (callers
+  share the request; a failed fetch rejects and the next call tries again). `app.setLens` does this itself; call
+  `ensure` before reading `lens.values` anywhere else.
+* `app.lenses.search(query) → [lens]`, best first: by Korean name, English name, group name or 초성 (`ㅎㅇ` finds 학원).
+* `app.lenses.stats(lens) → {n, nulls, none, beyond, basis} | null` for a ready lens, counted once: land cells with a
+  value, without one, at zero on a log scale, above the top of the domain, and `basis` (`"hex"` or `"county"`: the
+  file's `basis`, inferred from repeated values only for a file without it).
+* **The three file forms the catalogue accepts** (`createLensCatalogue().adopt(raw)`): the **index** the pipeline writes
+  (`{cells, lenses: [{…, factor, file}]}`, values in `data/<file>`); the **compact** form (`{cells, lenses: [{…,
+  factor, values}]}`, whole numbers for the listed cells, in one file); and the **full** form (`{lenses: [{…,
+  values}]}` without `cells`, one value per map cell). `file` must match `^[a-z0-9_-]+(/[a-z0-9_-]+)*\.json$`; a lens
+  with neither values nor a usable `file` rejects on `ensure`. A lens made in the browser (the advisors') is born
+  ready. `lens.icons` is `["l-<id>", the file's icon]`, tried in order.
 
 **Static map layers** (art that belongs in the cached map, drawn once per cache render):
 
@@ -1301,10 +1320,12 @@ const off = app.registerStaticLayer({
 off();   // or app.unregisterStaticLayer("roads" | layer)
 ```
 
-* `o` = `{Rpx, s, dpr, lod, lens, selectedCity, showResources, snapshot, app, cells, range: {r0, r1, c0, c1},
+* `o` = `{Rpx, s, dpr, lod, lens, selectedCity, showResources, snapshot, moving, app, cells, range: {r0, r1, c0, c1},
   world(), screen(), toScreen(x, y) → [css px]}`. `cells` are the visible cell indices; `o.screen()` switches ctx to
   screen css px of the cache canvas (use `o.toScreen`), `o.world()` back. Use sprites (`render/art/sprites.js`
-  getSprite/drawSprite) for anything richer than a few paths.
+  getSprite/drawSprite) for anything richer than a few paths. `o.moving` is true for a render made while a zoom or
+  a flight is in motion: a layer may leave out its fine detail (a glow, small labels), because a settled render
+  follows.
 * Built-in z steps: `WATER 10`, `LAND 20` (land tiles), `GRID 30`, `GLYPHS 40` (terrain), `RIVERS_BORDERS 50`, `CITIES 60`
   (city tiles), `FOG 70` (edge mist), `RESOURCES 80` (screen-space icons), `LABELS 90` (state names). A layer with z
   between two steps draws after the lower one; equal to a step = right after it. Suggested slots: 45 terrain
@@ -1331,7 +1352,71 @@ added after load are set from it, and ids whose extension has not loaded yet sta
 `[{id, label, on}]`. `app.ui.setMapToggle(id, on) → bool` switches one from code exactly as the menu would (redraw,
 hash), e.g. an advisor's "show roads and rail" button; false if no toggle has that id (yet).
 
-**URL.** Core keys: `lens`, `city` (a cities.json id), `state`, `at`, plus extension keys (`advisor`, `layers`, ...).
+The switches of the two data layers have the ids **`subway`** (`ext/transit`, transit.json) and **`migration`**
+(`ext/flows`, flows.json). Both are off by default, appear only when their file exists (`app.hasData`), and load
+the file the first time they are switched on.
+
+**Place sections** (`web/js/app/placeSections.js`). An extension adds a section to the panel of a city or a 시도:
+
+```js
+registerPlaceSection({
+  key: "subway", order: 10,          // unique key (registering it again replaces the section); lower order first
+  title: () => "Subway", icon: "l-subway_distance",
+  city(city) { return html; },       // or a Promise; "" when there is nothing to say: the section is left out
+  state(info) { return html; },      // info = {index, abbr, fips, name}
+});
+```
+
+`sectionsFor("city" | "state", place) → Promise<[{key, title, icon, html}]>` gives the sections that have something
+for a place, in order; the quick panel appends them before its footer and the City View's Moves tab shows the same
+ones. The sections today: `subway` (order 10) and `migration` (order 20). A provider that throws is logged and
+skipped.
+
+**Listings** (`web/js/app/listings.js`, `ui/listing.js`; `app.listing = {open(address), openBadge(cityId), close(),
+address, isOpen}`). A listing is the page a category label or a rank figure opens, and its address is the hash key
+`list=`. `<origin>` is optional everywhere: the place the listing was opened from, marked in its rows.
+
+| address | lists | reads |
+|---|---|---|
+| `badge.<district>.<sub or ->.<origin>` | the cities with the same city-type badge | districts.json |
+| `district.<district>.<origin>` | the cities that have this district | districts.json |
+| `specialty.<ksic>.<origin>` | the cities with a district whose named industry is this one | districts.json |
+| `rank.city.<key>.<origin>`, `rank.state.<key>.<origin>` | every city, or every 시도, in rank order on `key` (`population`, `gdp`, `gdp_per_capita`, `growth` or a yield key) | cities.json, states.json |
+| `line.<line id>` | the stations of one line, following `lines[].order` (run 0, then each branch from where it leaves) | transit.json |
+| `stations.<origin>` | every station with a figure, busiest first; `<origin>` is a city id or `s<station index>` | transit.json |
+| `system.<system id>` | the lines of one system with their passengers in the latest year | transit.json |
+| `moves.to.<city id>`, `moves.from.<city id>` | where the people who left a city went; where its arrivals came from | flows.json |
+| `migration.rate.<origin>`, `migration.net.<origin>` | every city by net migration per 1,000 residents, or in people | flows.json |
+| `flows.count`, `flows.net` | the pairs of cities in flows.json, by people moved or by the difference | flows.json |
+
+* Any element with `data-list="<address>"` opens that listing when clicked.
+* A listing object is `{spec, kind, label, text, vintage, measure, format, rows, origin}` and may carry `layer` (a map
+  toggle id the listing switches on: `subway`, `migration`), `focus`, `select`, `bounds` and `zoom` for the layer
+  that draws its members. A row is `{place, id, name, name_en, sub, value, …}` with `place` one of `"city"`,
+  `"state"` (a click selects the place and flies there), `"station"` (`index`, `x`, `y`, `cell`) or `"pair"` (`from`,
+  `to`, `cells`); a row with `list` opens another listing instead.
+* **Events.** `"listing"` fires with the listing object when one opens or changes, and with `null` when it closes: a
+  layer uses it to outline or focus what is listed. `"listrow"` fires with `{listing, row}` when a `station` or
+  `pair` row is clicked, after the camera has been sent there: such a row has no panel, so the layer that draws the
+  thing shows it (the subway layer opens the station's card, the migration layer the arc's).
+
+**The map card** (`web/js/ui/mapCard.js`; `mapCard(app)` creates it on first use as `app.mapCard`). What a click or a
+tap on something a layer draws opens: one card per app, a bottom sheet on phones.
+* `app.mapCard.show(html, {at: {x, y} | null, label, closed(), address})`, `hide()`, `isOpen`, `address`.
+* A card with an `address` is written to the hash key `card=` in the listings' form (`card=station.s247`,
+  `card=line.capital-2`, `card=flow.11000-28000`), so a link opens it again and Back closes it.
+  `app.mapCard.resolve(kind, open(rest))` registers how to open one kind of address; an address whose kind has no
+  resolver yet waits for it.
+* A card opened under a listing closes when another listing takes over; a button with `data-list` inside it closes it.
+
+**Search** (`web/js/app/search.js`, `searchText.js`). The box looks through cities, 시도, the 구 and 군 of the
+metropolitan cities (world.json `counties`) and the 35 일반구 of world.json `general_gu` (`code`, `name`, `name_en`,
+`geoid` and `cbsa` of its 시, `cell`), which have no row in `counties`. An index over `general_gu` holds, per entry,
+the name, the name with its city in front (`경기도 성남시 분당구`), `name_en` and the 초성 of both names; a pick opens
+the panel of the 시 (`cbsa`) and frames the one hex `cell` names.
+
+**URL.** Core keys: `lens`, `city` (a cities.json id), `state`, `at`, plus extension keys (`advisor`, `layers`, `list`,
+`card`, ...).
 * `#state=` accepts a 시도 code (`11`), a short name (`서울`) or a full name (`서울특별시`); a link keeps the form it
   was opened with.
 * `at=x,y,z`: `x`, `y` = the map-km point at the centre of the screen (rounded), and `z` = **log2(camera scale ÷
@@ -1356,5 +1441,6 @@ hash), e.g. an advisor's "show roads and rail" button; false if no toggle has th
 `counties`, and citizens.json `cities`; the City View reads citizens.json, districts.json and infrastructure.json `cbsa`. Update `web/js/ext/advisors` and `web/js/ext/cityView`
 when renaming a field in those files.
 
-**Lenses.** Legend ticks print numbers only (plus short units: %, $, min, /km²); a longer `unit` is printed once under
-the ticks, so keep `unit` a plain phrase ("adherents per 100 residents"), not part of the number. `lens.note` is shown in the legend; `format: "category"` lenses get a swatch legend (see lenses.json).
+**Lenses.** Legend ticks print numbers only (plus short units: %, km, 곳, /km²); a `unit` longer than four characters
+is printed once under the ticks instead. `lens.note` is shown in the legend, with a line saying whose figure a hex
+shows (`basis`); `format: "category"` lenses get a swatch legend (see lenses2.json).
