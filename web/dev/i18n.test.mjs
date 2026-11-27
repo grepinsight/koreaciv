@@ -90,6 +90,14 @@ eq(AREAS.city.ko.kind, "도시 화면");
     unread.push(id);
   }
   assert.deepEqual(unread, [], "dictionary keys nothing reads");
+
+  // The City View names an industry by its short name (city.ind_<key>) and falls back to the raw key: every industry
+  // key of the jobs and the GRDP tables has one, and no short name is left for a key the data does not use.
+  const nation = JSON.parse(readFileSync(new URL("data/nation.json", root), "utf8"));
+  const used = new Set([...Object.keys(nation.industries), ...Object.keys(nation.gdp_industries)]);
+  const named = Object.keys(AREAS.city.en).filter((k) => k.startsWith("ind_") && k !== "ind_title").map((k) => k.slice(4));
+  assert.deepEqual([...used].filter((k) => !named.includes(k)), [], "industries shown under their raw key");
+  assert.deepEqual(named.filter((k) => !used.has(k)), [], "short names for industries the data does not have");
 }
 
 // --- t() ----------------------------------------------------------------------------------------------------------
