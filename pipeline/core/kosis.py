@@ -11,8 +11,16 @@ One table download is three requests on one session cookie:
 The endpoints are unofficial, so requests are paced (PAUSE seconds apart, one at a time) and every
 table is cached through core.fetch, which records the table's page URL in the manifest.
 
-The CSV carries names only, no codes. `parse_csv` turns it into a `Grid`; `match_names` joins names
-to codes one 시도 at a time and reports every name it could not place.
+By default the CSV carries names only, no codes. `parse_csv` turns it into a `Grid`; `match_names` joins
+names to codes one 시도 at a time and reports every name it could not place.
+
+Two options remove that name join, for any table (the sources written before them still join by name):
+
+* `TableRequest(codes=True)` sends the page's own `dataOpt=cdko`: every label cell then reads
+  "<member id> <name>" ("11110 종로구"), and `split_code` takes it apart.
+* `download_tree` asks treeInfo.do, the request the page makes to draw its classification tree, for
+  every member of every classification at every level (`Member`). A table page embeds only the top
+  level, so this is how a source learns the ids of the lower members instead of guessing them.
 """
 
 from __future__ import annotations
@@ -37,7 +45,9 @@ TIMEOUT = 120
 ENCODING = "cp949"
 ANY_CLASS = "*"
 NOTHING = "-"
+CODES_AND_NAMES = "cdko"  # the page's dataOpt value for "코드 + 한글명" label cells
 _STAT_INFO = re.compile(r"var g_jsonStatInfo\s*=\s*'(.*?)';\s*\n", re.S)
+_TREE_SOURCE = re.compile(r"var source = (\[.*?\]);\s*\n")
 _last_request = 0.0
 
 
@@ -73,6 +83,9 @@ class TableRequest:
     add      classification id → extra member ids to ask for. The page lists only the top level of a
              hierarchical classification; lower members must be named, and unknown ids are ignored.
              The key ANY_CLASS offers the ids to every classification (for tables whose class ids differ).
+    ptype    period letter (Y year, Q quarter, M month) for a table published at several; empty = the
+             table's first.
+    codes    True puts each member's id in front of its name in the label cells (see `split_code`).
     """
 
     org: str
@@ -81,6 +94,8 @@ class TableRequest:
     items: tuple[str, ...] = ()
     keep: dict[str, tuple[str, ...]] = field(default_factory=dict)
     add: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    ptype: str = ""
+    codes: bool = False
 
     @property
     def url(self) -> str:
@@ -145,18 +160,19 @@ def period_type(info: dict) -> str:
     return (info.get("periodStr") or "Y").split(",")[0][:1]
 
 
-def periods_of(info: dict) -> list[str]:
-    return sorted(str(p) for p in info["periodInfo"].get("list" + period_type(info), []))
+def periods_of(info: dict, ptype: str = "") -> list[str]:
+    return sorted(str(p) for p in info["periodInfo"].get("list" + (ptype or period_type(info)), []))
 
 
 def grid_form(html: str, req: TableRequest) -> tuple[dict[str, str], dict]:
     """(form to POST to downGrid.do, the page's table metadata)."""
     info = stat_info(html)
-    ptype = period_type(info)
-    periods = list(req.periods) or periods_of(info)[-1:]
-    missing = [p for p in periods if p not in periods_of(info)]
+    ptype = req.ptype or period_type(info)
+    have = periods_of(info, ptype)
+    periods = list(req.periods) or have[-1:]
+    missing = [p for p in periods if p not in have]
     if missing:
-        raise ValueError(f"KOSIS {req.org}/{req.tbl} has no period {missing} (has {periods_of(info)[-5:]})")
+        raise ValueError(f"KOSIS {req.org}/{req.tbl} has no period {missing} (has {have[-5:]})")
     items = [x["itmId"] for x in info["itemInfo"]["itmList"] if not req.items or x["itmId"] in req.items]
     if req.items and len(items) != len(req.items):
         have = [x["itmId"] for x in info["itemInfo"]["itmList"]]
@@ -182,7 +198,73 @@ def grid_form(html: str, req: TableRequest) -> tuple[dict[str, str], dict]:
         itemMultiply=str(len(items) * len(periods)), dimCo=str(info.get("dimCo", "")),
         periodStr=ptype, smblYn="", file="",
     )
+    if req.codes:
+        form["dataOpt"] = CODES_AND_NAMES
     return form, info
+
+
+@dataclass(frozen=True)
+class Member:
+    """One member of one classification of a table, as treeInfo.do lists it."""
+
+    class_id: str
+    level: int
+    id: str
+    parent: str  # id of the member one level up; "" at the top
+    name: str
+
+
+def tree_form(html: str) -> dict[str, str]:
+    """The form to POST to treeInfo.do: the page's form as it stands after its first grid query, asking for
+    the newest period, every item and the default members. `isFirst=N` is required here (downGrid.do needs Y)."""
+    info = stat_info(html)
+    ptype = period_type(info)
+    last = periods_of(info)[-1]
+    items = [x["itmId"] for x in info["itemInfo"]["itmList"]]
+    classes = [c["classId"] for c in info["classInfoList"]]
+    fields = [{"targetId": "PRD", "targetValue": "", "prdValue": f"{ptype},{last},@"}]
+    fields += [{"targetId": "ITM_ID", "targetValue": i, "prdValue": ""} for i in items]
+    defaults = []
+    for n, c in enumerate(info["classInfoList"], 1):
+        by_level: dict[int, list[str]] = {}
+        for entry in c["defaultItmList"]:  # "order^level#id"
+            level, member = entry.split("^", 1)[1].split("#", 1)
+            by_level.setdefault(int(level), []).append(member)
+        for level in sorted(by_level):
+            defaults.append({"objVarId": c["classId"], "data": by_level[level], "classType": level,
+                             "classLvlCnt": len(by_level[level])})
+            fields += [{"targetId": f"OV_L{n}_ID", "targetValue": m, "prdValue": ""} for m in by_level[level]]
+    form = form_fields(html)
+    form.update(
+        defaultItmArr=json.dumps([{"data": items}]), defaultClassArr=json.dumps(defaults),
+        defaulPeriodArr=json.dumps({ptype: [int(last)]}),  # "defaul": the page's own spelling
+        fieldList=json.dumps(fields, ensure_ascii=False), colAxis="TIME", rowAxis=",".join(classes),
+        isFirst="N", viewKind="1", view="table", periodStr=ptype, funcPrdSe=ptype, selectAllFlag="N",
+        classAllArr=json.dumps([{"objVarId": c, "ovlSn": str(n)} for n, c in enumerate(classes, 1)]),
+        classSet=json.dumps([{"objVarId": c, "ovlSn": str(n), "visible": "true"} for n, c in enumerate(classes, 1)]),
+        orderStr=",".join([f"OV_L{n}_ID" for n in range(1, len(classes) + 1)] + ["TIME"]),
+        startNum="1", endNum="5000",
+    )
+    return form
+
+
+def parse_tree(html: str, classes: set[str]) -> list[Member]:
+    """Every member of the classifications `classes` in a treeInfo.do answer. The answer holds one
+    `var source = [...]` tree per classification, and also the item tree and the period list, which are
+    left out."""
+    out: list[Member] = []
+
+    def walk(nodes: list, parent: str) -> None:
+        for n in nodes:
+            if n.get("objVarId") in classes:
+                out.append(Member(n["objVarId"], int(n.get("lvl") or 0), str(n["itmId"]), parent, n.get("title") or ""))
+            walk(n.get("children") or [], str(n.get("itmId") or ""))
+
+    for m in _TREE_SOURCE.finditer(html):
+        walk(json.loads(m.group(1)), "")
+    if not out:
+        raise ValueError("KOSIS treeInfo.do answer lists no classification member (the page's request changed?)")
+    return out
 
 
 class Session:
@@ -222,6 +304,12 @@ class Session:
             raise fetch.UnexpectedContentError(f"KOSIS {req.org}/{req.tbl}: got an HTML page, not a CSV")
         return body, info
 
+    def tree(self, org: str, tbl: str) -> list[Member]:
+        referer = f"{BASE}statHtmlContent.do?orgId={org}&tblId={tbl}&conn_path=I2"
+        html = self.page(org, tbl)
+        answer = self._open(BASE + "treeInfo.do", referer, tree_form(html), xhr=True)
+        return parse_tree(answer.decode("utf-8", "ignore"), {c["classId"] for c in stat_info(html)["classInfoList"]})
+
 
 def describe(info: dict) -> dict:
     """The part of the table metadata worth keeping beside the CSV: it names what the columns are."""
@@ -255,6 +343,28 @@ def download(source_id: str, req: TableRequest, rel_path: str, *, force: bool = 
 
 def load_meta(path: Path) -> dict:
     return json.loads(Path(str(path) + ".meta.json").read_text())
+
+
+def download_tree(source_id: str, org: str, tbl: str, rel_path: str, *, force: bool = False) -> Path:
+    """Fetch every classification member of one table to data/raw/<source_id>/<rel_path> (cached), as a JSON
+    list of [class id, level, member id, parent id, name]. A source reads it with `load_tree` to name the
+    members its TableRequest adds."""
+    def produce() -> bytes:
+        rows = [[m.class_id, m.level, m.id, m.parent, m.name] for m in Session().tree(org, tbl)]
+        return json.dumps(rows, ensure_ascii=False, indent=0).encode()
+
+    extra = {"kosis_table": f"{org}/{tbl}", "what": "classification members (treeInfo.do)"}
+    return fetch.download_bytes(source_id, page_url(org, tbl), rel_path, produce, force=force, extra=extra)
+
+
+def load_tree(path: Path) -> list[Member]:
+    return [Member(*row) for row in json.loads(Path(path).read_text())]
+
+
+def split_code(label: str) -> tuple[str, str]:
+    """A label cell of a `codes=True` download → (member id, name): "11110 종로구" → ("11110", "종로구")."""
+    code, _, name = label.strip().partition(" ")
+    return code, name.strip()
 
 
 # ---------------------------------------------------------------- reading the CSV
