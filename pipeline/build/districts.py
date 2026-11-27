@@ -137,7 +137,8 @@ CATALOG = [
     _d("aqueduct", "Aqueduct & dam", "#3aa0a0", ["D"], {},
        ("utility", "Power town"), {},
        "Electricity, gas and steam supply (KSIC D): power plants, the grid and gas utilities.",
-       "The 2020 census counts every registered solar-farm operator as an establishment, which lifts rural 군."),
+       "Many rural 군 stand far above the national share in this section. The table does not say which establishments "
+       "they are, so a Power town is not always a town with a power plant."),
     _d("granary", "Granary", "#7fa33a", [], {},
        ("agrarian", "Farming town"), {},
        f"Farming, forestry and fishing: members of farm households aged 15 and over whose main work it is "
