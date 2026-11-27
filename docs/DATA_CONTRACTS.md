@@ -6,13 +6,15 @@ and a hex radius is 25 units (3 km), origin top-left, y **down** (see `pipeline/
 Per-cell arrays have length `grid.cols * grid.rows`, with index `row * cols + col` (pointy-top, odd-r layout, see
 `pipeline/core/hexgrid.py` ⇄ `web/js/hex.js`). `null` always means "no data". Never write `0` as a stand-in for "unknown".
 
-**Port status.** This is a fork of usaciv. Ported to Korean data so far: `world.json`, `sources.json` and the `_world`
-interim. Every other file below still describes the US original; its builder is parked (`PARKED` in
-`pipeline/build/__init__.py` and `pipeline/sources/__init__.py`) and `pipeline check` skips it.
+**Port status.** This is a fork of usaciv. Ported to Korean data so far: `world.json`, `cities.json`, `states.json`,
+`nation.json`, `sources.json` and the `_world` interim. Every other file below (from `lenses.json` on) still describes
+the US original; its builder is parked (`PARKED` in `pipeline/build/__init__.py` and `pipeline/sources/__init__.py`) and
+`pipeline check` skips it.
 
 **Names kept from usaciv.** `states` are the 17 시도 and `counties` the 229 시군구 units (a 시 with 일반구, such as 수원시,
 is one unit). `fips` holds the 2-digit 행정안전부 시도 code, `geoid` the 5-digit 행정안전부 시군구 code (for a merged 시, its
-시-level code, e.g. `41110`), `abbr` the short 시도 name (`서울`, `경기`).
+시-level code, e.g. `41110`), `abbr` the short 시도 name (`서울`, `경기`). `cbsa`, where a file uses it, holds a city id
+(see cities.json). Money is in won; a yield in won has `unit: "krw"`.
 
 ## Pipeline conventions
 
@@ -21,6 +23,14 @@ is one unit). `fips` holds the 2-digit 행정안전부 시도 code, `geoid` the 
   `data/raw/<id>/` that this processing actually used; the Almanac cites only those).
 * **Builders** (`pipeline/build/*.py`) are discovered automatically: a module with `REQUIRES`, `PRODUCES` and `build()`.
   They run in dependency order. Interims made by builders start with `_`. Helpers without `build()` (e.g. `yields.py`) are fine.
+* **Processing order.** A source whose `process()` reads another source's interim names it in `needs` (the four
+  statistics sources need `kr_boundaries`, to join names and codes); `process` runs those first. `fetch()` must not read
+  any interim: it runs before every `process`.
+* **KOSIS tables** are fetched without a key by `core/kosis.py` (`TableRequest`, `download`, `parse_csv`): the table
+  page's own three-request download on one session cookie, paced, cached through `core.fetch` with the table's page URL
+  and id in the manifest and its metadata beside the CSV (`<file>.meta.json`). The CSVs are CP949 and carry names only:
+  join with `kosis.match_names()` inside one 시도 at a time (and `kosis.split_by_parent()` for a table that lists 시도 and
+  시군구 in one column), and print `Match.report()`. A `-` cell is a real zero; `X`, `...` and blanks are null.
 * **Parked modules.** A module named in `PARKED` (in `pipeline/sources/__init__.py` or `pipeline/build/__init__.py`) is
   not imported, run or checked. Take a name off the list when its module is ported.
 * The **`_world` interim** (made by `world`) holds: `grid`, `projection` (`MapProjection` kwargs: `min_x`, `max_y` in
@@ -48,14 +58,20 @@ is one unit). `fips` holds the 2-digit 행정안전부 시도 code, `geoid` the 
   tests run every discovered check against a dataset without your files); a check that raises is reported as a FAIL.
   Validate your file's shape against this document (keys, types, null rules, cell ranges against world.json) and add a
   short data-quality summary (counts, coverage) as PASS/NOTE lines.
-* **ACS interims.** `acs_1yr` keeps every estimate line (`<TABLE>_<line>`, e.g. `C24010_007`) of its tables for the nation
-  (`geos["0100000US"]`), the states (`geos["0400000USss"]`) and every CBSA (`cbsa["<5-digit code>"]`): `b01003 c24030 b19025
-  b19013 b25064 b25077 b23025` plus, for citizens, `c24010` (occupation; male lines 002-037, female = male + 36), `b01001`
-  (age; male 003-025, female = male + 24), `b01002` (median age), `c08301` (commute), `c15003` (education 25+) and `b05002`
-  (place of birth). Sexes are **not** summed in the interim: builders add male + female lines. Census leaves some small
-  CBSAs out of a table entirely (C24010 has 520 of 536 CBSAs, C08301 525, B05002 535): the CBSA's record then simply lacks
-  those keys (treat as null). `acs_5yr` (`geos["0500000USsscc"]`, counties) adds `b21001` (veterans: `B21001_001` civilian
-  population 18+, `_002` veterans) and `b23025` (`B23025_001` population 16+, `_006` in the armed forces, by residence).
+* **Statistics interims** (all keyed by `geoid` for 시군구 units and by `fips` for 시도):
+  * `mois_population`: `month`, `year`, `age_bands` (11 ten-year bands), `counties[geoid]` and `states[fips]` =
+    `{total, male, female, age, age_male, age_female}` (registered residents, December 2025; 일반구 rows are summed into
+    their 시), `nation` (total), `series` = `{years, month, counties[geoid]: [residents per year]}` (Decembers 2020 to
+    2025 on today's codes) and `dongs[10-digit 행정동 code]` = residents (an 읍면 출장소 counts in its 읍면).
+  * `kosis_grdp`: `year` (2023), `industries` (key → label, 16), `counties[geoid]`, `states[fips]`, `provinces[fips]`
+    (each province's own 시도 row) and `nation`, each `{total, taxes, by_industry}` in won; `from_sido` (units that took
+    their 시도 figure: 세종), `moved` (units counted under another 시도 than in the 2023 accounts: 군위군), `tables`.
+    `states` are on the 2025-12-31 map: a moved unit is taken out of its old 시도 and added to the new one.
+  * `kosis_jobs`: `year` (2024), `sections` (key → label, 18 KSIC sections), `counties[geoid]` for the 153 시 and 군 of
+    the nine 도 and `states[fips]` for all 17, each `{total, by_section}`. **No entry for the 76 구 and 군 inside the
+    metropolitan cities.** Public administration (section O) is outside the survey.
+  * `kosis_farm`: `year` (2025), `counties[geoid]`, `states[fips]`, `nation`, each
+    `{members_15_plus, farming, forestry, fishing}` (farm-household members aged 15+ by main field of work).
 
 ## world.json
 
@@ -95,15 +111,20 @@ is one unit). `fips` holds the 2-digit 행정안전부 시도 code, `geoid` the 
 }
 ```
 
-Sizes on the 2025-12-31 map: 144 x 160 = 23,040 hexes; 4,257 South Korean land hexes, 2,751 foreign, 16,032 water.
+Sizes on the 2025-12-31 map: 144 x 160 = 23,040 hexes; 4,258 South Korean land hexes, 2,751 foreign, 16,031 water.
 
 **States and counties.** Names repeat across 시도 (`중구` exists six times), so a county is identified by `geoid`, and
 `state_fips` says which 시도 it is in. Nine 구 are smaller than a hex and are the `county` of no cell (`pipeline check`
-lists them); their data needs the 7-point `county_samples` in `_world`, or an anchor at their own centre.
+lists them); their data needs the 7-point `county_samples` in `_world`, or an anchor at their own centre. One of them,
+부산 중구 (`26110`), is hit by no sample point at all.
 
 **Water.** South Korea's land is the union of its 행정동 outlines; foreign land is Natural Earth 1:10m. A South Korean hex
 where at least half of the land-cover points are open water is water: a lake (3) when no sea hex is beside it (영암호,
-아산호), otherwise sea. Islands under about half a hex (12 km²) have no land hex, 독도 among them.
+아산호), otherwise sea. Islands under about half a hex (12 km²) have no land hex. **Named islands** are the exception:
+`NAMED_ISLANDS` in `pipeline/build/world.py` (today 독도 only) lists islands that get the one hex they stand in as land of
+their own 시군구 and 시도, drawn as barren rock, with a single `county_samples` entry (the island's 시군구; the other six
+are -1), elevation from the ETOPO samples above sea level, and all `pct` shares 0. The rule text is published in
+`tables.notes.water`. It is a short named list on purpose, not a rule for every islet.
 
 **Relief** (ETOPO 2022, about 34 samples per hex): flat = standard deviation under 35 m; hills ≥ 35 m; mountains ≥ 110 m or
 mean ≥ 800 m; peaks = highest sample ≥ 1,400 m. The numbers live in `pipeline/build/world.py` and are repeated in
@@ -124,111 +145,141 @@ same name.
 
 ## cities.json
 
-A list sorted by population, descending:
+A list sorted by population, descending (banner drawing stops at the first city under its floor). Korea publishes no
+metro-area definition, so cities follow administrative borders, by one table (`pipeline/build/city_model.py`):
+
+* each 특별시, 광역시 and 특별자치시 is **one** city whose members are all its 구 and 군 (세종: itself); id = 시도 code +
+  `000` (서울 `11000`);
+* every other 시 and every 군 is a city with itself as the only member; id = its 5-digit `geoid`.
+
+161 cities on the 2025-12-31 map: 8 whole 시도, 77 시, 76 군. Every 시군구 is a member of exactly one city, so city
+populations, GRDP and farm workers add up to the national figures (`pipeline check` verifies it).
 
 ```jsonc
 {
-  "id": "35620",                  // 5-digit CBSA code
-  "name": "New York", "full": "New York-Newark-Jersey City, NY-NJ Metro Area",
-  "states": ["NY", "NJ"], "metro": true, "capital": false,   // capital: the national capital (Washington)
-  "x": 3912.1, "y": 1100.4,       // principal city's true position (map km)
-  "cell": 4567,                   // land cell (owner >= 0), unique per city where possible; banners anchor here
-  "population": 20112448, "employed": 9876543,
-  "yields": {"food": 15523, "production": 1059252, "gold": 2.1e12, "science": 1470849, "culture": 252479},  // any may be null
-  "jobs": {"agriculture": 123, "...": null},
-  "median_income": 98000, "median_rent": 1700, "home_value": 650000, "unemployment": 0.0578, "rent_burden": 0.227,
-  "gdp": 2.1e12, "gdp_year": 2024,                       // BEA, current dollars; null if unavailable
-  "gdp_by_industry": {"manufacturing": 1.2e11, "...": null},  // optional. BEA-withheld (D) county values are
-                       // recovered from parent/sibling lines, else the parent's remainder is split in national proportions
-  "gdp_undisclosed": null,          // optional: total minus the industries above when some stay null (usd), else null
-  "gdp_estimated": ["utilities"],   // optional: industries whose value includes an apportioned county figure, or null
-  "growth": 0.0174, "growth_years": [2021, 2025],         // population change, see below
-  "counties": ["34003", "36005", "..."],                  // member county GEOIDs (OMB delineation, list 1), sorted
-  "footprint": [3721, 3722, 3845, "..."],                 // US land cells of the metro, sorted (see below)
-  "pop_series": {"2020": 20081935, "2021": 19708911, "...": null, "2025": 20112448},  // PEP, or null
-  "ranks": {"population": 1, "gdp": 1, "gdp_per_capita": 12, "growth": 301,
-            "food": 1, "production": 1, "gold": 1, "science": 1, "culture": 1},     // 1 = top; null if value null
-  "peers": ["31080", "16980", "..."]                      // ids of the 5 cities closest in population
+  "id": "11000",                  // 시도 code + "000", or the unit's geoid ("41110" 수원시)
+  "name": "서울",                 // without the suffix (서울, 수원, 평창). NOT unique: two 고성, two 광주
+  "full": "서울특별시",           // "경기도 수원시", "강원특별자치도 고성군": tells same-named cities apart
+  "states": ["서울"],             // the 시도 abbr, always one
+  "metro": true,                  // true for a 시 or a metropolitan city, false for a 군
+  "capital": true,                // 서울 only
+  "x": 2158.0, "y": 1408.2,       // where the city stands (map units), see below
+  "cell": 5522,                   // land cell (owner >= 0), unique per city; banners anchor here
+  "population": 9299548,          // registered residents, sum of the member 시군구 (mois_population)
+  "employed": 4766023,            // workers at establishments here (kosis_jobs total), not employed residents
+  "yields": {"food": 18753, "production": 545175, "gold": 5.53e14, "science": 1040294, "culture": 62628},  // any may be null
+  "jobs": {"agriculture": 362, "manufacturing": 199805, "...": 0},   // by KSIC section (nation.json industries)
+  "farm": {"farming": 18662, "forestry": 80, "fishing": 11},        // farm-household members by main work
+  "gdp": 5.53e14, "gdp_year": 2023,                       // GRDP in won, current prices
+  "gdp_by_industry": {"manufacturing": 2.0e13, "...": null},  // by nation.json gdp_industries (16); null = the
+                                                               // provincial table leaves that cell blank
+  "gdp_taxes": 4.1e13,              // net taxes on products: gdp = taxes + the industries
+  "gdp_undisclosed": null,          // gdp - taxes - the industries with a figure, when some are null; else null
+  "growth": -0.0221, "growth_years": [2021, 2025],        // population change, see below
+  "counties": ["11110", "11140", "..."],                  // member 시군구 geoids, sorted
+  "footprint": [5090, 5091, 5233, "..."],                 // land cells of the city, sorted (see below)
+  "pop_series": {"2020": 9668465, "...": 9299548},        // registered residents each December
+  "ranks": {"population": 1, "gdp": 1, "gdp_per_capita": 30, "growth": 64,
+            "food": 18, "production": 1, "gold": 1, "science": 1, "culture": 1},     // 1 = top; null if value null
+  "peers": ["26000", "28000", "..."]                      // ids of the 5 cities closest in population
 }
 ```
 
-* **`footprint`**: the hexes that make up the metro on the map (City view). A US land cell (`owner >= 0`) belongs to
-  a city when at least 4 of its 7 county samples (`_world.county_samples`) fall in the CBSA's member counties. The
-  city's own `cell` is always included, even when it fails that test (a small metro, or a banner cell nudged away), so
-  `footprint` is never empty. A cell is in at most one footprint by the majority rule, but a city's own `cell` may also
-  sit in a bigger neighbour's footprint.
-* **`counties`**: the CBSA's member counties from the OMB delineation (`cbsa_delineation`, list 1), the same list GDP is
-  summed over. Some may be outside the map's county list (none are, today).
-* **`pop_series`**: `{year (string): population}` for every year of the population-estimates vintage (2020 … latest,
-  `pep_population`), on today's metro borders. A year without an estimate is `null`; the whole field is `null` when the
-  CBSA is not in the estimates or its county list there differs from the delineation (the same guard as `growth`).
-  These are PEP numbers, so the latest year will not equal the ACS `population`.
-* **`ranks`**: rank among all cities in cities.json (metro and micro), 1 = highest, for `population`, `gdp`,
-  `gdp_per_capita` (`gdp / population`), `growth` (1 = fastest growing) and each yield key. `null` where the value is
-  null; non-null ranks are a permutation of 1..N, ties broken by population.
+* **Where the numbers come from.** `population`, `gdp*` and `farm` are sums over the member 시군구; a member without a
+  figure makes the sum null, never smaller. `jobs` and `employed` come from the one table row that describes the city
+  whole: the 시군 table for a 시 or 군, the 시도 row for a metropolitan city (its 구 are not published key-free, so they
+  cannot be summed). 세종's GRDP is its 시도 figure. 군위군 is a member of 대구, although the 2023 accounts list it
+  under 경북.
+* **`x`, `y`, `cell`** (nation.json `rules.position` carries this text for the UI): the city stands at the geometric
+  median of its 행정동, each at the centre of its outline and weighted by registered residents (the point with the
+  smallest total distance to everyone in the city). The banner `cell` is the hex under that point; when that hex is sea
+  or belongs to another city, the city's own hex nearest to it (own = in the `footprint` and with a member as its
+  world.json `county`); when a bigger city already holds it, the nearest free hex of the city.
+* **`footprint`**: a land cell (`owner >= 0`) belongs to a city when at least 4 of its 7 county samples
+  (`_world.county_samples`) fall in the member 시군구. The city's own `cell` is always included, so `footprint` is never
+  empty. The nine 구 that are the `county` of no hex still count through the samples. A named island's hex (독도) has
+  one sample of seven, so it is in no footprint.
+* **`pop_series`**: `{year (string): residents}` for each December of the series (2020 … 2025), summed over the member
+  units on today's codes. A year is `null` when any member has no count for it.
+* **`ranks`**: rank among all cities, 1 = highest, for `population`, `gdp`, `gdp_per_capita` (`gdp / population`),
+  `growth` (1 = fastest growing) and each yield key. `null` where the value is null; non-null ranks are a permutation of
+  1..N, ties broken by population.
 * **`peers`**: the 5 other cities whose population is closest to this one's, by ratio (|log(p / q)|), nearest first.
 
-**Growth** (cities, states and `nation.nation`): `growth = population(end) / population(2021) - 1`, a fraction
-(0.0174 = +1.74%), over `growth_years = [2021, end]`, where `end` equals nation.json `year` (the ACS year the panels
-show). Both populations come from one vintage of the Census population estimates (PEP, source `pep_population`), which
-estimates every year on the current (July 2023) metro delineations and with the same methods. So a city's growth is
-like for like: no county added or dropped between the two years (e.g. Chicago without Kenosha County in both years,
-Connecticut's planning regions back to 2020, renamed areas such as Kiryas Joel-Poughkeepsie-Newburgh), and no mix of
-estimate vintages. `population` itself stays the ACS 1-year total; the two are different estimates and will not
-divide exactly. The same `growth_years` is used in every file; it is null only when no estimates were fetched.
-`growth` is **null** (never a guess) when:
+**Yields.** Defined once in `pipeline/build/yields.py` and exported in nation.json `yields`:
 
-* |growth| > 25% (a sanity cap; no area comes near it);
-* for cities: the CBSA is not in the PEP metro file, or its member counties there differ from the OMB delineation
-  the rest of the map uses (`cbsa_delineation`). See `pipeline/build/growth.py`.
+| key | measure | source |
+|---|---|---|
+| `food` | farm-household members aged 15+ whose main work is farming, forestry or fishing, where they live | `kosis_farm` |
+| `production` | workers at establishments in KSIC sections C, F, B | `kosis_jobs` |
+| `gold` | GRDP in won (`unit: "krw"`), where the work is done | `kosis_grdp` |
+| `science` | workers at establishments in sections M, J | `kosis_jobs` |
+| `culture` | workers at establishments in section R | `kosis_jobs` |
 
-Currently every city, every state and the nation have a rate. `check` fails if a state or the nation has none while
-`growth_years` is set, if rows disagree on `growth_years`, or if it does not end at nation.json `year`.
+The establishment survey counts workers where the establishment is and leaves out public administration and family
+farms, which is why Food uses the farm census. Food is therefore not a subset of `employed`: a yield definition's `per`
+says what a share of it is taken of (`"population"` for food and gold, `"employed"` for the others).
+
+**Growth** (cities, states and `nation.nation`): `growth = residents(December end) / residents(December 2021) - 1`, a
+fraction (-0.0221 = -2.21%), over `growth_years = [2021, end]`, where `end` equals nation.json `year`. Both counts are
+행정안전부 registered residents summed over the same 시군구 units on the 2025-12-31 map; a unit that was renumbered or moved
+between 시도 inside the window (강원, 전북, 군위군) is followed through the change, so every area is compared like for
+like. `growth` is **null** (never a guess) when a member unit has no count in either year or when |growth| > 60% (a cap
+that only a broken series reaches; new towns do grow a quarter in four years). Every city, every 시도 and the nation
+have a rate today. `check` fails if a 시도 or the nation has none while `growth_years` is set, if rows disagree on
+`growth_years`, or if it does not end at nation.json `year`.
 
 ## states.json
 
-A list in the same order as world.json `states`, each with the same economic fields as a city (`population`, `employed`,
-`yields`, `jobs`, medians, `unemployment`, `rent_burden`, `gdp`, …) plus `fips`, `abbr`, `name`,
-`growth`/`growth_years` (as above), `ranks: {yieldKey: 1..49}` (1 = largest), and `label: {x, y, angle, size}` (null
-for a state without hexes, i.e. DC). `label` is an optional suggested anchor for the big state name: `angle` in degrees
-clockwise, `size` a suggested font height in map km, clamped to 14..110 km. The 14 km minimum can exceed very small
-states (RI, DE), so the frontend should still clamp or hide those labels. The frontend may compute its own.
+A list in the same order as world.json `states` (the 17 시도), each with the same economic fields as a city
+(`population`, `employed`, `yields`, `jobs`, `farm`, `gdp`, `gdp_year`, `gdp_by_industry`, `gdp_taxes`,
+`gdp_undisclosed`) plus `fips`, `abbr`, `name`, `growth`/`growth_years` (as above), `ranks: {yieldKey: 1..17}`
+(1 = largest), and `label: {x, y, angle, size}` (null for a 시도 without hexes; none today). `label` is an optional
+suggested anchor for the big 시도 name: `angle` in degrees clockwise, `size` a suggested font height in map units,
+clamped to 14..110 and sized for one em per Hangul syllable. The minimum can exceed a small 시도, so the frontend should
+still clamp or hide those labels. The frontend may compute its own.
 
-Also, per state:
+`population` is the sum of the 시도's 시군구. `gdp*` is Statistics Korea's 시도 figure on the 2025-12-31 map (대구 includes
+군위군, 경북 does not). `jobs` and `farm` are the 시도 rows of their tables.
+
+Also, per 시도:
 
 ```jsonc
-"land": {"forest": 0.312, "crop": 0.204, "pasture": 0.051, "grass": 0.12, "shrub": 0.08, "wetland": 0.06,
-         "developed": 0.044},   // or null (no hexes, i.e. DC)
-"energy": {"unit": "MW", "total": 30530,
-           "by_type": {"nuclear": 3937, "hydro": 0, "coal_plant": 0, "gas_plant": 5100, "geothermal": 0,
-                       "pumped_storage": 0, "wind": 0, "solar": 7250, "battery": 4200},
-           "sites": {"nuclear": 1, "hydro": 0, "...": 0},
-           "note": "Only the mapped sites in resources.json ... not the state's total capacity."}
+"land": {"forest": 0.312, "crop": 0.204, "pasture": 0.0, "grass": 0.12, "shrub": 0.08, "wetland": 0.06,
+         "developed": 0.044},   // or null (no hexes)
+"energy": null                  // until resources.json is built; then {unit, total, by_type, sites, note} as below
 ```
 
-* **`land`**: land-cover shares as **0..1 fractions**: the mean of world.json `pct` over the state's cells
-  (`owner == index`) that have land-cover samples (`cover > 0`). Keys are world.json `pct` keys. `null` for a state
-  without such cells (DC).
-* **`energy`**: MW summed from resources.json items whose `cell` is in the state, for every resource type with unit
-  `MW` (all such types appear; `0` means no mapped site, a real zero for the map, not for the state). **It only counts
-  the mapped sites above each type's threshold** (e.g. gas plants ≥ 1,500 MW, wind ≥ 500 MW per hex; see the types'
-  `description`), so it is **not** the state's total generating capacity; `note` says so in plain words for the UI.
-  Items count in their resources.json `state`; a site EIA files once per state (Hoover Dam, AZ + NV) is one item
-  and counts in the state of its larger part. `sites` = number of mapped sites per type.
-  `energy` is `null` if resources.json was not built.
+* **`land`**: land-cover shares as **0..1 fractions**: the mean of world.json `pct` over the 시도's cells
+  (`owner == index`) that have land-cover samples (`cover > 0`). Keys are world.json `pct` keys.
+* **`energy`**: `null` while the resources builder is parked. Once built: MW summed from resources.json items in the
+  시도, for every resource type with unit `MW`: `{"unit": "MW", "total", "by_type": {type: MW}, "sites": {type: count},
+  "note"}`. It counts only the mapped sites above each type's threshold, so it is not the 시도's total capacity; `note`
+  says so for the UI.
 
 ## nation.json
 
 ```jsonc
 {
-  "vintage": "ACS 2025 1-year", "year": 2025,
-  "gdp_vintage": "BEA CAGDP2, 2024",
-  "nation": { /* same economic shape as a city */ },
+  "vintage": "행정안전부 주민등록 인구통계, 2025-12", "year": 2025,     // the population the panels show
+  "gdp_vintage": "KOSIS 지역소득 2023, current prices (101/DT_1C91 and 16 provincial 시군구 tables)",
+  "jobs_vintage": "사업체노동실태현황 2024 (KOSIS 118/DT_118N_SAUPM78, 118/DT_118N_SAUPM75)",
+  "farm_vintage": "농림어업총조사 2025 (KOSIS 101/DT_1AG25204)",
+  "nation": { /* same economic shape as a city, plus growth and growth_years */ },
   "yields": [{"key": "food", "icon": "y-food", "emoji": "🌾", "label": "Food", "color": "#7fbf3f",
-              "unit": "workers|usd", "description": "..."}],
-  "industries": {"agriculture": "Agriculture, forestry, fishing & hunting"}
+              "unit": "workers|krw", "industries": ["..."], "gdp_industries": ["..."],
+              "per": "population|employed", "description": "..."}],
+  "industries": {"manufacturing": "Manufacturing (C)"},         // job keys: the 18 KSIC sections of kosis_jobs
+  "gdp_industries": {"business": "Business services: ... (M, N)"},  // GRDP keys: the 16 industries of the accounts
+  "rules": {"cities": "...", "position": "..."}                 // the city model and where a city stands, for the UI
 }
 ```
+
+`nation.nation`: `population` is the sum of the 17 시도 rows of the resident count; `gdp*` is the 전국 row of
+`101/DT_1C91`; `jobs` and `employed` are the sums of the 17 시도; `farm` is the 전국 row of the farm census. A yield's
+`description` is shown verbatim in the top-bar reports and the Almanac and names its table and year. `industries` and
+`gdp_industries` are different key sets: jobs split business services into `professional` (M) and `admin` (N) and have
+`water_waste` (E); GRDP has `business` (M, N), `government` (O) and `culture_other` (E, R, S).
 
 ## lenses.json
 
