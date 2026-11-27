@@ -37,7 +37,7 @@ assert.deepEqual(["food", "production", "gold", "science", "culture"].map((k) =>
 for (const key of ["food", "production", "science", "culture"]) {
   const rep = buildReport(key, data);
   const def = data.nation.yields.find((y) => y.key === key);
-  assert.match(rep.totalText, /^₩[\d,.]+조$/, key);
+  assert.match(rep.totalText, /^₩[\d,.]+tn$/, key);
   const rows = rep.breakdown.groups[0].rows;
   assert.equal(rows.length, def.gdp_industries.length, `${key}: only its own industries`);
   assert.ok(Math.abs(rows.reduce((a, r) => a + r.value, 0) - N.yields[key]) < 1e6, `${key}: its industries add up to it`);
