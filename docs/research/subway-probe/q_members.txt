@@ -1,0 +1,11 @@
+[out:json][timeout:180];
+area["ISO3166-1"="KR"][admin_level=2]->.kr;
+(relation["route"~"^(subway|light_rail|monorail|tram)$"](area.kr);
+ relation["route"="train"]["network"~"수도권 전철|부산 도시철도"](area.kr);
+ relation["route"="train"]["service"~"^commute"](area.kr);
+ relation["route"="train"]["name"~"대경선|서해선|공항철도"](area.kr);)->.r;
+.r out body;
+way(r.r);
+out tags qt;
+node(r.r);
+out body qt;

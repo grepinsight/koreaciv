@@ -1,0 +1,6 @@
+[out:json][timeout:180];
+area["ISO3166-1"="KR"][admin_level=2]->.kr;
+relation["route"~"^(subway|light_rail|monorail|tram)$"](area.kr);
+out tags;
+relation["route_master"~"^(subway|light_rail|monorail|tram)$"];
+out tags;

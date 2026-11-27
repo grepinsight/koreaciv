@@ -1,0 +1,6 @@
+SELECT ?item ?itemLabel ?opening ?length WHERE {
+  VALUES ?net { wd:Q17502 wd:Q483333 wd:Q493088 wd:Q482493 wd:Q488539 wd:Q483343 }
+  ?item wdt:P361|wdt:P16 ?net .
+  OPTIONAL { ?item wdt:P1619 ?opening } OPTIONAL { ?item wdt:P2043 ?length }
+  SERVICE wikibase:label { bd:serviceParam wikibase:language "ko,en". }
+} LIMIT 300

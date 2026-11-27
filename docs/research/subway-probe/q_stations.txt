@@ -1,0 +1,4 @@
+[out:json][timeout:180];
+area["ISO3166-1"="KR"][admin_level=2]->.kr;
+(nwr["railway"~"^(station|halt)$"](area.kr);nwr["public_transport"="station"]["train"!="no"](area.kr););
+out tags center qt;
