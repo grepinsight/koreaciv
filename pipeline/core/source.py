@@ -35,6 +35,9 @@ class SourceInfo:
 
 class Source:
     info: SourceInfo
+    # Ids of other sources whose interim this source's process() reads (the admin table, to join names and
+    # codes). `process` runs those first. fetch() must not need any interim: it runs before every process.
+    needs: tuple[str, ...] = ()
 
     @property
     def id(self) -> str:

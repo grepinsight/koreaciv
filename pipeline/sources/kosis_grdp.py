@@ -156,6 +156,7 @@ def gap(parts: float, whole: float) -> str:
 
 
 class KosisGrdp(Source):
+    needs = ("kr_boundaries",)
     info = SourceInfo(
         id="kosis_grdp",
         title=f"지역내총생산 (GRDP) by 시군구 and industry, {YEAR}",

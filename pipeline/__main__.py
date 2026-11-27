@@ -65,8 +65,28 @@ def cmd_fetch(names, force=False):
         sys.exit(f"--offline: raw files missing for {', '.join(missing)} (run fetch without --offline)")
 
 
+def process_order(names: list[str], needs: dict[str, tuple[str, ...]]) -> list[str]:
+    """`names` reordered so that a source comes after the sources (among `names`) whose interim it reads."""
+    ordered: list[str] = []
+
+    def visit(sid: str, trail: tuple[str, ...] = ()) -> None:
+        if sid in ordered:
+            return
+        if sid in trail:
+            raise RuntimeError(f"sources need each other: {' → '.join((*trail, sid))}")
+        for dep in needs.get(sid, ()):
+            if dep in names:
+                visit(dep, (*trail, sid))
+        ordered.append(sid)
+
+    for sid in names:
+        visit(sid)
+    return ordered
+
+
 def cmd_process(names):
-    for sid in _pick(names, BY_ID, "source"):
+    picked = list(_pick(names, BY_ID, "source"))
+    for sid in process_order(picked, {s.id: s.needs for s in SOURCES}):
         t = time.time()
         print(f"[process] {sid}")
         data = BY_ID[sid].process()

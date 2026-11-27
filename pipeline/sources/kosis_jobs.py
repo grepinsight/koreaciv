@@ -85,6 +85,7 @@ def read_table(grid: kosis.Grid, region_columns: int) -> tuple[dict[tuple[str, .
 
 
 class KosisJobs(Source):
+    needs = ("kr_boundaries",)
     info = SourceInfo(
         id="kosis_jobs",
         title=f"사업체노동실태현황 (workers at establishments by industry), {YEAR}",

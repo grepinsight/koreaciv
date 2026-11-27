@@ -141,6 +141,7 @@ def dong_totals(rows: list[dict], known: set[str]) -> tuple[dict[str, int], list
 
 
 class MoisPopulation(Source):
+    needs = ("kr_boundaries",)
     info = SourceInfo(
         id="mois_population",
         title=f"주민등록 인구통계 (registered residents by age and sex), {MONTH[0]}-{MONTH[1]:02d}",

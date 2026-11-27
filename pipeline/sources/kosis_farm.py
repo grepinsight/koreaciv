@@ -39,6 +39,7 @@ def read_rows(grid: kosis.Grid) -> list[tuple[str, dict[str, int | None]]]:
 
 
 class KosisFarm(Source):
+    needs = ("kr_boundaries",)
     info = SourceInfo(
         id="kosis_farm",
         title=f"농림어업총조사 (census of agriculture, forestry and fisheries), {YEAR}: farm-household members by main work",
