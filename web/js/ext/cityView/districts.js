@@ -11,6 +11,8 @@ import { compact } from "./fmt.js";
 import { icon } from "../../ui/icon.js";
 import { hasIcon } from "../../icons.js";
 import { t, hasKey } from "../../i18n.js";
+import { categoryButton } from "../../ui/listing.js";
+import { badgeListing } from "../../app/listings.js";
 
 // Icons the district catalog names (d-*) are not drawn yet; until they are, a near icon from the set stands in,
 // and canvas plaques without any icon get the letter in `mark`.
@@ -68,8 +70,9 @@ export function badgeOf(ddata, id) {
 export function badgeHtml(m, ddata) {
   const b = badgeOf(ddata, m.city.id);
   if (!b) return "";
-  return `<span class="cv-type${b.district ? "" : " plain"}" style="--tc:${esc(b.color)}" title="${esc(t("city.dc_type_title", { text: b.text || b.label, vintage: ddata.vintage || "" }))}">
-    <span class="cv-type-ic">${icon(b.icon, b.emoji || "◆", { size: 13 })}</span>${esc(b.label)}</span>`;
+  // The badge is a button: it opens the list of cities that carry the same one (ui/listing.js).
+  return categoryButton(badgeListing(ddata, m.city.id), b.label, `<span class="cv-type${b.district ? "" : " plain"}" style="--tc:${esc(b.color)}" title="${esc(t("city.dc_type_title", { text: b.text || b.label, vintage: ddata.vintage || "" }))}">
+    <span class="cv-type-ic">${icon(b.icon, b.emoji || "◆", { size: 13 })}</span>${esc(b.label)}</span>`, "cv-type-btn");
 }
 
 const ge = (lb) => (lb ? "≥" : "");
@@ -80,7 +83,7 @@ function lqTag(lq, lb, tip) {
   return `<span class="cv-lq ${cls}" title="${esc(tip || t("city.dc_lq_title", { x: lq.toFixed(2) }))}">×${ge(lb)}${lq.toFixed(1)}</span>`;
 }
 
-function districtCard(d, row, ddata) {
+function districtCard(d, row, ddata, cityId) {
   const c = d.cat || {};
   const lb = !!d.lower_bound;
   const farm = c.basis === "farm";
@@ -95,14 +98,14 @@ function districtCard(d, row, ddata) {
   }
   let spec = "";
   if (d.sub && d.subName) {
-    spec = `<p class="cv-dc-sub">${t(d.via === "specialty" ? "city.dc_qualifies" : "city.dc_strongest", { name: esc(d.subName) })} ${lqTag(d.sub_lq, false)}${
+    spec = `<p class="cv-dc-sub">${t(d.via === "specialty" ? "city.dc_qualifies" : "city.dc_strongest", { name: categoryButton(`specialty.${d.sub}.${cityId}`, d.subName, esc(d.subName)) })} ${lqTag(d.sub_lq, false)}${
       d.sub_emp != null ? ` <small>${t("city.dc_sub_jobs", { n: compact(d.sub_emp) })}</small>` : ""}${
       d.via === "specialty" && d.lq != null ? `<br><small>${t("city.dc_whole", { x: d.lq.toFixed(2) })}</small>` : ""}</p>`;
   }
   const caveat = c.caveat ? `<p class="cv-dc-cav">${esc(c.caveat)}</p>` : "";
   return `<div class="cv-dc" style="--dc:${esc(d.color)}" title="${esc(c.description || "")}${esc(supTip)}">
     <div class="cv-dc-h"><span class="cv-dc-hex">${icon(d.icon, d.emoji, { size: 18 })}</span>
-      <div class="cv-dc-t"><b>${esc(d.name)}</b><small>${esc(c.description || "")}</small></div>
+      <div class="cv-dc-t">${categoryButton(`district.${d.id}.${cityId}`, d.name, `<b>${esc(d.name)}</b>`)}<small>${esc(c.description || "")}</small></div>
       ${d.lq != null ? lqTag(d.lq, lb, `${t(farm ? "city.dc_lq_workers" : "city.dc_lq_jobs", { x: d.lq.toFixed(2) })}${supTip}`) : ""}</div>
     ${facts.length ? `<div class="cv-dc-f">${facts.join("")}</div>` : ""}
     ${spec}${caveat}
@@ -143,7 +146,7 @@ export function districtsHtml(m, ddata) {
       row.farm != null ? t("city.dc_lead_farm", { n: int(row.emp), farm: int(row.farm) }) : t("city.dc_lead", { n: int(row.emp) })}</p>`;
   }
   const cards = list.length
-    ? `<div class="cv-dcs">${list.map((d) => districtCard(d, row, ddata)).join("")}</div>`
+    ? `<div class="cv-dcs">${list.map((d) => districtCard(d, row, ddata, id)).join("")}</div>`
     : row ? `<p class="muted cv-note">${t("city.dc_none")}</p>` : "";
   return `${lead}
     ${cards}

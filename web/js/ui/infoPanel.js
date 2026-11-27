@@ -3,6 +3,7 @@ import { compact, esc, int, money, moneyFull, pct, yieldValue } from "../format.
 import { NATION, TERMS } from "../locale.js";
 import { icon, glyph } from "./icon.js";
 import { t } from "../i18n.js";
+import { rankButton } from "./listing.js";
 
 // Industry → a "district" glyph: SVG icons i-<key> from icons.js; these emoji are only the fallback.
 export const DISTRICT_ICON = {
@@ -15,7 +16,8 @@ export const DISTRICT_ICON = {
 const panelEl = () => document.getElementById("city-panel");
 
 // Yield tiles; `ranks` (optional) adds "#3 of 49" under each.
-export function yieldGrid(nation, yields, ranks = null, rankOf = 0) {
+// rankSet: {set: "city" | "state", origin: the place's id} makes each rank a button that opens the full ranking.
+export function yieldGrid(nation, yields, ranks = null, rankOf = 0, rankSet = null) {
   return nation.yields
     .map((y) => {
       const v = yields?.[y.key];
@@ -27,7 +29,8 @@ export function yieldGrid(nation, yields, ranks = null, rankOf = 0) {
         <div class="ico" style="color:${esc(y.color)}">${glyph(y, 20)}</div>
         <div class="val" style="color:${esc(y.color)}">${yieldValue(y, v)}</div>
         <div class="lbl">${esc(label)}</div>
-        ${r ? `<div class="rank" title="${t("panel.rank_title", { n: rankOf })}">${t("panel.rank", { r, n: rankOf })}</div>` : ""}</div>`;
+        ${r ? `<div class="rank" title="${t(rankSet?.set === "city" ? "panel.rank_title_city" : "panel.rank_title", { n: rankOf })}">${
+          rankSet ? rankButton(rankSet.set, y.key, rankSet.origin, r, rankOf, nation, t("panel.rank", { r, n: rankOf })) : t("panel.rank", { r, n: rankOf })}</div>` : ""}</div>`;
     })
     .join("");
 }

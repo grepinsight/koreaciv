@@ -11,6 +11,7 @@ import { sparkline, meter, bar } from "./charts.js";
 import { popSeries, rankCount, resourceValue, LAND } from "./model.js";
 import { citizensHtml, mountCitizens } from "./citizens.js";
 import { badgeHtml, cityDistricts, districtsHtml } from "./districts.js";
+import { rankButton } from "../../ui/listing.js";
 import { t, placeName } from "../../i18n.js";
 import { NATION, TERMS } from "../../locale.js";
 
@@ -34,11 +35,12 @@ function countOf(cities, key) {
   return m.get(key);
 }
 
-function rankBadge(rank, of, label, tip) {
+// A medal is a button: it opens the full ranking for its measure with this city marked (ui/listing.js).
+function rankBadge(rank, of, label, tip, key, c, nat) {
   if (rank == null) return "";
   const tier = rank <= 10 ? "gold" : rank <= 50 ? "silver" : "bronze";
-  return `<div class="cv-rank ${tier}" title="${esc(tip || t("city.rank_title", { label, rank, n: of }))}">
-    <span class="cv-medal">#${rank}</span><span class="cv-rank-l">${esc(label)}</span></div>`;
+  return rankButton("city", key, c.id, rank, of, nat, `<span class="cv-rank ${tier}" title="${esc(tip || t("city.rank_title", { label, rank, n: of }))}">
+    <span class="cv-medal">#${rank}</span><span class="cv-rank-l">${esc(label)}</span></span>`, "cv-rank-btn");
 }
 
 function lqBadge(lq) {
@@ -87,10 +89,10 @@ function header(m) {
         perCap != null ? `<span class="cv-sub">${t("city.per_person", { value: money(perCap) })}</span>` : ""}</div>
     </div>
     <div class="cv-ranks" aria-label="${t("city.ranks_label", { n: cities.length })}">
-      ${rankBadge(r.population, N("population"), t("city.rank_population"))}
-      ${rankBadge(r.gdp, N("gdp"), t("city.rank_gdp"))}
-      ${rankBadge(r.gdp_per_capita, N("gdp_per_capita"), t("city.rank_gdp_per"))}
-      ${rankBadge(r.growth, N("growth"), t("city.rank_growth"), r.growth != null ? t("city.rank_growth_title", { rank: r.growth, n: N("growth") }) : "")}
+      ${rankBadge(r.population, N("population"), t("city.rank_population"), "", "population", c, m.nation)}
+      ${rankBadge(r.gdp, N("gdp"), t("city.rank_gdp"), "", "gdp", c, m.nation)}
+      ${rankBadge(r.gdp_per_capita, N("gdp_per_capita"), t("city.rank_gdp_per"), "", "gdp_per_capita", c, m.nation)}
+      ${rankBadge(r.growth, N("growth"), t("city.rank_growth"), r.growth != null ? t("city.rank_growth_title", { rank: r.growth, n: N("growth") }) : "", "growth", c, m.nation)}
     </div>
   </header>
   <nav class="cv-tabs" aria-label="${t("city.tabs_label")}">
@@ -188,7 +190,7 @@ function economy(m) {
     return `<div class="cv-yield" style="--yc:${esc(y.color)}" title="${esc(t("panel.tile_title", { label: y.label, description: y.description || "" }))}">
       <div class="ico">${glyph(y, 20)}</div><div class="val">${yieldValue(y, v)}</div>
       <div class="lbl">${esc(y.key === "gold" ? t("city.rank_gdp") : y.label)}</div>
-      ${rk != null ? `<div class="rk">${t("city.rank_of", { rank: rk, n: countOf(cities, y.key) })}</div>` : ""}</div>`;
+      ${rk != null ? `<div class="rk">${rankButton("city", y.key, c.id, rk, countOf(cities, y.key), nat, t("city.rank_of", { rank: rk, n: countOf(cities, y.key) }))}</div>` : ""}</div>`;
   }).join("");
   const gi = m.gdpInds;
   const maxShare = gi.length ? Math.max(...gi.map((d) => Math.max(d.share, d.natShare))) : 1;
@@ -209,7 +211,7 @@ function economy(m) {
   <section class="cv-sec" id="cv-economy" data-sec="economy" aria-labelledby="cv-h-economy">
     <h3 id="cv-h-economy">${icon("y-gold", "💰", { size: 15 })}${t("city.tab_economy")}</h3>
     <div class="cv-gdp">
-      <div><span class="lbl">${c.gdp_year ? t("city.gdp_year_paren", { year: c.gdp_year }) : t("city.gdp")}</span><b>${money(c.gdp)}</b>${r.gdp != null ? `<small>${t("city.rank_of", { rank: r.gdp, n: countOf(cities, "gdp") })}</small>` : ""}</div>
+      <div><span class="lbl">${c.gdp_year ? t("city.gdp_year_paren", { year: c.gdp_year }) : t("city.gdp")}</span><b>${money(c.gdp)}</b>${r.gdp != null ? `<small>${rankButton("city", "gdp", c.id, r.gdp, countOf(cities, "gdp"), null, t("city.rank_of", { rank: r.gdp, n: countOf(cities, "gdp") }))}</small>` : ""}</div>
       <div><span class="lbl">${t("city.gdp_per_person")}</span><b>${money(perCap)}</b>${
         usPerCap ? `<small class="${perCap >= usPerCap ? "good" : "bad"}">${vsNation(money(usPerCap))}</small>` : ""}</div>
       <div><span class="lbl">${t("city.gdp_share")}</span><b>${c.gdp != null && n.gdp ? pct(c.gdp / n.gdp, 2) : "–"}</b><small>${t("city.of_people", { share: pct(c.population / n.population, 2) })}</small></div>

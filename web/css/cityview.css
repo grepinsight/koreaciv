@@ -426,3 +426,10 @@ button.cv-cmp-n:hover { color: #fff3cf; text-decoration-color: var(--gold); }
   .cv-tabs button { flex: 1 1 auto; padding: 5px 4px; }
   .cv-tabs button:not(.on) span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
+
+/* Category labels and rank figures that open a listing (ui/listing.js). */
+.ls-open.cv-rank-btn, .ls-open.cv-type-btn { text-decoration: none; }
+.cv-rank-btn .cv-rank { cursor: pointer; }
+.cv-rank-btn:hover .cv-medal, .cv-rank-btn:focus-visible .cv-medal { box-shadow: 0 0 0 2px var(--gold-bright); }
+.cv-type-btn .cv-type { cursor: pointer; }
+.cv-type-btn:hover .cv-type { box-shadow: 0 0 0 2px var(--gold-bright); }

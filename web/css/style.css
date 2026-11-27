@@ -395,6 +395,36 @@ body.panel-open #lens-area { right: calc(394px + var(--dock-right, 0px)); }
   body.dock-open #legend:not(.expanded) .lg-unit { display: block; }
 }
 
+/* ---------- listing page (ui/listing.js) ---------- */
+/* The same slot as the city panel; a full-height sheet on phones. Rows reuse the report leaderboard (.yr-row). */
+.listing { position: fixed; top: 52px; right: calc(12px + var(--dock-right, 0px)); bottom: 12px; width: 370px; z-index: 13; overflow-y: auto; overscroll-behavior: contain; padding: 0 0 12px; }
+.ls-head { position: sticky; top: 0; z-index: 1; padding: 12px 44px 10px 16px; border-bottom: 1px solid var(--line); background: linear-gradient(180deg, #223244, #16212d); }
+.ls-kind { font-size: 10px; letter-spacing: .22em; text-transform: uppercase; color: var(--gold); }
+.ls-head h2 { margin: 0; font: normal 20px var(--serif); letter-spacing: .04em; color: var(--gold-bright); line-height: 1.2; }
+.ls-close { position: absolute; top: 10px; right: 10px; }
+.ls-text, .ls-note, .ls-rule { margin: 8px 16px 0; font-size: 12px; line-height: 1.45; color: var(--ink); }
+.ls-note { color: var(--ink-dim); font-size: 11px; }
+.ls-rule { color: var(--ink-dim); }
+.ls-rule summary { cursor: pointer; }
+.ls-rule p { margin: 6px 0 0; }
+.ls-list { margin: 10px 12px 0; padding: 0; }
+.ls-row { min-height: 40px; }
+.ls-row.here { border-color: var(--gold-bright); background: linear-gradient(90deg, rgba(201,164,92,.32), rgba(201,164,92,.1)); box-shadow: inset 3px 0 0 var(--gold-bright); }
+.ls-row .yr-v .muted { font-weight: 400; font-size: 11px; margin-left: 4px; }
+.listing-back { position: fixed; z-index: 26; top: calc(var(--topbar-h) + 12px); right: calc(394px + var(--dock-right, 0px)); }
+body.listing-open #lens-area { right: calc(394px + var(--dock-right, 0px)); }
+/* A category label or a rank figure that opens its listing: it keeps the look of the label and gains the marks of
+   a control (a dotted underline, a pointer, a focus ring). */
+.ls-open { all: unset; cursor: pointer; display: inline-block; border-radius: 4px; text-decoration: underline dotted rgba(236,208,142,.7); text-underline-offset: 3px; }
+.ls-open:hover { text-decoration-style: solid; filter: brightness(1.2); }
+.ls-open:focus-visible { outline: 2px solid var(--gold-bright); outline-offset: 2px; }
+@media (max-width: 700px) {
+  .listing { top: var(--topbar-h); left: 0; right: 0; bottom: 0; width: auto; z-index: 26; border-radius: 0; border-left: none; border-right: none; padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+  .ls-row { min-height: 44px; }
+  .ls-close { width: 32px; height: 32px; }
+  .listing-back { top: calc(var(--topbar-h) + 6px); left: 8px; right: auto; min-height: 36px; }
+}
+
 /* ---------- starting points (app/start.js) ---------- */
 /* Wide screens: a card of one-line rows at the top left, over the open sea west of the peninsula. Narrower ones
    (and phones): one row under the top bar that scrolls sideways, so it never reaches the middle of the map. */

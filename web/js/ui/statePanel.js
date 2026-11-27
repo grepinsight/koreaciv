@@ -42,7 +42,7 @@ export function openStatePanel(idx, ctx) {
     sub: geo.fips ? t("panel.state_sub", { abbr: esc(abbr), code: esc(geo.fips) }) : esc(abbr),
     headExtra: hasEcon ? popLine(st, growthSpan(st, n)) : "",
     sections: [
-      st.yields && { title: t("panel.sec_yields_rank"), html: `<div class="yield-grid">${yieldGrid(nation, st.yields, st.ranks, count)}</div>` },
+      st.yields && { title: t("panel.sec_yields_rank"), html: `<div class="yield-grid">${yieldGrid(nation, st.yields, st.ranks, count, { set: "state", origin: st.fips })}</div>` },
       hasEcon && { title: t("panel.sec_economy"), html: gdpRow(st) + economyRows(st, n) + amenities(st, n) },
       st.jobs && { title: t("panel.sec_jobs_state"), html: industries(st, nation, 8) },
       { title: t("panel.sec_cities"), html: cityRows },

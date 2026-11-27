@@ -11,6 +11,7 @@ import common from "./i18n/common.js";
 import help from "./i18n/help.js";
 import layers from "./i18n/layers.js";
 import lenses from "./i18n/lenses.js";
+import list from "./i18n/list.js";
 import map from "./i18n/map.js";
 import panel from "./i18n/panel.js";
 import report from "./i18n/report.js";
@@ -20,7 +21,7 @@ import start from "./i18n/start.js";
 import topbar from "./i18n/topbar.js";
 
 export const LANGS = ["ko", "en"];
-export const AREAS = { advisors, almanac, city, common, help, layers, lenses, map, panel, report, search, share, start, topbar };
+export const AREAS = { advisors, almanac, city, common, help, layers, lenses, list, map, panel, report, search, share, start, topbar };
 export const STORAGE_KEY = "koreaciv.lang";
 
 let lang = "en";

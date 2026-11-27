@@ -612,7 +612,8 @@ function drawLeader(ctx, sx, sy, ex, ey) {
 }
 
 /**
- * Draw the banners and return the hit list: [{x, y, w, h, city, specialty}] in screen css px.
+ * Draw the banners and return the hit list: [{x, y, w, h, tab, city, specialty}] in screen css px (tab: the height of
+ * the city-type tab at the top of the rect, 0 without one).
  * `nation` (nation.json) is optional; it falls back to state.nation. Without it there is no specialty icon.
  *
  * State read: selectedCity (placed first whatever its size, gold frame, tiered when zoomed in), hoverCell (that
@@ -758,7 +759,7 @@ export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
     }
     ctx.globalAlpha = 1;
 
-    hits.push({ x, y: y - tab, w: width, h: height + tab, city, specialty: m.spec?.key ?? null });
+    hits.push({ x, y: y - tab, w: width, h: height + tab, tab, city, specialty: m.spec?.key ?? null });
   }
   return hits;
 }

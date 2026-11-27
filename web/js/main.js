@@ -20,6 +20,7 @@ import { installExtensions } from "./ext/index.js";
 import { initShare } from "./app/share.js";
 import { initHelp } from "./app/help.js";
 import { initStart } from "./app/start.js";
+import { initListing } from "./ui/listing.js";
 import { setCurrency, isMoney } from "./format.js";
 import { NATION, PRODUCT, TERMS } from "./locale.js";
 import { t, getLang, initLang, onLangChange, applyDom, localize } from "./i18n.js";
@@ -1140,6 +1141,8 @@ async function main() {
     // Resolve the target from the release position now; act once we know it was not a double click.
     const cell = cellAt(mx, my);
     const banner = hitCity(mx, my);
+    // The city-type tab on a plate is a button of its own: it opens the list of cities with the same badge.
+    const onTab = banner ? hits.find((h) => h.city === banner && h.tab && my < h.y + h.tab) : null;
     const lh = banner ? null : hitLayer(mx, my); // a layer's site wins over the city tile under it, not its banner
     const city = banner || w.cityByCell.get(cell);
     const owner = cell >= 0 ? w.raw.owner[cell] : -1;
@@ -1162,6 +1165,7 @@ async function main() {
           return false;
         }
       };
+      if (onTab && app.listing?.openBadge) return void app.listing.openBadge(banner.id);
       if (!modes.mode && layerClick()) return;
       if (events.emit("mapclick", ev)) return;
       if (modes.mode && layerClick()) return;
@@ -1416,6 +1420,7 @@ async function main() {
   const kickEager = () => { if (!eagerKicked) { eagerKicked = true; EAGER_DATA.forEach((n) => loadData(n)); } };
   requestAnimationFrame(() => setTimeout(kickEager, 0));
   setTimeout(kickEager, 400);
+  app.listing = initListing(app);
   startStrip = initStart(app, { linked });
   app.start = startStrip;
   // Extensions load after the first frame is on its way; a missing extension folder is fine.
