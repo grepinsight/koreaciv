@@ -65,6 +65,7 @@ function layerOpts(ctx, vp, w, opts, extra) {
     Rpx, s, dpr, lod: lodFor(Rpx),
     lens: opts.lens || null, selectedCity: opts.selectedCity || null, showResources: !!opts.showResources,
     snapshot: !!opts.snapshot, app: opts.app || null,
+    moving: !!opts.moving, // a render made while a zoom is in motion: a layer may leave its fine detail to the settled one
     // ctx back to world units (km, the default when draw() is called) or to screen css px of this canvas
     world: () => ctx.setTransform(dpr * s, 0, 0, dpr * s, -vp.x0 * dpr * s, -vp.y0 * dpr * s),
     screen: () => ctx.setTransform(dpr, 0, 0, dpr, 0, 0),
@@ -91,7 +92,7 @@ function layerOpts(ctx, vp, w, opts, extra) {
  *   moving          true for a render made while a zoom or flight is in motion: the terrain glyphs are left out
  *
  * A layer's draw(ctx, vp, w, o) starts in world units (km; o.screen() / o.world() switch transforms) with ctx saved
- * and restored around it. o = {Rpx, s, dpr, lod, lens, selectedCity, showResources, snapshot, app, cells, range,
+ * and restored around it. o = {Rpx, s, dpr, lod, lens, selectedCity, showResources, snapshot, moving, app, cells, range,
  * world(), screen(), toScreen(x, y) → css px}. An error is logged once per layer and the layer is skipped.
  */
 export function drawStatic(ctx, vp, w, opts) {

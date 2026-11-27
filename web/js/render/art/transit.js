@@ -8,7 +8,8 @@
 //     figure is a small open ring.
 //
 //   prepareTransitArt(model)                      the paint order, once per data load
-//   drawTransitLines(ctx, model, vp, o, opts)     world transform; opts.focus = line index to bring out (or null)
+//   drawTransitLines(ctx, model, vp, o, opts)     world transform; opts.focus = line index to bring out (or null);
+//                                                 o.moving (a render in mid-zoom) leaves out glow, sleepers and names
 //   drawTransitStations(ctx, model, vp, o, opts)  world transform, names in screen space; opts.english
 //   lineWidth(Rpx) → css px
 import { stationRadius, NAMES_MIN_RPX } from "../../ext/transit/model.js";
@@ -49,9 +50,11 @@ function piecesInView(ln, shared, vp, pad) {
 // One stripe: a pale glow that lifts it off dark water and forest, a dark rim that holds a pale colour together on
 // cropland and paving, then the colour.
 function stripe(ctx, path, color, w, s, rim, glow) {
-  ctx.strokeStyle = GLOW;
-  ctx.lineWidth = (w + 2 * (rim + glow)) / s;
-  ctx.stroke(path);
+  if (glow > 0) {
+    ctx.strokeStyle = GLOW;
+    ctx.lineWidth = (w + 2 * (rim + glow)) / s;
+    ctx.stroke(path);
+  }
   ctx.strokeStyle = RIM;
   ctx.lineWidth = (w + 2 * rim) / s;
   ctx.stroke(path);
@@ -60,17 +63,17 @@ function stripe(ctx, path, color, w, s, rim, glow) {
   ctx.stroke(path);
 }
 
-function strokeLine(ctx, ln, w, vp, Rpx, pad) {
+function strokeLine(ctx, ln, w, vp, Rpx, pad, quick) {
   const s = vp.s;
   const near = Rpx >= 16;
-  const rim = near ? 1.15 : 0.8, glow = near ? 1.6 : 1; // css px on each side
+  const rim = near ? 1.15 : 0.8, glow = quick ? 0 : near ? 1.6 : 1; // css px on each side
   ctx.setLineDash([]);
   ctx.lineCap = "round";
   const shared = piecesInView(ln, true, vp, pad), own = piecesInView(ln, false, vp, pad);
   if (shared) {
     // Main-line track: a slimmer stripe, and close up the sleepers of a railway in the line's colour.
     const ws = w * 0.66;
-    if (Rpx >= TIES_MIN_RPX) {
+    if (Rpx >= TIES_MIN_RPX && !quick) {
       ctx.lineCap = "butt";
       const gap = clamp(Rpx * 0.085, 3.6, 7.5);
       ctx.setLineDash([Math.max(1.4, gap * 0.34) / s, gap / s]);
@@ -99,10 +102,10 @@ export function drawTransitLines(ctx, model, vp, o, { focus = null } = {}) {
     if (offView(ln.bbox, vp, pad)) continue;
     if (focus != null && ln.k === focus) { top = ln; continue; }
     ctx.globalAlpha = a0 * (focus != null ? 0.32 : 1);
-    strokeLine(ctx, ln, w, vp, Rpx, pad);
+    strokeLine(ctx, ln, w, vp, Rpx, pad, o.moving);
   }
   ctx.globalAlpha = a0;
-  if (top) strokeLine(ctx, top, w * 1.35, vp, Rpx, pad);
+  if (top) strokeLine(ctx, top, w * 1.35, vp, Rpx, pad, o.moving);
 }
 
 /** The names fit when no two overlap: the busiest stations are placed first. Returns nothing; draws in css px. */
@@ -184,5 +187,6 @@ export function drawTransitStations(ctx, model, vp, o, { english = false, focus 
     }
   }
   ctx.globalAlpha = a0;
-  if (Rpx >= NAMES_MIN_RPX) drawNames(ctx, shown.filter((it) => !it.dim), vp, o, english);
+  // Names are laid out for the settled view only: a render in mid-zoom is replaced as soon as the camera rests.
+  if (Rpx >= NAMES_MIN_RPX && !o.moving) drawNames(ctx, shown.filter((it) => !it.dim), vp, o, english);
 }
