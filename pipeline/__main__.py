@@ -8,7 +8,7 @@
   check                  validate web/data/*.json and print a data-quality report
   all                    fetch + process + build everything, then check
   list                   show sources and builders
-  serve                  serve web/ on http://127.0.0.1:8791 (--port to change)
+  serve                  serve web/ on http://127.0.0.1:8796 (--port to change)
   package                build koreaciv.zip: the site to upload, with the source code inside
                          as koreaciv-source.zip
 
@@ -179,7 +179,7 @@ def cmd_list():
         print(f"  {name:20} needs {', '.join(mod.REQUIRES) or '-'}")
 
 
-SERVE_PORT = 8791
+SERVE_PORT = 8796
 
 
 def cmd_serve(port=SERVE_PORT):
