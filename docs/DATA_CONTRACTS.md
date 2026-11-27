@@ -80,6 +80,13 @@ Rules for the copy itself:
   and id in the manifest and its metadata beside the CSV (`<file>.meta.json`). The CSVs are CP949 and carry names only:
   join with `kosis.match_names()` inside one 시도 at a time (and `kosis.split_by_parent()` for a table that lists 시도 and
   시군구 in one column), and print `Match.report()`. A `-` cell is a real zero; `X`, `...` and blanks are null.
+  Two options, open to every table, remove the name join. `TableRequest(codes=True)` sends the page's `dataOpt=cdko`:
+  every label cell, and both header rows, then read `<id> <name>` (`11110 종로구`, `Y2025 2025`, `T70 이동자수`), and
+  `kosis.split_code()` takes one apart. `kosis.download_tree()` caches every member of every classification at every
+  level (the page's own `treeInfo.do` request; a table page embeds the top level only), and `kosis.load_tree()` reads
+  it back as `Member(class_id, level, id, parent, name)`, so a source names lower members by id instead of offering
+  every possible code. `TableRequest(ptype="Y")` picks the period letter of a table published at several.
+  `kosis_migration` uses all three; the sources written before them still join by name and can move over one by one.
 * **Parked modules.** A module named in `PARKED` (in `pipeline/sources/__init__.py` or `pipeline/build/__init__.py`) is
   not imported, run or checked. Take a name off the list when its module is ported.
 * The **`_world` interim** (made by `world`) holds: `grid`, `projection` (`MapProjection` kwargs: `min_x`, `max_y` in
@@ -120,6 +127,13 @@ Rules for the copy itself:
     `detail` (division and group numbers), `counties[geoid]` for all 229 units, `states[fips]` and `nation`, each
     `{code or "total": workers}`; a cell the census withholds is null. `states` are on the 2025-12-31 map. It is
     the only source of workers by industry: the panels' `jobs` and `employed`, and districts.json.
+  * `kosis_migration`: `year` (2025, the latest full year), `units` (the 229 geoids, kr_boundaries order), `matrix`
+    (`matrix[i][j]` = people who moved from `units[i]` to `units[j]` in the year; the diagonal is moves inside the
+    unit), `arrivals[geoid]` and `departures[geoid]` (the table's own totals for the unit, moves inside it included),
+    `states[from 시도 code][to 시도 code]` and `nation` (published), `report` (the crosswalk: `members_listed`,
+    `regions_in_matrix`, `folded`, `unplaced`, `empty`, `not_in_year`, `published`, `kept`, `difference`) and `series` =
+    `{years, nation, arrivals[geoid]: [per year], departures[geoid]: [per year], folded, unplaced}` for 2012 to 2025
+    on today's units. The table's member ids are the map's geoids (229 of 229), so nothing is joined by name.
   * `kosis_farm`: `year` (2025), `counties[geoid]`, `states[fips]`, `nation`, each
     `{members_15_plus, farming, forestry, fishing}` (farm-household members aged 15+ by main field of work). It
     feeds no yield: panels show it as `farm`, and districts.json reads it for the Granary.
@@ -379,6 +393,7 @@ takes its value, unit, format, source and description from its column) and from 
 | `elderly` | people | `elderly` | pct | percentile |
 | `extinction_risk` | people | `extinction_risk` (women 20 to 39 ÷ residents 65+) | float | fixed `[0, 1]`: 0.5, the at-risk line, is the middle of the ramp |
 | `growth` | people | `growth` | pct, signed | symmetric around 0 |
+| `net_migration` | people | `net_migration` (arrivals minus departures per 1,000 residents, 2025) | float, signed | symmetric around 0; the `growth` ramp (red loses, green gains); its note says registered moves, a year's flow |
 | `fertility` | people | `fertility` | float | percentile |
 | `foreign` | people | `foreign` | pct | percentile |
 | `income` | prosperity | `income` (wage income per employee) | krw | percentile |
@@ -470,7 +485,7 @@ One row per 시군구 (229, world.json `counties` order), **column-oriented**, b
   "fields": [{"key": "population", "label": "Population", "format": "int", "unit": "people", "higher_is": "neutral",
               "source": "mois_population", "description": "..."}],    // one entry per column, in column order
   "columns": ["geoid", "name", "state", "population", "land_km2", "density", "growth", "elderly", "children",
-              "extinction_risk", "fertility", "foreign", "gdp", "gdp_per_capita", "income", "bachelors", "professionals",
+              "extinction_risk", "fertility", "foreign", "net_migration", "in_migration", "out_migration", "gdp", "gdp_per_capita", "income", "bachelors", "professionals",
               "farmers", "transit", "car", "long_commute", "religious", "buddhist", "protestant", "catholic", "religion",
               "vote_lee_jm", "vote_kim_ms", "vote_lee_js", "vote_margin", "turnout", "subway_stations", "subway_boardings", "forest",
               "farmland", "developed", "cbsa", "cell"],
@@ -492,6 +507,8 @@ means no data. Field descriptions name the table and year and are shown in the E
 | `extinction_risk` | 소멸위험지수: women aged 20 to 39 ÷ residents aged 65+. Under 0.5 at risk, under 0.2 high risk | `mois_population` |
 | `fertility` | total fertility rate 2025 (101/DT_1B81A17) | `kosis_births` |
 | `foreign` | 외국인주민 ÷ census population, 2024 (110/TX_11025_A001_A); null for 여주시, 당진시 | `kosis_foreign` |
+| `net_migration` | (arrivals − departures) ÷ registered residents × 1,000, year 2025 (101/DT_1B26003_A02). Float, signed. Registered moves (전입신고) of one year, a flow and not a stock; a small 군 swings on a few hundred registrations (신안군 +102.8) | `kosis_migration` |
+| `in_migration`, `out_migration` | people who moved in from, or out to, another 시군구 in 2025 ÷ registered residents × 1,000. Moves inside the 시군구 are left out, so in − out = net | `kosis_migration` |
 | `gdp`, `gdp_per_capita` | GRDP 2023; ÷ registered residents | `kosis_grdp` |
 | `income` | 급여총계 ÷ 인원, employees by residence, 2023 (133/DT_133001N_4215) | `nts_income` |
 | `bachelors` | four-year university or graduate school ÷ people 15+ (101/DT_1PC2504) | `kosis_census` |
@@ -884,6 +901,124 @@ stations as indices. `systems[]` and `lines[]` carry the same for a system or a 
 **`_transit`** (interim): `{"hex_station_km": [km or null per cell], "counties": {geoid: {"stations", "counted",
 "on"}}}`, which lenses.py turns into the `subway_distance` lens and counties.py into `subway_stations` and
 `subway_boardings`.
+
+### flows.json (about 115 kB: fits the eager budget)
+
+Where people moved in one year, between the 161 cities of cities.json, for arcs on the map and a "where people came
+from, where they went" block in a city panel, plus net migration per year since 2012 for a later year slider. Built by
+`pipeline/build/flows.py` from `kosis_migration` (KOSIS 101/DT_1B26003_A02, 국내인구이동통계) and `mois_population`
+(the residents behind the rate).
+
+What the numbers are: **registered moves (전입신고) during one calendar year**. A flow, not a count of who lives where.
+A person who moves twice is counted twice; a move without a registration, or to or from another country, is not
+counted. `year` is the latest full year (2025). The table also has months of 2026, which are not used.
+
+Every move falls in exactly one of three places, and the file keeps them apart:
+
+1. inside one 시군구, or between two 시군구 of one city (서울 강남구 to 송파구): the city's `within`. Never an arc.
+2. between two cities that are a pair in `flows` (at least `min_movers` one way).
+3. between two cities below that threshold: only in the cities' totals, and in their `to` and `from` lists when the
+   other city is one of the five largest partners.
+
+```jsonc
+{
+  "version": 1,
+  "vintage": {"flows": {en, ko}, "series": {en, ko}, "population": {en, ko}},
+  "sources": ["kosis_migration", "mois_population"],
+  "year": 2025,                        // the year of flows, cities, states and totals
+  "min_movers": 1000,                  // a pair is in `flows` when this many people moved in one direction
+  "home_rank": 40,                     // draw rank <= home_rank at the whole-country view
+  "rules": {"flows": {en, ko}, "partners": …, "city": …, "series": …, "caveat": …, "derived": …},
+  "totals": {                          // people, year 2025
+    "movers": 6117784,                 // the published national total; = within_city + between_cities
+    "within_unit": 2095832,            // moved inside one 시군구
+    "within_city": 3133533,            // moved inside one city (includes within_unit)
+    "between_cities": 2984251,         // = sum of every city's arrivals = sum of every city's departures
+    "within_state": 3931871,           // moved inside one 시도 (includes within_city)
+    "between_states": 2185913
+  },
+  "conservation": {                    // the kept matrix against the totals the table publishes; all zero but the first two
+    "published": 6117784, "matrix": 6117784, "difference": 0, "unplaced": 0,
+    "units_arrivals_off": 0, "units_departures_off": 0, "state_cells_off": 0
+  },
+  "flows": [{                          // 278 pairs, largest first
+    "rank": 1,                         // 1 = the largest; ordered by `count`
+    "from": "11000", "to": "28000",    // cities.json ids; more people went from -> to than back
+    "count": 46570,                    // people who moved from -> to
+    "back": 34098,                     // people who moved to -> from (count >= back)
+    "net": 12472,                      // count - back, never negative: what `to` gained from `from`
+    "total": 80668,                    // count + back
+    "same_state": false                // both cities in one 시도
+  }],
+  "cities": {                          // all 161, keyed by cities.json id
+    "11000": {
+      "arrivals": 438327,              // people who moved in from another city
+      "departures": 465096,            // people who moved out to another city
+      "net": -26769,                   // arrivals - departures
+      "net_rate": -2.88,               // net per 1,000 registered residents (2025-12); computed by koreaciv
+      "within": 806601,                // people who moved inside the city
+      "to":   [["28000", 46570, 34098], …],   // up to 5: [city id, people who left for it, people who came back from it]
+      "from": [["28000", 34098, 46570], …]    // up to 5: [city id, people who arrived from it, people who went to it]
+    }
+  },
+  "states": {
+    "order": ["11", "26", …, "52"],    // 17 시도 codes (states.json `fips`)
+    "matrix": [[806601, …], …]         // matrix[i][j] = people who moved from order[i] to order[j]; diagonal = inside the 시도
+  },
+  "series": {                          // net migration (arrivals - departures), people per year
+    "years": [2012, …, 2025],          // consecutive; the last is `year`
+    "movers": [7506691, …, 6117784],   // national total of movers per year
+    "cities": {"11000": [-103647, …, -26769]},     // one figure per year, all 161 cities
+    "counties": {"11110": [-3397, …, -816]}        // one figure per year, all 229 world.json counties
+  }
+}
+```
+
+**Drawing the arcs** (the front end owns the geometry; the file gives no path):
+
+* One curve per `flows` record between the banner points of its two cities (cities.json `x`, `y`, or `cell`). Bend it
+  so that the two directions of nearby pairs do not overlap. Width by `count` (the square root reads well: counts
+  span 1,000 to 46,570).
+* The record points the way more people went, so an arrowhead or a colour gradient from `from` to `to` shows who
+  gains. `net` close to zero (서울 to 용인: 20,083 out, 19,320 back) is an exchange, not a drain: fade the direction
+  cue when `net / count` is small.
+* Whole country: `rank <= home_rank` (40 pairs, 31% of all moves between cities). They are the 서울 star to its ring,
+  the four long arcs into 서울 from 부산, 대구, 대전 and 광주, and a few local pairs (수원 to 화성, 고양 to 파주, 부산 with
+  양산 and 김해, 경산 with 대구, 천안 to 아산).
+* Zoomed in: every record with both ends in view. All 278 hold 61% of the moves between cities and touch 101 cities.
+  The many long arcs into 서울 cross everything when only one end is in view, so prefer both ends in view, or
+  `same_state`, for the local picture.
+* A selected city: its `to` and `from` lists are enough to draw up to ten arcs for a city no `flows` record touches
+  (60 small cities). The second and third numbers of a row are the two directions, so net with that partner is their
+  difference.
+* 서울, 부산 and the other 광역시 are one city each, so their arcs add up all their 구. The flows between two 구 of one
+  of them are deliberately not arcs.
+
+**City panel.** "Moved in" `arrivals`, "moved out" `departures`, net and `net_rate`, "moved within the city" `within`,
+then the two lists: where leavers went and where arrivals came from, each row with the count the other way. Always
+show `rules.caveat` near these numbers, and `rules.derived` in the source note: the city figures are koreaciv's sums
+of the cited table, not the agency's.
+
+**Series.** `series.cities[id][k]` and `series.counties[geoid][k]` are net migration in `series.years[k]`, in people,
+on the 2025-12-31 map: a unit that was renamed, merged or moved since 2012 (인천 남구 to 미추홀구, 여주군 to 여주시, 청원군
+into 청주시, 군위군 from 경북 to 대구) is counted in the unit it became. Moves inside a unit and between units of one
+city cancel out of a net figure, so a city's series is the sum of its 시군구. Every year sums to zero over the
+country at both levels. A year slider can colour hexes or banners from it without a rebuild. It holds counts, not
+rates: a rate for a past year needs that year's residents, and `mois_population` carries December counts from 2020
+only (cities.json `pop_series`), so rates before 2020 are not offered.
+
+**Crosswalk** (229 of 229 units matched by code). The table's member ids are the 행정안전부 5-digit codes this map uses,
+and a 시 with 일반구 is one member (41110 수원시), so nothing is joined by name. The table lists 286 시군구 members: 229
+units; 26 codes of earlier maps, which appear in the 2025 matrix with no mover (four of them carried movers earlier
+in the series and are counted in their successor); and 31 members of the 2026-07 map (27 of 전남광주통합특별시, four new
+인천 구), which have no 2025 row. A 전남광주 member maps back to its 광주 or 전남 unit by name; a 2026 인천 구 has no unit
+on this map and would be reported in `conservation.unplaced`, never dropped silently.
+
+`flows.py` defines `check(web_dir)`: the conservation block is all zero; no record is a flow from a city to itself;
+no pair appears twice; rank, order, `net`, `total`, threshold and `same_state` hold; each city's `net` is arrivals
+minus departures and the nets sum to zero; partner rows agree with `flows`; the 시도 matrix adds up to `movers`;
+every year of the series sums to zero and a city's series is the sum of its 시군구; counties.json `net_migration`
+equals the series' last year over the unit's residents.
 
 ## sources.json
 
