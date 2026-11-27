@@ -33,7 +33,10 @@ const { drawStatic, drawOverlay, OCEAN_BG } = mapRender;
 
 /** A parsed file under data/ as it came off the network (its texts still {en, ko}). */
 async function fetchJSON(path) {
-  const r = await fetch(`data/${path}`);
+  // js/early.js has already asked for the first frame's files; each of its requests is taken once.
+  const early = window.__early?.[path];
+  if (early) delete window.__early[path];
+  const r = await (early || fetch(`data/${path}`));
   if (!r.ok) throw new Error(`data/${path}: HTTP ${r.status}`);
   return r.json();
 }
