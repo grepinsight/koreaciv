@@ -2,23 +2,27 @@
 // never a sentence written by hand. This file only finds the places and the numbers; app/start.js words and wires
 // them. Nothing here touches the DOM, so web/dev/stories.test.mjs runs it against web/data with plain node.
 //
-//   risk      the 시군구 with the lowest and the highest value of the extinction_risk lens (low is at risk)
-//   income    ...the highest and the lowest of the income lens
-//   age       ...the lowest and the highest share aged 65+ (the elderly lens)
-//   vote      ...the widest lead each way in the vote_margin lens
+//   risk      the 시군구 with the lowest and the highest extinction_risk (low is at risk)
+//   income    ...the highest and the lowest income
+//   age       ...the lowest and the highest share aged 65+ (elderly)
+//   vote      ...the widest lead each way in vote_margin
+// These four read the per-시군구 table (counties.json), not a lens's cells: several lenses are drawn per hex, and a
+// hex is not a 시군구. The lens of the same id supplies the name and the number format, and is what the line opens.
 //   specialty the city whose plate medallion (render/banners.js specialty) has the highest location quotient
 //   wonder    the two wonders with the most visits (wonders.json metrics.visits)
 import { specialty } from "../render/banners.js";
 
-/** One value per 시군구 from a lens's per-cell values: [{index, cell, v}] for the 시군구 that own a hex with a value. */
-export function countyValues(world, lens) {
-  const seen = new Map();
-  const county = world.county || [];
-  for (let i = 0; i < county.length; i++) {
-    const c = county[i], v = lens.values[i];
-    if (c >= 0 && Number.isFinite(v) && !seen.has(c)) seen.set(c, { index: c, cell: i, v });
+/** One column of counties.json as [{index into world.counties, v}], for the 시군구 that have a value. */
+export function countyValues(world, counties, key) {
+  const col = counties?.columns?.indexOf(key) ?? -1, id = counties?.columns?.indexOf("geoid") ?? -1;
+  if (col < 0 || id < 0) return [];
+  const indexOf = new Map((world.counties || []).map((c, k) => [c.geoid, k]));
+  const out = [];
+  for (const row of counties.rows || []) {
+    const index = indexOf.get(row[id]), v = row[col];
+    if (index != null && Number.isFinite(v)) out.push({ index, v });
   }
-  return [...seen.values()];
+  return out;
 }
 
 const extremes = (rows) => {
@@ -39,21 +43,22 @@ const LENS_STORIES = [
 ];
 
 /**
- * data: {world, cities, nation, lenses (the lenses.json object), wonders (wonders.json or null)}.
+ * data: {world, cities, nation, lenses (the lenses.json object), counties (counties.json or null), wonders
+ * (wonders.json or null)}.
  * Returns the stories that the data can back, in display order:
- *   {id, kind: "lens", lens, a: {county, cell, v}, b: {...}}   county = index into world.counties
+ *   {id, kind: "lens", lens, a: {county, v}, b: {...}}   county = index into world.counties
  *   {id: "specialty", kind: "city", city, industry, lq}
  *   {id: "wonder", kind: "wonder", a: wonder, b: wonder, year}
  */
-export function computeStories({ world, cities, nation, lenses, wonders }) {
+export function computeStories({ world, cities, nation, lenses, counties, wonders }) {
   const out = [];
   const byId = new Map((lenses?.lenses || []).map((l) => [l.id, l]));
   const lensStory = (def) => {
     const lens = byId.get(def.lens);
-    const x = lens && extremes(countyValues(world, lens));
+    const x = lens && extremes(countyValues(world, counties, def.lens));
     if (!x) return;
     const [a, b] = def.first === "lo" ? [x.lo, x.hi] : [x.hi, x.lo];
-    out.push({ id: def.id, kind: "lens", lens, a: { county: a.index, cell: a.cell, v: a.v }, b: { county: b.index, cell: b.cell, v: b.v } });
+    out.push({ id: def.id, kind: "lens", lens, a: { county: a.index, v: a.v }, b: { county: b.index, v: b.v } });
   };
   LENS_STORIES.slice(0, 2).forEach(lensStory);
   let best = null;

@@ -26,17 +26,20 @@ export function initStart(app, { linked = false } = {}) {
   const el = document.getElementById("start");
   if (!el) return { show() {}, hide() {}, get isOpen() { return false; } };
   const { world, cities, nation, lenses, states } = app.data;
-  let wonders = null;
+  let wonders = null, counties = null; // both arrive after the first frame
   let stories = [];
   let open = false;
   let marked = null; // the highlight a lens story put on the map...
   let markedLens = null; // ...and the lens it belongs to
 
   const stateOf = (c) => (states || world.states || []).find((s) => s.fips === c.state_fips);
-  // "대구 군위군" in Korean (six 시군구 are called 중구); the romanized name in English.
+  // "대구 군위군" in Korean; the romanized name in English, with its 시도 when several 시군구 share the name (six
+  // are called 중구).
   const countyName = (index) => {
     const c = world.counties[index];
-    return getLang() === "en" ? c.name_en || c.name : `${stateOf(c)?.abbr ?? ""} ${c.name}`.trim();
+    if (getLang() !== "en") return `${stateOf(c)?.abbr ?? ""} ${c.name}`.trim();
+    const shared = world.counties.filter((x) => x.name === c.name).length > 1;
+    return shared && stateOf(c)?.name_en ? `${c.name_en || c.name}, ${stateOf(c).name_en}` : c.name_en || c.name;
   };
   const placeName = (p) => (getLang() === "en" ? p.name_en || p.name : p.short || p.name);
   const lensNumber = (lens, v) => {
@@ -63,7 +66,7 @@ export function initStart(app, { linked = false } = {}) {
   }
 
   function render() {
-    stories = computeStories({ world, cities, nation, lenses, wonders });
+    stories = computeStories({ world, cities, nation, lenses, counties, wonders });
     el.innerHTML = `<span class="st-title">${esc(t("start.title"))}</span>
       <div class="st-list">${stories.map((s, k) => {
         const l = line(s);
@@ -107,8 +110,7 @@ export function initStart(app, { linked = false } = {}) {
   function show() {
     open = true;
     store(null);
-    render();
-    sync();
+    draw();
   }
   function hide() {
     open = false;
@@ -122,19 +124,22 @@ export function initStart(app, { linked = false } = {}) {
     const chip = e.target.closest(".st-chip");
     if (chip) go(stories[+chip.dataset.k]);
   });
-  onLangChange(() => { if (open) render(); });
+  onLangChange(() => { if (open) draw(); });
   app.on("mode", sync);
   // Another lens takes the map: the two outlines belong to the story's lens.
   app.on("lens", (lens) => { if (marked && lens !== markedLens) unmark(); });
-  app.loadData("wonders").then((d) => {
-    wonders = d;
-    if (open) { render(); sync(); }
-  });
+  // The strip is drawn once, when its two files are in (124 KB of JSON, fetched only while it is wanted), so the
+  // lines do not shuffle as they arrive.
+  let loading = null;
+  const load = () => (loading ??= Promise.all([app.loadData("wonders"), app.loadData("counties")]).then(([w, c]) => {
+    wonders = w;
+    counties = c;
+  }, () => {}));
+  const draw = () => load().then(() => { if (open) { render(); sync(); } });
 
   if (!linked && stored() !== CLOSED) {
     open = true;
-    render();
-    sync();
+    draw();
   }
   return { show, hide, get isOpen() { return open && !el.hidden; } };
 }
