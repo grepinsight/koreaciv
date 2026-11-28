@@ -12,3 +12,4 @@ web/data/build.json
 .env
 .env.*
 !.env.example
+.wrangler/
