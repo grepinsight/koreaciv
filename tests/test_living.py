@@ -244,7 +244,7 @@ class DefinitionsTest(unittest.TestCase):
             self.assertIn(tbl, by_key[key].description.en)
         fiscal = by_key["fiscal_independence"].description
         self.assertIn(kosis_fiscal.TABLE, fiscal.en)
-        self.assertIn("제주시", fiscal.en)
+        self.assertIn("Jeju-si", fiscal.en)
         self.assertIn("서귀포시", fiscal.ko)
 
     def test_a_health_row_without_a_rate_is_dropped(self):

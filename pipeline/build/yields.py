@@ -113,9 +113,9 @@ YIELDS = [
     _yield("gold", "💰", bi("Gold", "금"), "#f2c94c", bi(
         f"Gross regional domestic product (지역내총생산) in {kosis_grdp.YEAR}, in won at current prices, "
         f"counted where the work is done (KOSIS {'/'.join(kosis_grdp.NATIONAL)} for the 시도 and the nation; the 16 "
-        "provincial 시군구 tables for cities). A 특별시 or 광역시 is the sum of its 구 and 군; 세종 has no 시군구 table "
-        "and takes its 시도 figure. 군위군 is counted in 대구, where it has been since July 2023, although the 2023 "
-        "accounts list it under 경북.",
+        "provincial 시군구 tables for cities). A 특별시 or 광역시 is the sum of its 구 and 군; Sejong has no 시군구 table "
+        "and takes its 시도 figure. Gunwi-gun is counted in Daegu, where it has been since July 2023, although the 2023 "
+        "accounts list it under Gyeongsangbuk-do.",
         f"{kosis_grdp.YEAR}년 지역내총생산(당해년가격, 원)이며 생산이 이루어진 곳 기준입니다. 시도와 전국은 KOSIS "
         f"{'/'.join(kosis_grdp.NATIONAL)}, 도시는 16개 시도가 작성한 시군구 표를 썼습니다. 특별시와 광역시는 소속 구와 "
         "군을 koreaciv가 합산한 값이고, 세종은 시군구 표가 없어 시도 값을 씁니다. 군위군은 2023년 7월부터 대구에 속하므로 "

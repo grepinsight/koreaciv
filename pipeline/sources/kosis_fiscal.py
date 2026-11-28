@@ -58,7 +58,7 @@ class KosisFiscal(Source):
             f"The share of each local government's {YEAR} general-account budget that comes from its own local "
             "taxes and non-tax revenue, on the original budget, after the 2014 change of revenue headings. The rest "
             "comes from the national government and the 시도. A body without a budget of its own has no figure: "
-            "제주시 and 서귀포시 are administrative cities of the single-tier 제주특별자치도.",
+            "Jeju-si and Seogwipo-si are administrative cities of the single-tier Jeju province.",
             f"지방자치단체의 {YEAR}년 일반회계 예산 가운데 지방세와 세외수입이 차지하는 비율입니다. 당초예산 기준이며 "
             "2014년 세입과목 개편 후 기준입니다. 나머지는 국가와 시도에서 받는 재원입니다. 자체 예산이 없는 곳은 수치가 "
             "없습니다. 제주시와 서귀포시는 단층제인 제주특별자치도의 행정시입니다."),

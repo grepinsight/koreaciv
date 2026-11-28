@@ -359,7 +359,7 @@ FIELDS = [
           "neutral", "kosis_foreign", bi(
         f"외국인주민 in November {kosis_foreign.YEAR} (foreign nationals staying 90 days or more, naturalised citizens and "
         f"their children) divided by the census population in the same table (KOSIS {kosis_foreign.ORG}/{kosis_foreign.TABLE}). "
-        f"{_OURS.en} Not published for 여주시 and 당진시 through this route.",
+        f"{_OURS.en} Not published for Yeoju and Dangjin through this route.",
         f"{kosis_foreign.YEAR}년 11월 외국인주민(90일 넘게 머무는 외국 국적자, 귀화자, 그 자녀)을 같은 표의 총조사 인구로 "
         f"나눈 비율입니다(KOSIS {kosis_foreign.ORG}/{kosis_foreign.TABLE}). {_OURS.ko} 여주시와 당진시는 이 경로로 "
         "공표되지 않습니다."),

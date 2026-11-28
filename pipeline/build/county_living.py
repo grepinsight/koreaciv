@@ -210,7 +210,7 @@ def fields(Field, residents: Bi) -> list:
             f"Physicians (의사) working in the 시군구 at the end of {hira_doctors.AS_OF} per 1,000 registered residents "
             f"(doctors: 건강보험심사평가원 의료인력현황, {doctors_ref}; residents: {residents.en}). {_COMPUTED.en} "
             "Dentists and doctors of Korean medicine are not counted. Doctors are counted where they work and "
-            "residents where they live, so a 구 with university hospitals (서울 종로구, 대구 중구) reads high: its "
+            "residents where they live, so a 구 with university hospitals (Jongno-gu in Seoul, Jung-gu in Daegu) reads high: its "
             "patients travel in from elsewhere. The figure says where doctors work, not how easily the residents of "
             "a 시군구 reach one, so neither end of the scale is better or worse.",
             f"{hira_doctors.AS_OF} 말 기준 시군구 안에서 일하는 의사 수를 주민등록인구 1,000명당으로 나타냈습니다(의사 수는 "
@@ -225,8 +225,8 @@ def fields(Field, residents: Bi) -> list:
             "from its own local taxes and non-tax revenue, on the original budget, after the 2014 change of revenue "
             f"headings (행정안전부, republished in 통계청 e-지방지표, {fiscal_ref}). The agency's own figure, shown as "
             "a fraction. The rest of the budget is transfers from the national government and the 시도. No value for "
-            "제주시 and 서귀포시: they are administrative cities of the single-tier 제주특별자치도 and have no budget of "
-            "their own, and the province's figure is not theirs. 세종 shows the figure of its single-tier city government.",
+            "Jeju-si and Seogwipo-si: they are administrative cities of the single-tier Jeju province and have no budget of "
+            "their own, and the province's figure is not theirs. Sejong shows the figure of its single-tier city government.",
             f"{kosis_fiscal.YEAR}년 재정자립도입니다. 시, 군, 구의 일반회계 예산 가운데 지방세와 세외수입이 차지하는 "
             f"비율이며 당초예산, 2014년 세입과목 개편 후 기준입니다(행정안전부, 통계청 e-지방지표 수록, {fiscal_ref}). "
             "작성기관이 공표한 수치를 비율로 나타냈습니다. 예산의 나머지는 국가와 시도에서 받는 이전재원입니다. 제주시와 "
@@ -281,7 +281,7 @@ def lenses(lens) -> list[dict]:
                      "나옵니다. 주민의 의료 접근성을 뜻하지 않습니다.")),
         lens("fiscal_independence", "prosperity", bi("Fiscal independence", "재정자립도"), "l-fiscal_independence", "🏛️", "linear",
              ["#10141f", "#1f3350", "#2f5d80", "#4f93a8", "#8fc9c0", "#e3f5e1"],
-             note=bi("제주시 and 서귀포시 have no budget of their own and show no value.",
+             note=bi("Jeju-si and Seogwipo-si have no budget of their own and show no value.",
                      "제주시와 서귀포시는 자체 예산이 없어 값을 표시하지 않습니다.")),
     ]
 

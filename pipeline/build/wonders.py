@@ -51,7 +51,7 @@ def _rules(park_year: int, univ_year: int) -> list[dict]:
          "text": bi(
              f"The {N_PARKS} national parks with the most visitors in {park_year} (국립공원공단 visitor counts on "
              "KOSIS), among the parks that can be placed. Each stands at the point Wikidata gives the park, "
-             "which for a park of many islands or peaks is one spot inside it. 오동도, a district of 한려해상 "
+             "which for a park of many islands or peaks is one spot inside it. Odongdo, a district of Hallyeohaesang "
              "that the table counts on its own, is not a park and is left out.",
              f"{park_year}년 탐방객이 가장 많은 국립공원 {N_PARKS}곳입니다(KOSIS의 국립공원공단 탐방객 수). 지도에 놓을 "
              "수 있는 공원 가운데서 골랐습니다. 공원은 Wikidata가 주는 좌표에 놓는데, 섬이나 봉우리가 여럿인 공원은 그 "

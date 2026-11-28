@@ -58,7 +58,7 @@ def rules(year: int, n_flows: int, first_year: int) -> dict:
             "각각 반대 방향 이동자 수를 함께 적습니다."),
         "city": bi(
             "Arrivals and departures count moves between cities only. A move inside one 시군구, or between two "
-            "시군구 of one city (서울 강남구 to 송파구), counts as moved within the city and is never an arc. Net is arrivals minus "
+            "시군구 of one city (Gangnam-gu to Songpa-gu in Seoul), counts as moved within the city and is never an arc. Net is arrivals minus "
             f"departures; the rate is net per {PER_1000:,} registered residents of {_MONTH}.",
             "전입과 전출은 도시 사이의 이동만 셉니다. 한 시군구 안의 이동이나 한 도시에 속한 두 시군구 사이의 "
             "이동(서울 강남구에서 송파구)은 도시 안 이동으로 세고 곡선으로 그리지 않습니다. 순이동은 전입에서 전출을 뺀 "
@@ -66,7 +66,7 @@ def rules(year: int, n_flows: int, first_year: int) -> dict:
         "series": bi(
             f"Net migration (arrivals minus departures) of each city and each 시군구 for every year from "
             f"{first_year} to {year}, on the 2025-12-31 map: a unit renamed, merged or moved since {first_year} "
-            "(인천 남구, 여주군, 청원군, 군위군) is counted in the unit it became. Each year's figures sum to zero "
+            "(Nam-gu of Incheon, Yeoju-gun, Cheongwon-gun, Gunwi-gun) is counted in the unit it became. Each year's figures sum to zero "
             "over the country.",
             f"{first_year}년부터 {year}년까지 해마다 도시와 시군구의 순이동(전입에서 전출을 뺀 값)이며 2025-12-31 "
             f"행정구역 기준입니다. {first_year}년 이후 이름이 바뀌거나 통합되거나 옮겨진 곳(인천 남구, 여주군, 청원군, "

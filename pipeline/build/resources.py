@@ -101,7 +101,7 @@ def _wri(type_id: str, what: Bi, extra: Bi | None = None) -> Bi:
 TYPES = [
     _t("nuclear", bi("Nuclear plant", "원자력발전소"), "☢️", "#e8d44d", bi(
         "Every nuclear site with a reactor in operation. Value is the capacity (MWe) of its operating units in the "
-        "regulator's unit list; shut-down units (고리 1, 월성 1) and units under construction are named in the detail "
+        "regulator's unit list; shut-down units (Kori 1, Wolsong 1) and units under construction are named in the detail "
         "and not counted. Placed at the plant's point in the WRI database.",
         "운영 중인 원자로가 있는 모든 원전 부지입니다. 값은 원자력안전위원회 호기 목록에서 운영 중인 호기의 용량(MWe)을 "
         "koreaciv가 합산한 것입니다. 영구정지 호기(고리 1, 월성 1)와 건설 중인 호기는 상세 설명에만 적고 값에 넣지 "
@@ -122,7 +122,7 @@ TYPES = [
     _t("hydro", bi("Hydroelectric dam", "수력발전소"), "💧", "#3fa7d6",
        _wri("hydro", bi("Conventional hydro plants.", "일반 수력발전소입니다.")), WRI),
     _t("tidal", bi("Tidal power plant", "조력발전소"), "🌊", "#2a9d8f",
-       _wri("tidal", bi("Tidal barrages (시화호).", "조력발전소입니다(시화호).")), WRI),
+       _wri("tidal", bi("Tidal barrages (Sihwa Lake).", "조력발전소입니다(시화호).")), WRI),
     _t("wind", bi("Wind farms", "풍력발전단지"), "🌬️", "#9fd8cb",
        _wri("wind", bi("Wind farms, on land and offshore (drawn on the nearest land hex).",
                        "육상과 해상의 풍력발전단지입니다(해상은 가장 가까운 육지 육각형에 그립니다)."),

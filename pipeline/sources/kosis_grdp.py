@@ -171,7 +171,7 @@ class KosisGrdp(Source):
         description=bi(
             f"Gross regional domestic product in {YEAR} at current prices (2020 base), for the 17 시도 and, from "
             "the tables each province compiles, for every 시군구, split into 16 industries plus net taxes on products. "
-            "Counted where the work is done. 세종 has no 시군구 table and takes its 시도 figure.",
+            "Counted where the work is done. Sejong has no 시군구 table and takes its 시도 figure.",
             f"{YEAR}년 지역내총생산(당해년가격, 2020년 기준)입니다. 17개 시도 값과, 각 시도가 작성한 표의 시군구 값을 "
             "16개 경제활동과 순생산물세로 나누어 담고 있습니다. 생산이 이루어진 곳 기준입니다. 세종은 시군구 표가 없어 "
             "시도 값을 씁니다."),

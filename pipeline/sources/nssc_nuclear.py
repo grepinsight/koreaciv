@@ -41,7 +41,7 @@ class NsscNuclear(Source):
         license=NO_RESTRICTION,
         description=bi(
             "Every nuclear reactor unit in South Korea with its capacity (MWe), the year it entered "
-            "commercial operation and its status: operating, permanently shut down (고리 1, 월성 1) or under construction.",
+            "commercial operation and its status: operating, permanently shut down (Kori 1, Wolsong 1) or under construction.",
             "국내 모든 원자로 호기의 설비 용량(MWe), 상업운전 개시 연도, 상태를 담고 있습니다. 상태는 운영 중, "
             "영구정지(고리 1, 월성 1), 건설 중으로 나뉩니다."),
         used_for=[bi("Resources: nuclear plants", "자원: 원자력발전소")],

@@ -167,7 +167,7 @@ class OsmRivers(Source):
         description=bi(
             "Centre lines of named rivers. Ways are merged by river name; rivers at least "
             f"{MIN_RIVER_KM:g} km long inside South Korea are drawn, with a width that follows their mapped length. "
-            "Lengths are of the part mapped in the South, so rivers that rise in the North (임진강, 북한강) read shorter.",
+            "Lengths are of the part mapped in the South, so rivers that rise in the North (the Imjin and the Bukhan) read shorter.",
             f"이름이 있는 하천의 중심선입니다. 같은 이름의 선을 하나로 이었고 국내 구간이 {MIN_RIVER_KM:g} km 이상인 하천만 "
             "그립니다. 폭은 그려진 길이에 따라 정합니다. 길이는 남쪽에 그려진 구간만 잰 것이어서 북쪽에서 발원하는 "
             "하천(임진강, 북한강)은 실제보다 짧게 나옵니다."),

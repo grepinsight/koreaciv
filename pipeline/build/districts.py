@@ -146,7 +146,7 @@ CATALOG = [
         "07": bi("Quarry & salt-works town", "채석, 염전 도시")},
        bi("Manufacturing and mining (KSIC C and B).", "제조업과 광업입니다(KSIC C, B)."),
        bi("Shipyards are read from the whole division 31 (ships, rolling stock, aircraft): the census withholds "
-          "shipbuilding alone where one or two yards dominate (거제). Nationally three quarters of the division is "
+          "shipbuilding alone where one or two yards dominate (Geoje). Nationally three quarters of the division is "
           "shipbuilding.",
           "조선업은 중분류 31(선박, 철도차량, 항공기) 전체로 봅니다. 조선소 한두 곳이 대부분을 차지하는 지역(거제)에서는 "
           "총조사가 선박 건조업만의 수치를 공개하지 않기 때문입니다. 전국적으로 중분류 31의 4분의 3이 선박 건조업입니다.")),

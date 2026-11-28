@@ -21,8 +21,8 @@ class KnpsVisitors(Source):
         homepage="https://kosis.kr/",
         license=KOSIS_GUIDE,
         description=bi(
-            f"Visitors counted at each national park in {YEAR}. The table also has a row for 오동도, a "
-            "district of 한려해상 national park that is counted on its own.",
+            f"Visitors counted at each national park in {YEAR}. The table also has a row for Odongdo, a "
+            "district of Hallyeohaesang national park that is counted on its own.",
             f"{YEAR}년 국립공원별 탐방객 수입니다. 표에는 한려해상국립공원의 한 지구인 오동도가 따로 집계된 행도 있습니다."),
         used_for=[bi("Wonders: national parks", "불가사의: 국립공원")],
     )
