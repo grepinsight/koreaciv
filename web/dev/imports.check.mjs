@@ -76,6 +76,47 @@ else if (html.slice(at, end + END.length) !== block) {
   } else problems.push("index.html: the modulepreload list is not main.js's import graph; run: node web/dev/imports.check.mjs --write");
 }
 
+// Dictionaries. The first screen (main.js's static closure) may speak only the dictionaries i18n.js imports itself.
+// Everything else loads through lazy(() => import(x), [areas]) or an extension entry { spec, areas } in ext/index.js,
+// and that list must name every lazy dictionary x and the modules it loads (statically or by import()) speak, or
+// the module renders before its words arrive. A key built at run time without a literal area ("t(key)") is not seen.
+const dynamicImports = new Map(); // file → the files it loads with import()
+for (const file of files) {
+  const src = stripComments(readFileSync(file, "utf8"));
+  const to = [...src.matchAll(/import\(\s*["'](\.[^"']+)["']\s*\)/g)].map((m) => resolve(dirname(file), m[1])).filter(existsSync);
+  dynamicImports.set(file, to);
+}
+const i18nSrc = readFileSync(join(WEB, "js", "i18n.js"), "utf8");
+const lazyAreas = new Set([...i18nSrc.matchAll(/^\s*(\w+): \(\) => import\("\.\/i18n\//gm)].map((m) => m[1]));
+const AREA_CALL = /\btr?\(\s*["'`]([a-z]+)\./g;
+const areasOf = (file) => new Set([...stripComments(readFileSync(file, "utf8")).matchAll(AREA_CALL)].map((m) => m[1]).filter((a) => lazyAreas.has(a)));
+function closure(start, withDynamic) {
+  const seen = [start];
+  for (let k = 0; k < seen.length; k++) {
+    for (const to of [...(staticImports.get(seen[k]) || []), ...(withDynamic ? dynamicImports.get(seen[k]) || [] : [])]) if (!seen.includes(to)) seen.push(to);
+  }
+  return seen;
+}
+const spoken = (start, withDynamic) => {
+  const by = new Map();
+  for (const f of closure(start, withDynamic)) for (const a of areasOf(f)) if (!by.has(a)) by.set(a, relative(WEB, f));
+  return by;
+};
+for (const [area, where] of spoken(entry, false)) problems.push(`first screen: ${where} speaks the "${area}" dictionary, which loads lazily`);
+const declared = [];
+for (const file of files) {
+  const src = stripComments(readFileSync(file, "utf8"));
+  for (const m of src.matchAll(/lazy\(\s*\(\)\s*=>\s*import\(\s*["']([^"']+)["']\s*\)\s*(?:,\s*\[([^\]]*)\])?/g)) declared.push([file, m[1], m[2]]);
+  for (const m of src.matchAll(/spec:\s*["']([^"']+)["'][^}]*?areas:\s*\[([^\]]*)\]/g)) declared.push([file, m[1], m[2]]);
+}
+for (const [file, spec, list] of declared) {
+  const to = resolve(dirname(file), spec);
+  if (!existsSync(to)) continue;
+  const named = new Set([...(list || "").matchAll(/["'](\w+)["']/g)].map((m) => m[1]));
+  for (const [area, where] of spoken(to, true)) if (!named.has(area)) problems.push(`${relative(WEB, file)}: ${spec} speaks "${area}" (${where}) but does not load it`);
+}
+if (!declared.some(([f]) => f.endsWith(join("ext", "index.js")))) problems.push("ext/index.js: no extension entry names its dictionaries ({ spec, areas })");
+
 if (problems.length) {
   console.error(problems.join("\n"));
   process.exit(1);

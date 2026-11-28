@@ -9,8 +9,6 @@ import { initLensDock, formatLensTick } from "./ui/lenses.js";
 import { openCityPanel, closeCityPanel } from "./ui/cityPanel.js";
 import { openStatePanel } from "./ui/statePanel.js";
 import { installSheetSwipe } from "./ui/infoPanel.js";
-import { initPedia } from "./ui/pedia.js";
-import { initYieldReports } from "./ui/yieldReport.js";
 import { Minimap } from "./ui/minimap.js";
 import { icon } from "./ui/icon.js";
 import { initSearch } from "./app/search.js";
@@ -18,13 +16,10 @@ import { createEmitter, createHashState, createModes, createUi, createMapToggles
 import { drawHighlight, drawOverlays, invalidateHighlight, highlightBounds } from "./render/overlays.js";
 import { resourceFilterSig, layerActive, layerError, Z as LAYER_Z } from "./render/map.js";
 import { installExtensions } from "./ext/index.js";
-import { initShare } from "./app/share.js";
-import { initHelp } from "./app/help.js";
 import { initStart } from "./app/start.js";
-import { initListing } from "./ui/listing.js";
 import { setCurrency, isMoney } from "./format.js";
 import { NATION, PRODUCT, TERMS } from "./locale.js";
-import { t, getLang, initLang, onLangChange, applyDom, localize } from "./i18n.js";
+import { t, getLang, initLang, onLangChange, applyDom, localize, lazy } from "./i18n.js";
 import { cityFull, placeName, registerPlaces } from "./place.js";
 
 const chooseLang = initLang();
@@ -58,21 +53,29 @@ async function loadJSON(name, optional = false) {
 // rest only when something asks for them (app.loadData(name)); those load as null when missing.
 // The lenses are not among the start files: the first frame is terrain and banners, so the lens file is requested
 // with the others but never waited for, and the dock fills in when it arrives (lensData.js).
+// The source catalogue (130 KB) and the build stamp are read by the Almanac, the help sheet and the source line of a
+// legend: they load once the first frame is up (AFTER_FRAME_DATA), and whoever needs one awaits app.loadData(name).
 const START_DATA = {
   cities: () => [],
   nation: () => ({ vintage: "", year: null, nation: {}, yields: [], industries: {} }),
-  sources: () => [],
   resources: () => null,
   states: () => null,
-  build: () => null, // the build stamp (pipeline/stamp.py): version, commit, build time, changelog
 };
-const START_SHAPE = { cities: Array.isArray, sources: Array.isArray, states: Array.isArray };
+const START_SHAPE = { cities: Array.isArray, states: Array.isArray };
 const LENS_FILE = "lenses2.json";
-const EAGER_DATA = ["wonders"]; // 24 KB; roads, rail and hubs (infrastructure) load when the map is first zoomed in (ext/layers)
+const AFTER_FRAME_DATA = ["wonders", "sources"]; // wonders: 24 KB; roads, rail and hubs (infrastructure) load when the map is first zoomed in (ext/layers)
 const DATA_NAME = /^[a-z0-9_-]+$/;
 
-// render/snapshot.js draws a whole view into any canvas; optional, with a local fallback.
-const snapshotModule = import("./render/snapshot.js").catch(() => null);
+// What a visitor opens later loads when it is asked for, each with the dictionaries it speaks (i18n.js lazy).
+// render/snapshot.js draws a whole view into any canvas for the share image; optional, with a local fallback.
+const FEATURES = {
+  pedia: lazy(() => import("./ui/pedia.js"), ["almanac", "help", "report"]),
+  help: lazy(() => import("./app/help.js"), ["help"]),
+  share: lazy(() => import("./app/share.js"), ["share"]),
+  snapshot: lazy(() => import("./render/snapshot.js")),
+  reports: lazy(() => import("./ui/yieldReport.js"), ["report", "advisors"]),
+  listing: lazy(() => import("./ui/listing.js"), ["list", "flows", "transit"]),
+};
 
 const PANEL_W = 394; // city panel width + margins (css #city-panel)
 const CACHE_MARGIN = 160; // css px of map rendered beyond each edge of the viewport, so short pans are a blit
@@ -102,7 +105,8 @@ async function main() {
     if (!ok) missing.add(name);
     start[name] = ok ? d : START_DATA[name]();
   });
-  const { cities, nation, sources, resources, states, build } = start;
+  const { cities, nation, resources, states } = start;
+  const sources = []; // sources.json fills this in place when it arrives, so everything holding the list sees it
   nation.nation ??= {};
   nation.yields ??= [];
   setCurrency(nation.yields.find((y) => isMoney(y.unit))?.unit);
@@ -129,7 +133,7 @@ async function main() {
   const modes = createModes(app);
   events.on("mode", () => hideTooltip()); // a stale tooltip must not float over a mode's panels
   let ui = null;
-  const snapshot = await snapshotModule;
+  let snapshot = null; // render/snapshot.js, once the share dialog has loaded it
 
   const canvas = document.getElementById("map");
   const ctx = canvas.getContext("2d");
@@ -152,9 +156,7 @@ async function main() {
     requestDraw();
     url.schedule();
   });
-  const pedia = initPedia({ world, nation, lenses: lensFile, sources, w, resources, states, missing, build });
   let startStrip = null; // the starting points (app/start.js), made once the app API exists
-  const help = initHelp(build, { onStart: () => startStrip?.show() });
 
   // --- static layer cache ----------------------------------------------------------------------------------------
   // Tiles, glyphs, rivers, borders, labels and resources are rendered into an offscreen canvas covering the view
@@ -863,6 +865,38 @@ async function main() {
     onLayout: () => { onDocksChanged(); requestDraw(); events.emit("resize", { w: cam.w, h: cam.h, dpr, docks: true }); },
   });
 
+  // --- features that load when first used ------------------------------------------------------------------------
+  // A control whose feature is still downloading says so: it pulses (css [aria-busy]) and, once the wait is long
+  // enough to notice, a toast names it. The press is kept: the feature opens when it arrives.
+  let waits = 0;
+  function whileLoading(el, promise) {
+    el?.setAttribute("aria-busy", "true");
+    waits++;
+    const wait = t("map.feature_loading");
+    const slow = setTimeout(() => toast(wait, 120000), 300);
+    const done = () => {
+      clearTimeout(slow);
+      el?.removeAttribute("aria-busy");
+      if (--waits === 0 && toastEl.textContent === wait) toastEl.hidden = true;
+    };
+    return promise.then((v) => (done(), v), (err) => {
+      done();
+      console.error(err);
+      toast(t("map.feature_failed"), 4000);
+      throw err;
+    });
+  }
+  // One view per feature, built by make(module) the first time it is asked for. Until then `view` is null and the
+  // feature counts as closed. A load that fails can be tried again by pressing again.
+  function feature(load, make) {
+    let view = null, pending = null;
+    const build = () => (pending ??= load().then(make).then((v) => (view = v), (err) => { pending = null; throw err; }));
+    return {
+      get view() { return view; },
+      ready: (el = null) => (view ? Promise.resolve(view) : whileLoading(el, build())),
+    };
+  }
+
   // Renders the current view (minus panels) into an offscreen canvas for the share image.
   function renderShareMap(target, W, H) {
     const a = visibleArea();
@@ -958,16 +992,23 @@ async function main() {
     layers: mapToggles.list().filter((x) => x.on && CAPTIONED_LAYERS.includes(x.id)).map((x) => x.label),
   });
   const slug = (s) => String(s).toLowerCase().normalize("NFC").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
-  const share = initShare({
-    button: document.getElementById("btn-share"),
-    getInfo: shareInfo,
-    beforeCopy: () => url.flush(),
-    fileName: () => {
-      const sel = shareInfo().selection;
-      return `${PRODUCT}-${state.lens?.id || "terrain"}${sel ? "-" + slug(sel.name) : ""}.png`;
-    },
-    onToast: toast,
+  const shareBtn = document.getElementById("btn-share");
+  const shareF = feature(() => Promise.all([FEATURES.share(), FEATURES.snapshot().catch(() => null)]), ([m, snap]) => {
+    snapshot = snap;
+    return m.initShare({
+      button: shareBtn,
+      getInfo: shareInfo,
+      beforeCopy: () => url.flush(),
+      fileName: () => {
+        const sel = shareInfo().selection;
+        return `${PRODUCT}-${state.lens?.id || "terrain"}${sel ? "-" + slug(sel.name) : ""}.png`;
+      },
+      onToast: toast,
+    });
   });
+  // The dialog's own listener takes over once it is here; this one answers the press that brings it.
+  shareBtn?.addEventListener("click", () => { if (!shareF.view) shareF.ready(shareBtn).then((v) => v.open(), () => {}); });
+  const share = { close: () => shareF.view?.close(), get isOpen() { return !!shareF.view?.isOpen; } };
 
   function focusPanel() {
     const p = document.getElementById("city-panel");
@@ -977,7 +1018,7 @@ async function main() {
   }
 
   // National reports under the top-bar stats.
-  const reports = initYieldReports({
+  const reportsF = feature(FEATURES.reports, (m) => m.initYieldReports({
     nation, states, cities, lenses: lensFile.lenses,
     // A row picked from a report opens the place's panel; keyboard focus follows it there.
     onState: (idx) => { selectState(idx, { fly: true }); focusPanel(); },
@@ -988,10 +1029,49 @@ async function main() {
       if (lens !== state.lens) setLens(lens);
       dock.remember(lens.id);
     },
+  }));
+  document.getElementById("yields")?.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-report]");
+    if (b && !reportsF.view) reportsF.ready(b).then((v) => v.open(b.dataset.report), () => {});
+  });
+  const reports = {
+    open: (key) => reportsF.ready().then((v) => v.open(key), () => {}),
+    close: () => reportsF.view?.close(),
+    get isOpen() { return !!reportsF.view?.isOpen; },
+  };
+
+  const pediaBtn = document.getElementById("btn-pedia"), helpBtn = document.getElementById("btn-help");
+  const pediaF = feature(() => Promise.all([FEATURES.pedia(), loadData("sources"), loadData("build")]),
+    ([m, , build]) => m.initPedia({ world, nation, lenses: lensFile, sources, w, resources, states, missing, build }));
+  const pedia = {
+    open: (page) => pediaF.ready(pediaBtn).then((v) => v.open(page), () => {}),
+    close: () => pediaF.view?.close(),
+    refresh: () => pediaF.view?.refresh(),
+    get isOpen() { return !!pediaF.view?.isOpen; },
+  };
+  const helpF = feature(() => Promise.all([FEATURES.help(), loadData("build")]), ([m, build]) => m.initHelp(build, { onStart: () => startStrip?.show() }));
+  const help = {
+    open: () => helpF.ready(helpBtn).then((v) => v.open(), () => {}),
+    toggle: () => helpF.ready(helpBtn).then((v) => v.toggle(), () => {}),
+    close: () => helpF.view?.close(),
+    get isOpen() { return !!helpF.view?.isOpen; },
+  };
+  const listingF = feature(FEATURES.listing, (m) => m.initListing(app));
+  app.listing = {
+    open: (address, o) => listingF.ready().then((v) => v.open(address, o), () => {}),
+    openBadge: (cityId) => listingF.ready().then((v) => v.openBadge(cityId), () => {}),
+    close: () => listingF.view?.close(),
+    get address() { return listingF.view?.address ?? null; },
+    get isOpen() { return !!listingF.view?.isOpen; },
+  };
+  // Until the listing view is here, a press on anything that opens a listing brings it; then its own listener does.
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest?.("[data-list]");
+    if (b && !listingF.view) listingF.ready(b).then((v) => v.open(b.dataset.list), () => {});
   });
 
-  document.getElementById("btn-help").onclick = () => help.toggle();
-  document.getElementById("btn-pedia").onclick = () => pedia.open();
+  helpBtn.onclick = () => help.toggle();
+  pediaBtn.onclick = () => pedia.open();
 
   // --- resources toggle + minimap toggle -------------------------------------------------------------------------
   const resBtn = document.getElementById("btn-res");
@@ -1348,6 +1428,12 @@ async function main() {
     if (name in start) return Promise.resolve(missing.has(name) ? null : start[name]);
     if (!dataLoads.has(name)) {
       dataLoads.set(name, loadJSON(name, true).then((d) => {
+        if (name === "sources") {
+          if (Array.isArray(d)) sources.push(...d);
+          else missing.add("sources");
+          d = Array.isArray(d) ? sources : null;
+          dock.render(state.lens, state.band); // an open legend gains its source line
+        }
         app.data[name] = d ?? null;
         events.emit("data", { name, data: app.data[name] });
         return app.data[name];
@@ -1510,14 +1596,16 @@ async function main() {
   // Small optional map-layer files load once the first frame is on screen (extensions can await app.loadData).
   // (A timer backs up the frame callback, which never fires while the page is in a background tab.)
   let eagerKicked = false;
-  const kickEager = () => { if (!eagerKicked) { eagerKicked = true; EAGER_DATA.forEach((n) => loadData(n)); } };
+  const kickEager = () => { if (!eagerKicked) { eagerKicked = true; AFTER_FRAME_DATA.forEach((n) => loadData(n)); } };
   requestAnimationFrame(() => setTimeout(kickEager, 0));
   setTimeout(kickEager, 400);
-  app.listing = initListing(app);
+  if (url.value("list")) listingF.ready().catch(() => {}); // a link to a listing: the view registers the key and opens it
   startStrip = initStart(app, { linked });
   app.start = startStrip;
-  // Extensions load after the first frame is on its way; a missing extension folder is fine.
-  installExtensions(app);
+  // Extensions (the City View, the advisors, the map layers) load once the first frame is up and the browser is
+  // idle; a link into one of them wants it now. A missing extension folder is fine.
+  if (linked) installExtensions(app);
+  else idle(() => installExtensions(app));
 }
 
 main().catch((err) => {

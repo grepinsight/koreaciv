@@ -60,8 +60,6 @@ export default {
     legend_even: "An even, pale band: the two cities exchanged about as many",
     legend_ring: "{from} → {to}: {out} left, {back} came, a net loss of {net}. The arcs inside this region appear when you zoom in.",
     ring_chip: "net loss {net} in {year}",
-    story: "Largest move between two cities in {year}: {a} → {b}, {n} people ({back} the other way)",
-    story_tip: "Shows the migration arcs and frames {a} and {b}.",
   },
   ko: {
     toggle: "인구이동",
@@ -121,7 +119,5 @@ export default {
     legend_even: "굵기가 고르고 옅은 띠는 서로 비슷하게 주고받은 사이예요",
     legend_ring: "{from} → {to}: 전출 {out}명, 전입 {back}명, 순유출 {net}명이에요. 이 지역 안의 곡선은 확대하면 나와요.",
     ring_chip: "{year}년 순유출 {net}명",
-    story: "{year}년 도시 간 이동 1위: {a} → {b} {n}명, 반대 방향 {back}명",
-    story_tip: "인구이동 곡선을 켜고 {a}, {b} 두 도시를 함께 보여 줘요.",
   },
 };

@@ -16,6 +16,7 @@
 // functions; an address none of the kinds above claims is offered to them.
 import * as transit from "./transitListings.js";
 import * as flows from "./flowListings.js";
+import { rankAddress } from "../ui/listingLinks.js";
 
 const EXTRA = [transit, flows];
 const extraOf = (spec) => EXTRA.find((m) => m.format(spec));
@@ -49,7 +50,7 @@ export function formatListing(s) {
   if (s.kind === "badge") return ["badge", s.district, s.sub || "-", ...from].join(SEP);
   if (s.kind === "district") return ["district", s.district, ...from].join(SEP);
   if (s.kind === "specialty") return ["specialty", s.ksic, ...from].join(SEP);
-  if (s.kind === "rank") return ["rank", s.set, s.key, ...from].join(SEP);
+  if (s.kind === "rank") return rankAddress(s.set, s.key, s.origin);
   return extraOf(s)?.format(s) ?? "";
 }
 

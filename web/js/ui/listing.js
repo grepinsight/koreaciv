@@ -10,30 +10,7 @@ import { icon } from "./icon.js";
 import { t, L, onLangChange } from "../i18n.js";
 import { areaLine, placeAlt, placeName } from "../place.js";
 import { parseListing, formatListing, buildListing, badgeListing, listingData } from "../app/listings.js";
-
-const RANK_LABEL = { population: "city.rank_population", gdp: "city.rank_gdp", gdp_per_capita: "city.rank_gdp_per", growth: "city.rank_growth" };
-
-/** The words for a rank's measure: the yield's own label from the data, or the dictionary's for the other four. */
-export const rankLabel = (key, nation) => {
-  const y = (nation?.yields || []).find((x) => x.key === key);
-  return y ? (key === "gold" ? t("city.rank_gdp") : L(y.label)) : RANK_LABEL[key] ? t(RANK_LABEL[key]) : key;
-};
-
-/**
- * A rank figure as a button that opens its full ranking: rankButton("city", "gold", city.id, 3, 161, nation, html).
- * Returns `inner` unchanged when there is no rank, so a place without one shows no button.
- */
-export function rankButton(set, key, origin, rank, n, nation, inner, cls = "") {
-  if (rank == null) return inner;
-  const spec = formatListing({ kind: "rank", set, key, origin });
-  return `<button type="button" class="ls-open ${cls}" data-list="${esc(spec)}" aria-label="${esc(t("list.open_rank", { label: rankLabel(key, nation), rank, n }))}">${inner}</button>`;
-}
-
-/** A category label as a button that opens the listing at `spec` (null: `inner` unchanged). */
-export function categoryButton(spec, label, inner, cls = "") {
-  if (!spec) return inner;
-  return `<button type="button" class="ls-open ${cls}" data-list="${esc(spec)}" aria-label="${esc(t("list.open_category", { label }))}">${inner}</button>`;
-}
+import { rankLabel } from "./listingLinks.js";
 
 export function initListing(app) {
   const el = document.getElementById("listing");

@@ -1,6 +1,12 @@
 // The side panel for a city or a 시도: head, yield tiles, economy rows, industries, the footer.
 export default {
   en: {
+    rank_population: "Population",
+    rank_gdp: "GDP",
+    rank_gdp_per: "GDP / person",
+    rank_growth: "Growth",
+    open_category: "{label}: open the list of places like this",
+    open_rank: "{label}, {rank} of {n}: open the full ranking",
     details_label: "Details",
     kind_city: "City",
     kind_gun: "군",
@@ -55,6 +61,12 @@ export default {
     src_farm: "Farm workers: {v}",
   },
   ko: {
+    rank_population: "인구",
+    rank_gdp: "총생산",
+    rank_gdp_per: "1인당 총생산",
+    rank_growth: "인구 증감",
+    open_category: "{label}: 같은 분류의 목록 열기",
+    open_rank: "{label} {n}곳 중 {rank}위: 전체 순위 열기",
     details_label: "상세 정보",
     kind_city: "도시",
     kind_gun: "군",

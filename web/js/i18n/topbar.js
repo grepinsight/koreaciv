@@ -1,6 +1,11 @@
 // The bar across the top: national yields, the turn, the language switch and the three buttons.
 export default {
   en: {
+    stat_population: "Population",
+    stat_population_desc: "Registered residents (주민등록 인구): Korean nationals at their registered address. Foreign residents are not counted.",
+    stat_unemployment: "Unemployment",
+    stat_unemployment_name: "Unemployment rate",
+    stat_unemployment_desc: "Unemployed ÷ labour force.",
     yields_label: "National yields",
     stat_tip: "{name}: {description} Click for the report.",
     stat_label: "{name}: {value}. Open the report",
@@ -22,6 +27,11 @@ export default {
     almanac_title: "What every number means and where it comes from",
   },
   ko: {
+    stat_population: "인구",
+    stat_population_desc: "주민등록인구: 주민등록지 기준 내국인 수예요. 외국인 주민은 포함하지 않아요.",
+    stat_unemployment: "실업률",
+    stat_unemployment_name: "실업률",
+    stat_unemployment_desc: "실업자 ÷ 경제활동인구.",
     yields_label: "전국 산출량",
     stat_tip: "{name}: {description} 누르면 보고서가 열려요.",
     stat_label: "{name}: {value}. 보고서 열기",

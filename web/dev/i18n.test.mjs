@@ -1,6 +1,6 @@
 // The two-language layer: dictionaries, data text, language choice, Korean numbers. Run: node web/dev/i18n.test.mjs
 import assert from "node:assert/strict";
-import { AREAS, LANGS, L, t, detectLang, getLang, hasKey, isBilingual, localize, onLangChange, setLang, templateParams, withLang, yearMonth } from "../js/i18n.js";
+import { AREAS, AREA_NAMES, LANGS, L, lazy, loadAreas, t, detectLang, getLang, hasKey, isBilingual, localize, onLangChange, setLang, templateParams, withLang, yearMonth } from "../js/i18n.js";
 import { compact, count3, int, money, parseAmount, pct, popShort } from "../js/format.js";
 
 const eq = (got, want, why) => assert.equal(got, want, why);
@@ -10,6 +10,24 @@ const MIDDLE_DOT = String.fromCodePoint(0xb7), SPACED_EM_DASH = ` ${String.fromC
 // --- dictionaries -------------------------------------------------------------------------------------------------
 assert.deepEqual([...LANGS].sort(), ["en", "ko"]);
 let keys = 0;
+// A dictionary that has not arrived: t() gives "", never the raw key, and says so once.
+{
+  const warn = console.warn, said = [];
+  console.warn = (m) => said.push(m);
+  assert.equal("advisors" in AREAS, false, "the advisors' dictionary is not part of the first screen");
+  assert.equal(t("advisors.main_people"), "", "a key whose dictionary is on its way reads as nothing");
+  assert.equal(t("advisors.main_land"), "");
+  console.warn = warn;
+  assert.equal(said.length, 1, "one warning per dictionary");
+  assert.equal(t("topbar.no_such_key"), "topbar.no_such_key", "a key missing from a loaded dictionary still shows as the gap it is");
+  await assert.rejects(loadAreas("nonsense"));
+  const mod = await lazy(() => Promise.resolve({ ok: true }), ["help"])();
+  assert.ok(mod.ok && AREAS.help, "lazy() resolves to the module once its dictionaries are in");
+  await loadAreas(...AREA_NAMES);
+  assert.notEqual(t("advisors.main_people"), "");
+  assert.equal(Object.keys(AREAS).length, AREA_NAMES.length);
+}
+
 for (const [area, dict] of Object.entries(AREAS)) {
   assert.deepEqual(Object.keys(dict).sort(), ["en", "ko"], `${area}: exactly the two languages`);
   const en = Object.keys(dict.en), ko = Object.keys(dict.ko);

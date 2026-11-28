@@ -11,7 +11,7 @@ import { sparkline, meter, bar } from "./charts.js";
 import { popSeries, rankCount, resourceValue, LAND } from "./model.js";
 import { citizensHtml, mountCitizens } from "./citizens.js";
 import { badgeHtml, cityDistricts, districtsHtml } from "./districts.js";
-import { rankButton } from "../../ui/listing.js";
+import { rankButton } from "../../ui/listingLinks.js";
 import { sectionsFor } from "../../app/placeSections.js";
 import { t } from "../../i18n.js";
 import { cityFull, countyOf, placeAlt, placeHtml, placeName, stateOf, stateShort, statesShort } from "../../place.js";
@@ -92,10 +92,10 @@ function header(m) {
         perCap != null ? `<span class="cv-sub">${t("city.per_person", { value: money(perCap) })}</span>` : ""}</div>
     </div>
     <div class="cv-ranks" aria-label="${t("city.ranks_label", { n: cities.length })}">
-      ${rankBadge(r.population, N("population"), t("city.rank_population"), "", "population", c, m.nation)}
-      ${rankBadge(r.gdp, N("gdp"), t("city.rank_gdp"), "", "gdp", c, m.nation)}
-      ${rankBadge(r.gdp_per_capita, N("gdp_per_capita"), t("city.rank_gdp_per"), "", "gdp_per_capita", c, m.nation)}
-      ${rankBadge(r.growth, N("growth"), t("city.rank_growth"), r.growth != null ? t("city.rank_growth_title", { rank: r.growth, n: N("growth") }) : "", "growth", c, m.nation)}
+      ${rankBadge(r.population, N("population"), t("panel.rank_population"), "", "population", c, m.nation)}
+      ${rankBadge(r.gdp, N("gdp"), t("panel.rank_gdp"), "", "gdp", c, m.nation)}
+      ${rankBadge(r.gdp_per_capita, N("gdp_per_capita"), t("panel.rank_gdp_per"), "", "gdp_per_capita", c, m.nation)}
+      ${rankBadge(r.growth, N("growth"), t("panel.rank_growth"), r.growth != null ? t("city.rank_growth_title", { rank: r.growth, n: N("growth") }) : "", "growth", c, m.nation)}
     </div>
   </header>
   <nav class="cv-tabs" aria-label="${t("city.tabs_label")}">
@@ -192,7 +192,7 @@ function economy(m) {
     const rk = r[y.key];
     return `<div class="cv-yield" style="--yc:${esc(y.color)}" title="${esc(t("panel.tile_title", { label: y.label, description: y.description || "" }))}">
       <div class="ico">${glyph(y, 20)}</div><div class="val">${yieldValue(y, v)}</div>
-      <div class="lbl">${esc(y.key === "gold" ? t("city.rank_gdp") : y.label)}</div>
+      <div class="lbl">${esc(y.key === "gold" ? t("panel.rank_gdp") : y.label)}</div>
       ${rk != null ? `<div class="rk">${rankButton("city", y.key, c.id, rk, countOf(cities, y.key), nat, t("city.rank_of", { rank: rk, n: countOf(cities, y.key) }))}</div>` : ""}</div>`;
   }).join("");
   const gi = m.gdpInds;
@@ -282,16 +282,16 @@ function resources(m) {
 // --- compare -------------------------------------------------------------------------------------------------------
 const COMPARE = {
   size: [
-    ["rank_population", (c) => c.population, (v) => popShort(v)],
-    ["rank_gdp", (c) => c.gdp, money],
-    ["rank_gdp_per", (c) => (c.gdp != null && c.population ? c.gdp / c.population : null), money],
-    ["rank_growth", (c) => (Number.isFinite(c.growth) ? c.growth : null), (v) => signed(v)],
+    ["panel.rank_population", (c) => c.population, (v) => popShort(v)],
+    ["panel.rank_gdp", (c) => c.gdp, money],
+    ["panel.rank_gdp_per", (c) => (c.gdp != null && c.population ? c.gdp / c.population : null), money],
+    ["panel.rank_growth", (c) => (Number.isFinite(c.growth) ? c.growth : null), (v) => signed(v)],
   ],
   yields: [
-    ["cmp_food", (c) => c.yields?.food, money],
-    ["cmp_production", (c) => c.yields?.production, money],
-    ["cmp_science", (c) => c.yields?.science, money],
-    ["cmp_culture", (c) => c.yields?.culture, money],
+    ["city.cmp_food", (c) => c.yields?.food, money],
+    ["city.cmp_production", (c) => c.yields?.production, money],
+    ["city.cmp_science", (c) => c.yields?.science, money],
+    ["city.cmp_culture", (c) => c.yields?.culture, money],
   ],
 };
 
@@ -300,7 +300,7 @@ export function compareTable(m, set = "size") {
   const cols = COMPARE[set] || COMPARE.size;
   const max = cols.map(([, f]) => Math.max(...rows.map((c) => Math.abs(f(c) ?? 0))) || 1);
   return `<div class="cv-cmp" role="table" aria-label="${esc(t("city.cmp_label", { city: placeName(m.city) }))}">
-    <div class="cv-cmp-r cv-cmp-h" role="row"><span role="columnheader">${t("city.cmp_city")}</span>${cols.map(([l]) => `<span role="columnheader">${t(`city.${l}`)}</span>`).join("")}</div>
+    <div class="cv-cmp-r cv-cmp-h" role="row"><span role="columnheader">${t("city.cmp_city")}</span>${cols.map(([l]) => `<span role="columnheader">${t(l)}</span>`).join("")}</div>
     ${rows.map((c, k) => `<div class="cv-cmp-r${k === 0 ? " me" : ""}" role="row">
       <span role="cell">${k === 0 ? `<b class="cv-cmp-n">${esc(placeName(c))}</b>` : `<button type="button" class="cv-cmp-n" data-peer="${esc(c.id)}" title="${esc(t("city.cmp_open", { city: cityFull(c) }))}">${esc(placeName(c))}</button>`}<small>${esc(statesShort(c.states))}</small></span>
       ${cols.map(([, f, fmt], j) => {

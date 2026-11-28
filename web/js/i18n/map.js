@@ -2,6 +2,8 @@
 export default {
   en: {
     loading: "Surveying the land…",
+    feature_loading: "Loading…",
+    feature_failed: "That did not load. Check the connection and try again.",
     load_error: "Could not load the map data ({message}). Run \"uv run python -m pipeline all\" and serve web/ over HTTP.",
     canvas_terrain: "Hex map of {nation}, showing terrain",
     canvas_lens: "Hex map of {nation}, coloured by the {lens} lens",
@@ -54,6 +56,8 @@ export default {
   },
   ko: {
     loading: "지도를 펼치는 중…",
+    feature_loading: "불러오는 중…",
+    feature_failed: "불러오지 못했어요. 연결을 확인하고 다시 눌러 주세요.",
     load_error: "지도 데이터를 불러오지 못했어요 ({message}). \"uv run python -m pipeline all\"을 실행한 뒤 web/ 폴더를 HTTP로 열어 주세요.",
     canvas_terrain: "{nation} 육각형 지도, 지형 표시",
     canvas_lens: "{nation} 육각형 지도, {lens} 렌즈 적용",

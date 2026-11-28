@@ -1,6 +1,6 @@
 import { esc } from "../format.js";
 import { icon, glyph } from "./icon.js";
-import { statDefs, fmtStat } from "./yieldReport.js";
+import { statDefs, fmtStat } from "./stats.js";
 import { t } from "../i18n.js";
 
 // The national stats are buttons: each opens its report (ui/yieldReport.js, wired in main.js). Each number stands

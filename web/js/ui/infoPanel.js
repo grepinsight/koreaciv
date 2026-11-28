@@ -3,7 +3,7 @@ import { compact, esc, int, money, moneyFull, pct, yieldValue } from "../format.
 import { NATION, TERMS } from "../locale.js";
 import { icon, glyph } from "./icon.js";
 import { t } from "../i18n.js";
-import { rankButton } from "./listing.js";
+import { rankButton } from "./listingLinks.js";
 
 // Industry → a "district" glyph: SVG icons i-<key> from icons.js; these emoji are only the fallback.
 export const DISTRICT_ICON = {

@@ -12,7 +12,7 @@ import { compact } from "./fmt.js";
 import { icon } from "../../ui/icon.js";
 import { hasIcon } from "../../icons.js";
 import { t, hasKey } from "../../i18n.js";
-import { categoryButton } from "../../ui/listing.js";
+import { categoryButton } from "../../ui/listingLinks.js";
 import { badgeListing } from "../../app/listings.js";
 
 // Icons the district catalog names (d-*) are not drawn yet; until they are, a near icon from the set stands in,

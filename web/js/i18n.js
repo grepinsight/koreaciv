@@ -3,27 +3,59 @@
 //   L(value)        text from a data file, which is a plain string or {en, ko}
 //   localize(tree)  makes every {en, ko} in a parsed data file read as the current language's string
 // plus the current language, how it is chosen, and a change event. Nothing here touches the DOM at import, so the
-// tests under web/dev load it with plain node.
-import advisors from "./i18n/advisors.js";
-import almanac from "./i18n/almanac.js";
-import city from "./i18n/city.js";
+// tests under web/dev load it with plain node (and await loadAreas(...AREA_NAMES) to read every dictionary).
 import common from "./i18n/common.js";
-import flows from "./i18n/flows.js";
-import help from "./i18n/help.js";
 import layers from "./i18n/layers.js";
 import lenses from "./i18n/lenses.js";
-import list from "./i18n/list.js";
 import map from "./i18n/map.js";
 import panel from "./i18n/panel.js";
-import report from "./i18n/report.js";
 import search from "./i18n/search.js";
-import share from "./i18n/share.js";
 import start from "./i18n/start.js";
 import topbar from "./i18n/topbar.js";
-import transit from "./i18n/transit.js";
 
 export const LANGS = ["ko", "en"];
-export const AREAS = { advisors, almanac, city, common, flows, help, layers, lenses, list, map, panel, report, search, share, start, topbar, transit };
+// The dictionaries the first screen is written from. The others arrive with the feature that speaks them
+// (loadAreas, lazy): the advisors' alone is as large as these eight together.
+export const AREAS = { common, layers, lenses, map, panel, search, start, topbar };
+const LAZY_AREAS = {
+  advisors: () => import("./i18n/advisors.js"),
+  almanac: () => import("./i18n/almanac.js"),
+  city: () => import("./i18n/city.js"),
+  flows: () => import("./i18n/flows.js"),
+  help: () => import("./i18n/help.js"),
+  list: () => import("./i18n/list.js"),
+  report: () => import("./i18n/report.js"),
+  share: () => import("./i18n/share.js"),
+  transit: () => import("./i18n/transit.js"),
+};
+export const AREA_NAMES = [...Object.keys(AREAS), ...Object.keys(LAZY_AREAS)].sort();
+const areaLoads = new Map(); // name → Promise
+
+/** Resolves once every named dictionary is in. A feature awaits its own before it renders a word. */
+export function loadAreas(...names) {
+  return Promise.all(names.map((name) => {
+    if (AREAS[name]) return null;
+    if (!LAZY_AREAS[name]) return Promise.reject(new Error(`i18n: no dictionary "${name}"`));
+    if (!areaLoads.has(name)) {
+      areaLoads.set(name, LAZY_AREAS[name]().then((m) => {
+        AREAS[name] = m.default;
+        // index.html names some of these in data-i18n attributes (the labels of dialogs that are still closed).
+        if (typeof document !== "undefined") applyDom(document);
+      }));
+    }
+    return areaLoads.get(name);
+  }));
+}
+
+/**
+ * A module that loads when it is first asked for, together with the dictionaries it speaks:
+ *   const pedia = lazy(() => import("./ui/pedia.js"), ["almanac"]);  ...  const m = await pedia();
+ * web/dev/imports.check.mjs checks that the list names every area the module and its imports use.
+ */
+export function lazy(load, areas = []) {
+  let p = null;
+  return () => (p ??= Promise.all([load(), loadAreas(...areas)]).then(([m]) => m, (err) => { p = null; throw err; }));
+}
 export const STORAGE_KEY = "koreaciv.lang";
 
 let lang = "en";
@@ -70,13 +102,26 @@ function lookup(key, l) {
   return AREAS[key.slice(0, dot)]?.[l]?.[key.slice(dot + 1)];
 }
 
+const warned = new Set();
+/** True when the key's dictionary has not arrived: the caller rendered before awaiting loadAreas(). */
+function areaMissing(key) {
+  const area = key.slice(0, key.indexOf("."));
+  if (AREAS[area] || !LAZY_AREAS[area]) return false;
+  if (!warned.has(area)) {
+    warned.add(area);
+    console.warn(`i18n: "${key}" was asked for before the "${area}" dictionary loaded`);
+  }
+  return true;
+}
+
 /**
  * The string for `key` ("area.id") in the current language. {name} takes params.name; {n|one|other} picks a word by
  * whether params.n is 1, for English plurals. A key missing from the current language reads from English; a key in
- * neither comes back as the key itself, so the gap is visible on screen.
+ * neither comes back as the key itself, so the gap is visible on screen. A key whose dictionary is still on its way
+ * reads as "" (and warns once in the console): a raw key never reaches a visitor.
  */
 export function t(key, params) {
-  const s = lookup(key, lang) ?? lookup(key, "en") ?? key;
+  const s = lookup(key, lang) ?? lookup(key, "en") ?? (areaMissing(key) ? "" : key);
   if (!params) return s;
   const out = s.replace(HOLE, (whole, name, one, other) => {
     if (!(name in params)) return whole;
@@ -140,9 +185,13 @@ export function yearMonth(year, month) {
  * (title, aria-label, placeholder). Run at start and after each language change.
  */
 export function applyDom(root) {
-  for (const el of root.querySelectorAll("[data-i18n]")) el.textContent = t(el.dataset.i18n);
+  const here = (key) => !!AREAS[key.slice(0, key.indexOf("."))]; // a dictionary still on its way fills in when it lands
+  for (const el of root.querySelectorAll("[data-i18n]")) if (here(el.dataset.i18n)) el.textContent = t(el.dataset.i18n);
   for (const attr of ["title", "aria-label", "placeholder"]) {
-    for (const el of root.querySelectorAll(`[data-i18n-${attr}]`)) el.setAttribute(attr, t(el.getAttribute(`data-i18n-${attr}`)));
+    for (const el of root.querySelectorAll(`[data-i18n-${attr}]`)) {
+      const key = el.getAttribute(`data-i18n-${attr}`);
+      if (here(key)) el.setAttribute(attr, t(key));
+    }
   }
 }
 

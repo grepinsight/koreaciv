@@ -10,6 +10,7 @@ import { icon, glyph } from "./icon.js";
 import { DISTRICT_ICON } from "./infoPanel.js";
 import { t, getLang, onLangChange } from "../i18n.js";
 import { placeName, stateShort, statesShort } from "../place.js";
+import { fmtStat, signedPct, statDefs, yieldSource } from "./stats.js";
 
 export const METRO_MIN = 250000; // cities in growth / specialisation / per-person rankings
 export const BIG_METRO_MIN = 500000; // cities in the unemployment rankings
@@ -35,50 +36,8 @@ const advisorApp = () => (typeof window !== "undefined" && window.__app?.hasMode
 
 const fin = Number.isFinite;
 const ratio = (a, b) => (fin(a) && fin(b) && b > 0 ? a / b : null);
-export const signedPct = (g, d = 1) => (fin(g) ? `${g >= 0 ? "+" : "−"}${Math.abs(g * 100).toFixed(d)}%` : "–");
 
-export { count3 };
-
-// Formats a value of a stat (a currency unit → money, "rate" → %, anything else → compact count).
-export function fmtStat(def, v) {
-  if (!fin(v)) return "–";
-  if (isMoney(def.unit)) return money(v, def.unit);
-  if (def.unit === "rate") return pct(v);
-  return compact(v);
-}
-
-// Every yield is value added from the regional accounts, so each cites the GRDP vintage.
-const yieldSource = (nation) => nation.gdp_vintage || nation.vintage || "";
-
-// Every top-bar stat in display order: population, the yields from nation.json, and unemployment when the data
-// build has a labour-force table (none yet: the stat is then left out, not shown as a dash).
-export function statDefs(nation) {
-  const n = nation?.nation || {};
-  const yields = (nation?.yields || []).map((y) => ({
-    key: y.key,
-    label: y.label,
-    name: y.key === "gold" ? t("panel.gdp_paren", { label: y.label }) : y.label,
-    color: y.color,
-    yield: y,
-    unit: y.unit,
-    description: y.description || "",
-    source: yieldSource(nation),
-    value: y.key === "gold" ? n.gdp ?? n.yields?.gold ?? null : n.yields?.[y.key] ?? null,
-  }));
-  const unemployment = {
-    key: "unemployment", label: t("report.unemployment"), name: t("report.unemployment_name"), color: "#e8dcc0", iconId: "unemployment", emoji: "😐",
-    unit: "rate", description: t("report.unemployment_desc"), source: nation?.vintage || "", value: n.unemployment ?? null,
-  };
-  return [
-    {
-      key: "population", label: t("report.population"), name: t("report.population"), color: "#e8dcc0", iconId: "pop", emoji: "👥", unit: "people",
-      description: t("report.population_desc"),
-      source: nation?.vintage || "", value: n.population ?? null,
-    },
-    ...yields,
-    ...(Number.isFinite(n.unemployment) ? [unemployment] : []),
-  ];
-}
+export { count3, fmtStat, signedPct, statDefs };
 
 const industryLabel = (nation, k, gdp = false) => {
   const full = (gdp ? nation.gdp_industries?.[k] : null) || nation.industries?.[k] || (k === "government" ? t("report.government") : k);

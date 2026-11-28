@@ -65,7 +65,7 @@ export function initStart(app, { linked = false } = {}) {
     }
     if (s.kind === "flow") {
       const p = { a: shortName(s.a), b: shortName(s.b) };
-      return { ic: icon("l-net_migration", "🧳", { size: 15 }), text: t("flows.story", { ...p, n: int(s.count), back: int(s.back), year: s.year }), tip: t("flows.story_tip", p) };
+      return { ic: icon("l-net_migration", "🧳", { size: 15 }), text: t("start.flow", { ...p, n: int(s.count), back: int(s.back), year: s.year }), tip: t("start.tip_flow", p) };
     }
     const a = shortName(s.a);
     return {

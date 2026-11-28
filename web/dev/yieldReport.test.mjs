@@ -3,7 +3,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildReport, statDefs } from "../js/ui/yieldReport.js";
-import { localize } from "../js/i18n.js";
+import { AREA_NAMES, loadAreas, localize } from "../js/i18n.js";
+
+await loadAreas(...AREA_NAMES);
 
 // The files are read the way the app reads them: a {en, ko} field arrives as the current language's string.
 const load = (name) => localize(JSON.parse(readFileSync(new URL(`../data/${name}.json`, import.meta.url), "utf8")));
@@ -23,8 +25,8 @@ assert.match(source.population, /주민등록/);
 // Gold: won, 서울 first among cities, and every ranked city is a 시 or a metropolitan city (a 군 is not ranked).
 const gold = buildReport("gold", data);
 assert.match(gold.totalText, /^₩[\d,]+tn$/, "this test runs in English: won in trillions");
-assert.equal(board("gold", "abs", "metros")[0].name, "서울");
-assert.equal(board("gold", "abs", "states")[0].name, "경기도");
+assert.equal(board("gold", "abs", "metros")[0].name, "Seoul");
+assert.equal(board("gold", "abs", "states")[0].name, "Gyeonggi-do");
 for (const key of ["gold", "food", "production", "population"]) {
   for (const row of board(key, "abs", "metros")) assert.notEqual(cityById.get(row.ref).metro, false, `${key}: ${row.name}`);
 }
@@ -50,8 +52,8 @@ for (const key of ["food", "production", "science", "culture"]) {
   const per = board(key, "rel", "metros")[0], pc = cityById.get(per.ref);
   assert.ok(Math.abs(per.value - pc.yields[key] / pc.population) < 1e-6);
 }
-assert.equal(board("science", "abs", "metros")[0].name, "서울");
-assert.equal(board("culture", "abs", "metros")[0].name, "서울");
-assert.equal(board("production", "abs", "metros")[0].name, "화성");
+assert.equal(board("science", "abs", "metros")[0].name, "Seoul");
+assert.equal(board("culture", "abs", "metros")[0].name, "Seoul");
+assert.equal(board("production", "abs", "metros")[0].name, "Hwaseong");
 
 console.log("yieldReport: ok");

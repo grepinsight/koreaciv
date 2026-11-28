@@ -95,6 +95,9 @@ export function createHashState(opts) {
     if (!tail) return base;
     return base ? `${base}&${tail}` : `#${tail}`;
   };
+  // A key nobody has registered yet belongs to a feature that is still loading (an extension, the listing view).
+  // It stays in the address until its owner arrives and takes it over.
+  const unclaimed = () => [...params(location.hash)].filter(([k, v]) => v && !CORE_KEYS.has(k) && !extras.has(k));
   const sig = (core, ex) => `${core.lens || ""}|${core.city || ""}|${core.state || ""}|${ex.map((e) => e.join("=")).join("&")}`;
   const hashSig = (hash) => {
     const p = params(hash);
@@ -108,7 +111,7 @@ export function createHashState(opts) {
     if (applying) return;
     if (!force && opts.busy?.()) return schedule(); // wait for the camera to settle
     const core = opts.read();
-    const ex = readExtras();
+    const ex = [...readExtras(), ...unclaimed()];
     const hash = format(core, ex);
     if (hash === location.hash || (!hash && !location.hash)) {
       lastWritten = location.hash;

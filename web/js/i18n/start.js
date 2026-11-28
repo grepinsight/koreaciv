@@ -2,6 +2,8 @@
 // {lens}, {industry} and every place name come from the data files; the numbers are formatted by format.js.
 export default {
   en: {
+    flow: "Largest move between two cities in {year}: {a} → {b}, {n} people ({back} the other way)",
+    tip_flow: "Shows the migration arcs and frames {a} and {b}.",
     label: "Starting points",
     title: "Starting points",
     close: "Hide the starting points",
@@ -19,6 +21,8 @@ export default {
     tip_wonder: "Flies to {a}.",
   },
   ko: {
+    flow: "{year}년 도시 간 이동 1위: {a} → {b} {n}명, 반대 방향 {back}명",
+    tip_flow: "인구이동 곡선을 켜고 {a}, {b} 두 도시를 함께 보여 줘요.",
     label: "둘러볼 곳",
     title: "둘러볼 곳",
     close: "둘러볼 곳 숨기기",

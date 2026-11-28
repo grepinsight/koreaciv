@@ -7,14 +7,19 @@
 // not installed, so its buttons and modes never appear.
 // The City View draws a city's districts and citizens: without those two files it is a frame around empty rows, and
 // it would take over every click on a city. It stays off until the pipeline builds them.
+// `areas` lists the dictionaries the extension speaks (i18n.js loadAreas); install() runs once they are in, so a
+// link straight into the City View or an advisor never renders a word before it arrives. web/dev/imports.check.mjs
+// checks each list against the keys the extension's modules use.
+import { loadAreas } from "../i18n.js";
+
 const MODULES = [
-  { spec: "./cityView/index.js", needs: ["cities", "nation", "districts", "citizens"] },
-  { spec: "./advisors/index.js", needs: [] },
-  { spec: "./layers/index.js", needs: [] },
+  { spec: "./cityView/index.js", needs: ["cities", "nation", "districts", "citizens"], areas: ["city", "flows"] },
+  { spec: "./advisors/index.js", needs: [], areas: ["advisors", "report"] },
+  { spec: "./layers/index.js", needs: [], areas: ["flows", "list", "transit"] },
 ];
 
 export async function installExtensions(app, list = MODULES) {
-  const loads = list.map(({ spec }) => import(spec).then((m) => ({ m }), (err) => ({ err })));
+  const loads = list.map(({ spec, areas = [] }) => Promise.all([import(spec), loadAreas(...areas)]).then(([m]) => ({ m }), (err) => ({ err })));
   const installed = [];
   for (let k = 0; k < list.length; k++) {
     const { spec, needs = [] } = list[k];
