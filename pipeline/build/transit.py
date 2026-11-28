@@ -187,6 +187,28 @@ def line_colour(osm_colour: str | None) -> str | None:
     return colour if _HEX.match(colour) else None
 
 
+# Operators in English, as each writes its own name (an operator missing here is a build error, not a Hangul name).
+OPERATOR_EN = {
+    "공항철도주식회사": "AREX", "광주교통공사": "Gwangju Transportation Corporation", "구리도시공사": "Guri Urban Corporation",
+    "김포골드라인에스알에스㈜": "Gimpo Goldline SRS", "남서울경전철 주식회사": "Nam Seoul LRT", "남양주도시공사": "Namyangju Urban Corporation",
+    "대구교통공사": "Daegu Transportation Corporation", "대전교통공사": "Daejeon Transportation Corporation",
+    "부산-김해경전철㈜": "Busan-Gimhae Light Rail", "부산교통공사": "Busan Transportation Corporation",
+    "서울교통공사": "Seoul Metro", "서울시메트로9호선㈜": "Seoul Line9 Operation", "신분당선": "Shinbundang Line",
+    "용인경전철": "Yongin EverLine", "우이신설경전철운영㈜": "Ui LRT", "의정부경량전철㈜": "Uijeongbu LRT",
+    "인천교통공사": "Incheon Transit Corporation", "인천국제공항공사": "Incheon International Airport Corporation",
+    "지티엑스에이운영주식회사": "GTX-A Operation", "한국철도공사": "Korail",
+}
+
+
+def operators_en(operators: str) -> str:
+    """The English for a comma-joined operator list."""
+    names = [o.strip() for o in operators.split(",") if o.strip()]
+    missing = [o for o in names if o not in OPERATOR_EN]
+    if missing:
+        raise ValueError(f"transit: no English name for operator(s) {missing}: add them to OPERATOR_EN")
+    return ", ".join(OPERATOR_EN[o] for o in names)
+
+
 def operator_name(kric_operator: str) -> str:
     """An operator as the KRIC list writes it, without the 시도 some rows put in front (부산광역시 부산교통공사)."""
     first, _, rest = kric_operator.partition(" ")
@@ -1071,10 +1093,11 @@ def build() -> None:
         list_names = {name for t in table.TRACKS if t.lines[0] == spec.id for name in t.kric} | set(spec.kric)
         operators_of = Counter(kr["operator"] for kr in kric if kr["line"] in list_names)
         yearly, yearly_rows = yearly_passengers(spec, kosis)
+        operator = ", ".join(dict.fromkeys(operator_name(op) for op, _ in operators_of.most_common())) or ln["operator"]
         lines_out.append({
             "id": spec.id, "system": system_index[spec.system], "name": spec.name, "name_en": spec.name_en,
             "full": ln["name"], "color": colour, "kind": ln["route"],
-            "operator": ", ".join(dict.fromkeys(operator_name(op) for op, _ in operators_of.most_common())) or ln["operator"],
+            "operator": operator, "operator_en": operators_en(operator),
             "opened": opened.get(ln["wikidata"]) if ln["wikidata"] else None,
             "km": round(length, 1), "shared_km": round(shared_len, 1), "official_km": official_km(spec, kosis),
             "stations": len(own), "counted": spec.id in counted_lines,

@@ -102,7 +102,7 @@ NEUTRAL: dict[str, list[str]] = {
     "states.json": ["[].fips", "[].abbr", "[].name", "[].name_en", "[].energy.unit"],
     "transit.json": [
         "sources[]", "kinds[].id", "periods[].from", "periods[].to", "systems[].id", "systems[].name", "systems[].name_en",
-        "lines[].id", "lines[].name", "lines[].name_en", "lines[].full", "lines[].color", "lines[].kind", "lines[].operator",
+        "lines[].id", "lines[].name", "lines[].name_en", "lines[].full", "lines[].color", "lines[].kind", "lines[].operator", "lines[].operator_en",
         "lines[].yearly_rows[]", "stations[].id", "stations[].name", "stations[].name_en", "stations[].county", "stations[].cbsa",
         "stations[].state", "stations[].place", "ridership[].source", "ridership[].cite", "ridership[].unmatched[].line",
         "ridership[].unmatched[].station", "missing_stations[].line", "missing_stations[].name",

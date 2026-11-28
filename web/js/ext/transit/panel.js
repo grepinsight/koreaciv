@@ -62,7 +62,7 @@ function lineFacts(tr, l) {
   const latest = l.yearly?.at(-1);
   const out = [
     `${esc(kind)}${l.opened ? `, ${t("transit.opened", { year: l.opened })}` : ""}, ${t("transit.km", { km: l.km.toFixed(1) })}, ${t("transit.n_stations", { n: l.stations })}`,
-    muted(esc(l.operator || "")),
+    muted(esc(placeName({ name: l.operator, name_en: l.operator_en }))),
   ];
   if (latest != null) out.push(`<b>${t("transit.yearly", { year, n: count3(latest) })}</b>`);
   else out.push(muted(t("transit.no_yearly")));

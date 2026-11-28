@@ -6,7 +6,7 @@
 // A line's stations follow the line (transit.json lines[].order: the trunk, then each branch from where it leaves);
 // a file without that order lists them by riders.
 // Nothing here touches the DOM (web/dev/transit.test.mjs runs it with plain node).
-import { placeLabel } from "../place.js";
+import { placeLabel, placeName } from "../place.js";
 
 export const DATA = ["transit"];
 
@@ -122,7 +122,7 @@ export function build(spec, { transit: tr }) {
       const first = tr.stations.find((st) => st.lines.includes(k));
       const cells = tr.stations.flatMap((st) => (st.lines.includes(k) ? [st.cell] : []));
       return {
-        place: "line", id: line.id, name: line.name, name_en: line.name_en, sub: line.operator, value: line.yearly?.at(-1) ?? null,
+        place: "line", id: line.id, name: line.name, name_en: line.name_en, sub: placeName({ name: line.operator, name_en: line.operator_en }), value: line.yearly?.at(-1) ?? null,
         list: format({ kind: "line", line: line.id }), colors: [line.color], cell: first?.cell, cells,
       };
     });
