@@ -233,7 +233,8 @@ Also left out:
 ## Credits and terms
 
 - usaciv by Andrej Karpathy, MIT. This fork is MIT as well: see `LICENSE`, which keeps his copyright line.
-- Map data © OpenStreetMap contributors, ODbL 1.0.
+- **The MIT licence covers the code, not the data.** Each file in `web/data/` keeps the terms of the sources it was built from (the table above).
+- Map data © OpenStreetMap contributors. The files built from OpenStreetMap (`infrastructure.json`, `transit.json`, the rivers in `world.json`, the plant names in `resources.json`) are a derivative database and are available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The map credits OpenStreetMap in its corner.
 - Boundaries from vuski/admdongkor, CC BY 4.0.
 - Population grid from WorldPop, University of Southampton, CC BY 4.0.
 - Statistics from KOSIS, 행정안전부 and the other publishers in the table above, under the terms stated there.

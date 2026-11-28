@@ -780,3 +780,10 @@ body.listing-open #lens-area { right: calc(394px + var(--dock-right, 0px)); }
   .start.folded .st-list, .start.folded .st-close { display: none; }
   .start.folded .st-reopen { display: inline-flex; }
 }
+
+/* ODbL asks for a visible credit wherever OpenStreetMap data is drawn. */
+.map-credit { position: fixed; left: 6px; bottom: 1px; z-index: 12; font-size: 10px; line-height: 11px; color: var(--muted, #9aa4b2); opacity: .8; text-decoration: none; text-shadow: 0 0 3px rgba(0,0,0,.8); }
+.map-credit:hover { opacity: 1; text-decoration: underline; }
+@media (max-width: 700px) {
+  .map-credit { bottom: calc(var(--lens-area-h, 56px) + 2px); }
+}
