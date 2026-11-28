@@ -52,7 +52,7 @@ WATER_TABLE = [
         "the shore, so they decide the coast; elevation is not asked. A hex that passes is still water when the land "
         "cover finds open water on at least half of its points inside the outlines, or ground on under a quarter of "
         f"the hex. Open water inside a 읍면동 with {CITY_DENSITY_KM2:,} or more registered residents per km² counts as "
-        "ground: the land cover's water mask is older than reclaimed districts such as 송도.",
+        "ground: the land cover's water mask is older than reclaimed districts such as Songdo.",
         "육각형의 표본점 7개(중심과 둘레 6개) 가운데 4개 이상이 행정동 경계나 Natural Earth 국가 경계 안에 들거나, "
         "토지피복 점 92개 가운데 절반 이상이 행정동 경계 안에 들면 육지입니다. 행정동 경계는 해안선을 따르므로 해안은 "
         "이 경계로 정하고 고도는 보지 않습니다. 다만 경계 안에 든 점의 절반 이상이 토지피복에서 수면이거나, 수면이 아닌 "
@@ -79,10 +79,10 @@ WATER_TABLE = [
 # named list on purpose: applied to every islet, the rule would speckle the sea with thousands of rocks.
 # The point must lie inside the island's 행정동 outline; the hex takes that point's 시군구 and 시도.
 NAMED_ISLANDS = [
-    {"name": "독도", "lon": 131.8697, "lat": 37.2404, "area_km2": 0.19},  # 동도, the eastern of its two islets
+    {"name": "독도", "name_en": "Dokdo", "lon": 131.8697, "lat": 37.2404, "area_km2": 0.19},  # 동도, the eastern of its two islets
 ]
 NAMED_ISLAND_RULE = bi(
-    "Exception, by name: " + ", ".join(f"{i['name']} ({i['area_km2']} km²)" for i in NAMED_ISLANDS) + " is given the one "
+    "Exception, by name: " + ", ".join(f"{i['name_en']} ({i['area_km2']} km²)" for i in NAMED_ISLANDS) + " is given the one "
     "hex it stands in, as land of its own 시군구 and 시도, although it fills under 1% of that hex. The hex is drawn as "
     "barren rock and its elevation is the mean of its ETOPO samples above sea level.",
     "이름을 정해 둔 예외가 있습니다. " + ", ".join(f"{i['name']}({i['area_km2']} km²)" for i in NAMED_ISLANDS) + "는 "
@@ -96,8 +96,8 @@ NAMED_ISLAND_COVER = 10  # barren
 # the tie, because it also calls 영암호 and the 새만금 water low ground).
 KNOWN_APPROXIMATIONS = bi(
     "Known approximations at the shore. Three hexes are land with under half of their area as ground, because the "
-    "ground they have is farmed and lived on: the mouth of the 동진강 inside the 새만금 dike (김제, 34% ground), 곰소만 "
-    "(부안, 43%) and the 한강 estuary at 김포 하성면 (41%). One hex in 당진 송산면 is drawn as water although all 7 of "
+    "ground they have is farmed and lived on: the mouth of the Dongjin River inside the Saemangeum dike (Gimje, 34% ground), Gomso Bay "
+    "(Buan, 43%) and the Han River estuary at Haseong-myeon in Gimpo (41%). One hex in Songsan-myeon in Dangjin is drawn as water although all 7 of "
     "its sample points are inside the 면: the land cover's water mask covers exactly half of it. Ground reclaimed "
     "for industry after the mask was drawn, where few people are registered, is the likely reason.",
     "해안의 알려진 근사입니다. 육각형 세 칸은 땅이 면적의 절반에 못 미치지만 그 땅에 논밭과 마을이 있어 육지로 둡니다. "
@@ -106,9 +106,20 @@ KNOWN_APPROXIMATIONS = bi(
     "수면 자료가 만들어진 뒤 산업용으로 매립되었고 주민등록인구가 적은 땅이기 때문으로 보입니다.",
 )
 
+# The map's administrative vintage. Every table the lenses read for 2023 to 2025 is published on this map, so a
+# later reorganisation waits until the statistics follow it.
+BOUNDARY_NOTE = bi(
+    "The map uses the administrative boundaries of 2025-12-31: 17 시도 and 229 시군구. The statistics for 2023 to 2025 "
+    "are published on those units. Since July 2026 Gwangju and Jeollanam-do are one 통합특별시 (integrated special city) "
+    "and Incheon has new 구; the map does not show either change yet.",
+    "지도는 2025-12-31 행정구역(시도 17곳, 시군구 229곳)을 씁니다. 2023년부터 2025년까지의 통계가 이 단위로 공표되기 "
+    "때문입니다. 2026년 7월부터 광주와 전남은 하나의 통합특별시가 되었고 인천에는 새 구가 생겼지만, 지도에는 아직 "
+    "반영하지 않았습니다.",
+)
+
 WATER_NOTE = join([
     bi("South Korea's coast is the outline of its 행정동 (2025-12-31); the North and Japan come from Natural Earth 1:10m. "
-       "The 행정동 outlines stop at the shore: tidal flats, bays and the water behind the 새만금 and 시화 dikes lie "
+       "The 행정동 outlines stop at the shore: tidal flats, bays and the water behind the Saemangeum and Sihwa dikes lie "
        "outside them, while rivers and reservoirs lie inside (2% of the points inside the outlines are open water). "
        "Seven sample points can miss a coast that runs between them, so a hex with at least half of its 92 land-cover "
        "points inside the outlines is land as well. Islands smaller than about half a hex (12 km²) have no land hex "
@@ -117,7 +128,7 @@ WATER_NOTE = join([
        "물가에서 끝납니다. 갯벌과 만, 새만금과 시화 방조제 안쪽 물은 경계 밖이고 강과 저수지는 경계 안입니다(경계 안 "
        "점의 2%가 수면). 표본점 7개는 그 사이를 지나는 해안을 놓칠 수 있으므로, 토지피복 점 92개 가운데 절반 이상이 "
        "경계 안에 든 육각형도 육지로 봅니다. 육각형 절반(12 km²)보다 작은 섬은 자기 육지 육각형이 없습니다."),
-    bi(f"Reclaimed ground: MODIS draws open water from a mask of about 2000, so 송도 and other districts built on the "
+    bi(f"Reclaimed ground: MODIS draws open water from a mask of about 2000, so Songdo and other districts built on the "
        f"sea since then are water in it. Where the 읍면동 at a point has {CITY_DENSITY_KM2:,} or more registered "
        "residents per km² of its outline (행정안전부), that open water is counted as ground, and in a hex that is land "
        "only for this reason as built-up land. Reclaimed ground where few people are registered (industrial estates, "
@@ -152,8 +163,8 @@ RELIEF_TABLE = [
         f"Elevation standard deviation ≥ {MOUNTAINS_STD_M} m, or mean elevation ≥ {MOUNTAINS_MEAN_M} m.",
         f"고도 표준편차가 {MOUNTAINS_STD_M} m 이상이거나 평균 고도가 {MOUNTAINS_MEAN_M} m 이상입니다.")},
     {"id": PEAKS, "name": bi("Peaks", "고봉"), "rule": bi(
-        f"Highest elevation sample ≥ {PEAKS_MAX_M:,} m: the summits of about 1,500 m and more (한라산, 지리산, 설악산, "
-        "덕유산, 태백산, 오대산, 가리왕산).",
+        f"Highest elevation sample ≥ {PEAKS_MAX_M:,} m: the summits of about 1,500 m and more (Hallasan, Jirisan, Seoraksan, "
+        "Deogyusan, Taebaeksan, Odaesan, Gariwangsan).",
         f"가장 높은 고도 표본이 {PEAKS_MAX_M:,} m 이상입니다. 해발 1,500 m 안팎을 넘는 봉우리(한라산, 지리산, 설악산, "
         "덕유산, 태백산, 오대산, 가리왕산)가 해당합니다.")},
 ]
@@ -161,7 +172,7 @@ RELIEF_NOTE = bi(
     "From ETOPO 2022 samples (30 arc-seconds apart, about 34 per hex) with altitude ≥ -100 m, so bays and sea floor "
     "don't count; all samples are used if none qualify. Thresholds are set for 3 km hexes: across South Korea's land "
     "hexes the median spread is 75 m. A hex whose lower 60% of samples is flat lowland (within 60 m, under 400 m) is "
-    "eased one class, so basins such as 서울, 대구 and 춘천 read flat inside their rims. A sample every 30 arc-seconds "
+    "eased one class, so basins such as Seoul, Daegu and Chuncheon read flat inside their rims. A sample every 30 arc-seconds "
     "misses the summit itself: sampled maxima run 70 to 140 m under surveyed heights. Water hexes are always flat.",
     "ETOPO 2022 표본(30초 간격, 육각형당 약 34개) 가운데 고도가 -100 m 이상인 것만 써서 만과 해저는 빼고 계산합니다. "
     "조건에 맞는 표본이 없으면 전부 씁니다. 기준값은 3 km 육각형에 맞춘 것이고 국내 육지 육각형의 표준편차 중앙값은 "
@@ -775,7 +786,7 @@ def build() -> None:
         "water": WATER_TABLE,
         "relief": RELIEF_TABLE,
         "cover": cover_table,
-        "notes": {"water": WATER_NOTE, "relief": RELIEF_NOTE, "cover": COVER_NOTE},
+        "notes": {"boundaries": BOUNDARY_NOTE, "water": WATER_NOTE, "relief": RELIEF_NOTE, "cover": COVER_NOTE},
     }
     write_web(
         "world.json",

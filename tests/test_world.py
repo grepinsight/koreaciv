@@ -132,11 +132,12 @@ class LandRuleTest(unittest.TestCase):
         except FileNotFoundError as exc:
             self.skipTest(f"web/data is not built: {exc}")
         grid, proj = HexGrid(**w["grid"]), MapProjection(**w["projection"])
-        places = {"김제시": (126.758, 35.790), "부안군": (126.616, 35.587), "김포시": (126.650, 37.771)}
-        for unit, (lon, lat) in places.items():
+        places = {"김제시": ("Gimje", 126.758, 35.790), "부안군": ("Buan", 126.616, 35.587), "김포시": ("Gimpo", 126.650, 37.771)}
+        for unit, (en, lon, lat) in places.items():
             cell = grid.cell_at(*proj(lon, lat))
             self.assertEqual((w["water"][cell], w["counties"][w["county"][cell]]["name"]), (world.LAND, unit))
-            self.assertIn(unit[:2], world.KNOWN_APPROXIMATIONS["en"])
+            self.assertIn(en, world.KNOWN_APPROXIMATIONS["en"], "the English note names the place in English")
+            self.assertIn(unit[:2], world.KNOWN_APPROXIMATIONS["ko"])
         songsan = grid.cell_at(*proj(126.659, 36.962))
         self.assertNotEqual(w["water"][songsan], world.LAND)
         self.assertIn("당진 송산면", world.KNOWN_APPROXIMATIONS["ko"])
@@ -210,10 +211,26 @@ class GeneralGuTest(unittest.TestCase):
             self.assertEqual(w["counties"][w["county"][g["cell"]]]["geoid"], g["geoid"], g["name"])
 
 
+class BoundaryNoteTest(unittest.TestCase):
+    def test_the_note_counts_the_units_the_map_draws(self):
+        try:
+            w = json.loads((WEB_DATA / "world.json").read_text())
+        except FileNotFoundError as exc:
+            self.skipTest(f"web/data is not built: {exc}")
+        note = w["tables"]["notes"]["boundaries"]
+        for lang in ("en", "ko"):
+            self.assertIn("2025-12-31", note[lang])
+            self.assertIn(f"{len(w['states'])}", note[lang])
+            self.assertIn(f"{len(w['counties'])}", note[lang])
+        self.assertEqual((len(w["states"]), len(w["counties"])), (17, 229))
+        self.assertIn("Gwangju", note["en"])
+        self.assertNotRegex(note["en"], "광주|전남|인천", "the English note names the places in English")
+
+
 class NamedIslandTest(unittest.TestCase):
     def test_only_dokdo_is_named(self):
         self.assertEqual([i["name"] for i in world.NAMED_ISLANDS], ["독도"])  # not a rule for every islet
-        self.assertIn("독도", world.WATER_NOTE["en"])
+        self.assertIn("Dokdo", world.WATER_NOTE["en"])
         self.assertIn("독도", world.WATER_NOTE["ko"])
         self.assertIn("Exception, by name", world.WATER_NOTE["en"])
 

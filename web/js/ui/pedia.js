@@ -41,6 +41,7 @@ export function initPedia(data) {
       <p>${t("almanac.about_built", { cols: data.world.grid.cols, rows: data.world.grid.rows, km: hexKm(data.w) })}</p>
       <p><b>${t("almanac.cities_label")}</b>: ${data.nation.rules?.cities ? esc(data.nation.rules.cities) : t("almanac.cities_default")}</p>
       ${data.nation.rules?.position ? `<p><b>${t("almanac.position_label")}</b>: ${esc(data.nation.rules.position)}</p>` : ""}
+      ${data.world.tables?.notes?.boundaries ? `<p><b>${t("almanac.boundaries_label")}</b>: ${esc(data.world.tables.notes.boundaries)}</p>` : ""}
       <h4>${t("almanac.credits")}</h4>
       <p>${t("almanac.credits_p", { product: PRODUCT })}</p>
       <h4>${t("almanac.this_build")}</h4>
