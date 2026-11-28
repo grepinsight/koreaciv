@@ -1,0 +1,3 @@
+# Known false positives for the public-release guard (one regex per line).
+# A US airport name in the FAA data inherited from usaciv.
+Albert J Ellis
