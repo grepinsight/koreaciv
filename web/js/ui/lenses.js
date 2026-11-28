@@ -20,6 +20,8 @@ const intish = (v) =>
 
 // A density's unit ("people / km²", "명 / km²") is shortened to "/km²" beside the number; km² reads the same in both
 // languages, so the test does not depend on the unit's wording.
+// A screen without hover (a phone) gets the words for touch: "Tap", not "Hover or drag".
+const noHover = () => typeof matchMedia === "function" && matchMedia("(hover: none)").matches;
 const perArea = (lens) => /\/\s*km²/.test(lens.unit || "");
 const withUnit = (n, unit) => (unit ? t("lenses.with_unit", { n, unit }) : n);
 
@@ -447,7 +449,7 @@ export function initLensDock(opts) {
       ${noteHtml(l)}
       <div class="lg-cats" role="group" aria-label="${esc(t("lenses.cats_label", { name: l.name }))}">${sw}</div>
       <div class="lg-meta"><span class="src">${sourceLine(l)}</span></div>
-      <div class="lg-hint" aria-live="polite">${t("lenses.hint_category")}</div>`;
+      <div class="lg-hint" aria-live="polite">${(noHover() ? t("lenses.hint_category_touch") : t("lenses.hint_category"))}</div>`;
     wireHead();
     legend.querySelector(".lg-cats").onclick = (e) => {
       const b = e.target.closest(".lg-cat");
@@ -469,7 +471,7 @@ export function initLensDock(opts) {
     });
     legend.querySelector(".lg-cats")?.classList.toggle("filtered", !!band);
     if (hint) {
-      hint.textContent = picked >= 0 ? t("lenses.showing_only", { what: l.categories[picked].name }) : t("lenses.hint_category");
+      hint.textContent = picked >= 0 ? t("lenses.showing_only", { what: l.categories[picked].name }) : (noHover() ? t("lenses.hint_category_touch") : t("lenses.hint_category"));
       hint.classList.toggle("on", picked >= 0);
     }
   }
@@ -506,7 +508,7 @@ export function initLensDock(opts) {
     legend.innerHTML = `${headHtml(l)}
       ${keysHtml(l)}
       ${noteHtml(l)}
-      <div class="lg-scale" role="slider" tabindex="0" aria-label="${esc(t("lenses.scale_label", { name: l.name }))}"
+      <div class="lg-scale" role="slider" tabindex="0" aria-label="${esc((noHover() ? t("lenses.scale_label_touch", { name: l.name }) : t("lenses.scale_label", { name: l.name })))}"
         aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
         <canvas class="lg-hist" aria-hidden="true"></canvas>
         <div class="ramp" style="background:linear-gradient(90deg, ${l.ramp.map(esc).join(",")})"><div class="band-mark" hidden></div></div>
@@ -514,7 +516,7 @@ export function initLensDock(opts) {
       <div class="ticks">${ticks}</div>
       ${l.unit ? `<div class="lg-unit">${esc(l.unit)}</div>` : ""}
       <div class="lg-meta">${hib}<span class="src">${l.unit ? esc(l.unit) + ", " : ""}${sourceLine(l)}</span>${basis ? `<span class="lg-basis">${t(`lenses.basis_${basis}`)}</span>` : ""}</div>
-      <div class="lg-hint" aria-live="polite">${t("lenses.hint_scale")}</div>`;
+      <div class="lg-hint" aria-live="polite">${(noHover() ? t("lenses.hint_scale_touch") : t("lenses.hint_scale"))}</div>`;
     wireHead();
     legend.querySelector(".lg-keys")?.addEventListener("click", (e) => {
       const key = e.target.closest("button.lg-key")?.dataset.key;
@@ -568,7 +570,7 @@ export function initLensDock(opts) {
     });
     if (!band || key) {
       mark.hidden = true;
-      hint.textContent = key === "none" ? t("lenses.showing_none") : key ? t("lenses.showing_only", { what: "≥ " + formatLensValue(active, active.domain[1]) }) : t("lenses.hint_scale");
+      hint.textContent = key === "none" ? t("lenses.showing_none") : key ? t("lenses.showing_only", { what: "≥ " + formatLensValue(active, active.domain[1]) }) : (noHover() ? t("lenses.hint_scale_touch") : t("lenses.hint_scale"));
       hint.classList.toggle("on", !!key);
     } else {
       const a = Math.max(0, band[0]), b = Math.min(1, band[1]);

@@ -739,3 +739,44 @@ body.listing-open #lens-area { right: calc(394px + var(--dock-right, 0px)); }
 @media (max-width: 700px) {
   .lang-switch button { padding: 6px 6px; }
 }
+
+/* ---------- phones: sheets, legends and touch targets ---------- */
+@media (max-width: 700px) {
+  /* A bottom sheet (city panel, listing, City View, advisors, a site card) ends where the lens dock begins, so the
+     dock and the layer menu stay in reach; the lens area sits above the sheets, and a menu opened from it lies over
+     the sheet. main.js keeps --lens-dock-h and --lens-area-h equal to the measured heights. */
+  #city-panel, .app-dock, body .map-card { bottom: var(--lens-dock-h, 56px); }
+  .listing { top: var(--topbar-h); left: 0; right: 0; width: auto; bottom: var(--lens-dock-h, 56px); border-radius: 0; }
+  #lens-area { z-index: 26; }
+  body.listing-open #lens-area { right: 0; }
+  /* One legend at a time: with a sheet open the sheet speaks for the map, and an open migration legend takes the
+     place of the lens legend (folding it brings the lens legend back). */
+  body:is(.panel-open, .listing-open, .dock-open, .map-card-open) #lens-area:not(.choosing) :is(.legend, .flow-legend) { display: none; }
+  #lens-area:has(.flow-legend[open]) .legend { display: none; }
+  .minimap-toggle { bottom: calc(var(--lens-area-h, 56px) + 8px); }
+  #minimap-wrap { bottom: calc(var(--lens-area-h, 56px) + 8px); }
+
+  /* A thumb needs 44 px. */
+  :root { --topbar-h: 89px; }
+  #topbar > * { height: 44px; }
+  .yields { height: 44px !important; }
+  .yield { min-height: 44px; }
+  #search-input { height: 44px; }
+  .tb-buttons .btn, .lang-switch button { min-height: 44px; }
+  .minimap-toggle { width: 44px; height: 44px; }
+  #pedia-nav button { min-height: 44px; }
+  .lens-btn, .icon-btn, .st-chip, .st-reopen, .cv-open, .lc-chip, .lc-group, .adv-council-btn, .cv-tabs button, .cv-ml-i { min-height: 44px; }
+  .icon-btn, .cv-ml-i { min-width: 44px; }
+  .lc-find, .lc-search { height: 44px; }
+  body .adv-tabs button { width: 44px; height: 44px; }
+  body :is(.adv-seg button, .adv-bar) { min-height: 44px; }
+  .cv-ml-i { line-height: 42px; }
+  /* Pills and rank figures inside a line of text keep their size; an invisible margin makes them a thumb's width. */
+  button.chip, .ls-open, .lg-key { position: relative; }
+  button.chip::after, .ls-open::after, .lg-key::after { content: ""; position: absolute; inset: -14px -4px; }
+
+  /* The starting points fold to their title once the visitor opens anything else (app/start.js). */
+  .start.folded { right: auto; padding: 0 4px; border-right: 1px solid var(--line); border-radius: 0 0 8px 0; }
+  .start.folded .st-list, .start.folded .st-close { display: none; }
+  .start.folded .st-reopen { display: inline-flex; }
+}

@@ -1088,6 +1088,17 @@ async function main() {
     };
     sync();
   }
+  // On a phone the bottom sheets end where the lens dock begins, and the minimap button sits above whatever the
+  // lens area shows (dock, legend, layer menu): css reads both heights from these two properties.
+  if (typeof ResizeObserver === "function") {
+    const root = document.documentElement.style;
+    const watch = (id, prop) => {
+      const el = document.getElementById(id);
+      if (el) new ResizeObserver(() => root.setProperty(prop, `${Math.round(el.getBoundingClientRect().height)}px`)).observe(el);
+    };
+    watch("lens-dock", "--lens-dock-h");
+    watch("lens-area", "--lens-area-h");
+  }
   const mmBtn = document.getElementById("btn-minimap");
   if (mmBtn) {
     mmBtn.innerHTML = icon("terrain", "🗺️", { size: 18 });
