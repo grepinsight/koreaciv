@@ -1,6 +1,6 @@
 # koreaciv: product requirements
 
-South Korea drawn as a Civilization-style hex map, where every yield, city, district, wonder and lens comes from a public dataset. A fork of Andrej Karpathy's `usaciv` (MIT, imported unmodified in commit `a48ae4d`).com/karpathy/status/2125779541952246039).
+South Korea drawn as a Civilization-style hex map, where every yield, city, district, wonder and lens comes from a public dataset. A fork of Andrej Karpathy's `usaciv` (MIT, imported unmodified in commit `a48ae4d`), after [the usaciv post](https://x.com/karpathy/status/2125779541952246039).
 
 ## Core use case
 
