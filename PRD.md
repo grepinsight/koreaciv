@@ -1,12 +1,12 @@
 # koreaciv: product requirements
 
-South Korea drawn as a Civilization-style hex map, where every yield, city, district, wonder and lens comes from a public dataset. A fork of Andrej Karpathy's `usaciv` (MIT, imported unmodified in commit `a48ae4d`). after [the usaciv post](https://x.com/karpathy/status/2125779541952246039).
+South Korea drawn as a Civilization-style hex map, where every yield, city, district, wonder and lens comes from a public dataset. A fork of Andrej Karpathy's `usaciv` (MIT, imported unmodified in commit `a48ae4d`).com/karpathy/status/2125779541952246039).
 
 ## Core use case
 
 Browse Korea the way you would browse a strategy-game map, in Korean or English, and trust that every number has a named public source behind it.
 
-- Audience: anyone curious about where Korea's people, money and daily life sit on the map.
+- Audience: anyone curious about where Korea's people, money and daily life sit on the map. Public at koreaciv.grepinsight.com.
 - Not a game. A visualizer, like the original.
 
 ## Definition of done
@@ -105,4 +105,3 @@ Each phase ended with `pipeline all` and `pipeline check` green and the result l
 - **An apartment-price key.** The data.go.kr 실거래가 API is the sanctioned route and needs a key. Is one key worth giving up "anyone can rebuild this without keys"?
 - **The 2026 administrative map.** 전남 and 광주 merged into one 통합특별시 and 인천 has four new 구 since 2026-07. The map stays on the 2025-12-31 boundaries (17 시도, 229 시군구) because the 2023 to 2025 statistics are published on them; the Almanac and `world.json` (`tables.notes.boundaries`) say so. When should it move, and should the old units stay selectable?
 - **Time.** Net migration by year since 2012 and residents by year since 2020 are in the data. Should the interface get a year slider, and for which measures?
-- **A public address.** Which domain name, and what should the public site carry (a link to the source, a contact)?
