@@ -10,7 +10,8 @@ import { drawRoads, drawRail, drawPort, drawAirport, ROAD_MIN_RPX } from "../../
 import { drawProtected, drawWonder, drawPlaque } from "../../render/art/sites.js";
 import { visibleSites, siteSize, hitSites } from "./model.js";
 import { esc } from "../../format.js";
-import { t } from "../../i18n.js";
+import { t, getLang } from "../../i18n.js";
+import { placeName } from "../../place.js";
 
 const inVp = (it, vp, padKm) => it.x > vp.x0 - padKm && it.x < vp.x1 + padKm && it.y > vp.y0 - padKm && it.y < vp.y1 + padKm;
 
@@ -106,10 +107,16 @@ export function makeLayers(model, on, { tips = {}, app = null } = {}) {
     const mm = cv.model;
     return `${city.id}:${(mm?.placed || []).length}:${(mm?.inCity || []).length}`;
   };
+  // A plate is short: the Korean short name, or the English name without "National Park" and with "Univ.".
+  const plateText = (d) => {
+    const name = placeName(d);
+    if (name && name !== d.name) return name.replace(/ National Park$/, "").replace(/^(.*) University$/, (_, n) => t("layers.plate_university", { name: n }));
+    return d.short || d.name || "";
+  };
   const plates = {
     id: "plates", z: 68, minRpx: 30,
     visible: () => !!on.wonders && m.wonders.length > 0,
-    sig: () => `v${m.version}|${cvKey()}`,
+    sig: () => `v${m.version}|${cvKey()}|${getLang()}`,
     draw(ctx, vp, w, o) {
       plaques(ctx, vp, o, wonders.list(o.Rpx));
     },
@@ -161,7 +168,7 @@ export function makeLayers(model, on, { tips = {}, app = null } = {}) {
       if (busy.size && (busy.has(it.drawCell) || busy.has(g.cellAt(it.x, it.y)))) continue;
       const [sx, sy] = o.toScreen(it.x, it.y);
       const size = siteSize(it, o.Rpx);
-      const text = it.data.short || it.data.name || "";
+      const text = plateText(it.data);
       if (!text) continue;
       const y = sy + size * 0.42;
       const box = drawPlaque(ctx, text, sx, y, { kind: it.wkind, scale, measureOnly: true });

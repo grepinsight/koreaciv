@@ -1,6 +1,7 @@
 // The Map menu (roads, railways, ports and airports, wonders) and the tooltips of the sites those layers draw.
 export default {
   en: {
+    plate_university: "{name} Univ.",
     btn: "Map",
     menu: "Map layers",
     menu_title: "Map layers: roads, rail, ports, airports and wonders",
@@ -36,6 +37,7 @@ export default {
     park_visits: "<b>{n}</b> visitors in {year} (국립공원공단)",
   },
   ko: {
+    plate_university: "{name}",
     btn: "지도",
     menu: "지도 레이어",
     menu_title: "지도 레이어: 도로, 철도, 항만, 공항, 불가사의",
