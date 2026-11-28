@@ -135,14 +135,17 @@ export function initStart(app, { linked = false } = {}) {
   }
 
   const sync = () => { el.hidden = !open || !!app.mode || !stories.length; };
-  function fold(on) {
+  function fold(on, { focus = true } = {}) {
     folded = on;
     el.classList.toggle("folded", on);
     const reopen = el.querySelector(".st-reopen");
     reopen?.setAttribute("aria-expanded", String(!on));
     // Where the fold applies (css shows the title button), the focus must not stay on a line that is now hidden.
-    if (on && reopen && getComputedStyle(reopen).display !== "none") reopen.focus({ preventScroll: true });
+    if (focus && on && reopen && getComputedStyle(reopen).display !== "none") reopen.focus({ preventScroll: true });
   }
+  // Anything else the visitor opens (a place, a lens, a mode, a listing) folds the strip to its title.
+  let following = false; // a line is being followed: what it opens is the line's, not something else
+  const foldAside = () => { if (open && !folded && !following) fold(true, { focus: false }); };
   function show() {
     open = true;
     folded = false;
@@ -161,11 +164,16 @@ export function initStart(app, { linked = false } = {}) {
     if (e.target.closest(".st-reopen")) return fold(!folded);
     const chip = e.target.closest(".st-chip");
     if (!chip) return;
-    go(stories[+chip.dataset.k]);
+    following = true;
+    try { go(stories[+chip.dataset.k]); } finally { following = false; }
     fold(true);
   });
   onLangChange(() => { if (open) draw(); });
   app.on("mode", sync);
+  app.on("mode", foldAside);
+  app.on("select", foldAside);
+  app.on("lens", foldAside);
+  document.addEventListener("click", (e) => { if (e.target.closest?.("[data-list], #btn-lenses, #btn-maplayers, #search-input")) foldAside(); });
   // Another lens takes the map: the two outlines belong to the story's lens.
   app.on("lens", (lens) => { if (marked && lens !== markedLens) unmark(); });
   // The strip is drawn once, when the lens file and its three files are in (77 KB compressed, fetched only while it
