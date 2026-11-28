@@ -2,14 +2,14 @@
 
 South Korea drawn as a Civilization-style hex map. Every tile, city, yield, lens and wonder comes from a public dataset, and the in-app Almanac names the file behind each number. It is a visualizer, not a game: nothing can be built or conquered.
 
-![The whole country: terrain, the largest cities, the national yields in the top bar](docs/images/home.jpeg)
+![The whole country: terrain, the largest cities, the national yields in the top bar and the starting points](docs/images/home.png)
 
-![The capital region: expressways, national highways, railways and high-speed lines over the terrain](docs/images/capital.jpeg)
+![The capital region with the subway on: lines along their real track, stations, roads and railways over the terrain](docs/images/capital-subway.png)
 
 | | |
 |---|---|
-| ![The extinction-risk lens](docs/images/lens-extinction-risk.jpeg) | ![City View of 부산](docs/images/city-view-busan.jpeg) |
-| The 소멸위험지수 lens: women aged 20 to 39 per resident aged 65 and over | City View of 부산: its hexes, citizens and districts |
+| ![The 학원 lens with its legend](docs/images/lens-academies.png) | ![City View of 울산](docs/images/city-view-ulsan.png) |
+| The 학원 lens: cram schools per hex from the September 2026 shop register, with its legend | City View of 울산: its hexes, citizens and districts |
 
 The four images were taken at version 0.1.0, before the Korean interface, the subway and migration layers and the per-hex lenses.
 
@@ -222,7 +222,7 @@ Also left out:
 - **Land cover is 500 m.** MODIS IGBP does not separate rice paddy from other cropland, its forest classes are coarse, and its water mask is from about 2000. Four coastal hexes are known approximations, named in the water note of the data (`world.json` `tables.notes.water`).
 - **Two trade ports are not drawn.** 하동항 and 장승포항 have no usable point in Wikidata, UN/LOCODE or OpenStreetMap. The port table names 30 ports; 서울항 has no row.
 - **A hex is 3 km.** Nine 구 are smaller than a hex and own no cell. Their numbers still count in their city. Islands under about half a hex have no land hex; 독도 is given one by name.
-- **The map is the 2025-12-31 administrative map.** The 2026-07 map (전남광주통합특별시, four new 인천 구) has few statistics yet, and tables already published on it are folded back to the 2025 units.
+- **The map is the 2025-12-31 administrative map: 17 시도 and 229 시군구.** The statistics for 2023 to 2025 are published on those units. Since 2026-07 Gwangju and Jeollanam-do are one 통합특별시 (전남광주통합특별시) and Incheon has four new 구; the map does not show either yet, and tables already published on the new map are folded back to the 2025 units. The Almanac's About page says the same.
 
 ## Credits and terms
 

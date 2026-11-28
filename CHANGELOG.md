@@ -20,6 +20,9 @@ to [Semantic Versioning](https://semver.org).
 - The lens chooser has a search box: a lens is found by its name in either language, its group or 초성.
 - City and 시도 panels have a subway section and a migration section. A station, a line or an arc opens a card with a link of its own, and a line's stations are listed in the order trains call, branches after the trunk.
 - Every station has an English name: the official one for 940 of 947.
+- In English the map, panels, listings, search, the City View, tooltips and data notes name places in English (Ulsan, Nam-gu, Gunwi-gun), with the Korean name set small beside it in panels and lists. Line operators and wonder plates are in English too.
+- A hex on a 시군구 border says in its tooltip which 시군구 it mixes and in what shares.
+- The Almanac's About page says which administrative map the hexes follow: the boundaries of 2025-12-31 (17 시도, 229 시군구), on which the 2023 to 2025 statistics are published. Since 2026-07 Gwangju and Jeollanam-do are one 통합특별시 and Incheon has new 구; the map does not show either yet.
 
 ### 추가 (한국어)
 
@@ -34,6 +37,9 @@ to [Semantic Versioning](https://semver.org).
 - 렌즈 선택 창에 검색 상자가 있습니다. 한국어나 영어 이름, 묶음 이름, 초성으로 렌즈를 찾습니다.
 - 도시와 시도 패널에 지하철 항목과 인구이동 항목이 있습니다. 역, 노선, 곡선을 누르면 고유 주소가 있는 카드가 열리고, 노선의 역 목록은 열차가 서는 순서대로 본선 다음에 지선을 보여 줍니다.
 - 모든 역에 영어 이름이 있습니다. 947곳 가운데 940곳은 공식 이름입니다.
+- 영어 화면에서는 지도, 패널, 목록, 검색, 도시 화면, 툴팁, 자료 주석이 지명을 영어로 씁니다(Ulsan, Nam-gu, Gunwi-gun). 패널과 목록에서는 한국어 이름을 옆에 작게 함께 적습니다. 노선 운영사와 불가사의 이름표도 영어로 나옵니다.
+- 시군구 경계에 걸친 육각형은 툴팁에서 어느 시군구가 얼마씩 섞였는지 알려 줍니다.
+- 연감의 소개 페이지가 육각형이 따르는 행정구역을 밝힙니다. 2023년부터 2025년까지의 통계가 공표된 2025-12-31 행정구역(시도 17곳, 시군구 229곳)입니다. 2026년 7월부터 광주와 전남은 하나의 통합특별시가 되었고 인천에는 새 구가 생겼지만 지도에는 아직 반영하지 않았습니다.
 
 ### Changed
 
@@ -45,6 +51,10 @@ to [Semantic Versioning](https://semver.org).
 - A lens's values load when the lens is first opened. The first screen fetches a 121 kB index of the 36 lenses in place of 785 kB, and the seven files the page starts from come to 1.65 MB in place of 2.30 MB.
 - The legend says whether a hex shows its own figure or the figure of its 시군구, as the data now states for each lens, and a unit printed after a number is a unit: subway distance reads 6.1 km.
 - The starting point about 신안 names what the place does, quarrying and salt, without loading the district file.
+- Stations have ids that stay the same from one data build to the next, so a link to a station keeps working.
+- The shop lenses are brighter: a hex with one shop is lit, and the ramps start above the dimmed terrain of a hex with none.
+- The first screen loads less. A small sources index carries what a legend's source line reads; the full catalogue loads for the Almanac. The dictionaries and modules of the advisors, the Almanac, the City View, listings, reports, sharing and help load when first opened, and a link straight into one of them waits for its words.
+- On a phone an open sheet ends above the lens dock, so the dock and the layer menu stay in reach; one legend shows at a time; the minimap button stays above the legend; the starting points fold once anything else opens; buttons a thumb presses are 44 px tall; and the legend says touch, not hover.
 
 ### 변경 (한국어)
 
@@ -56,6 +66,10 @@ to [Semantic Versioning](https://semver.org).
 - 렌즈 값은 그 렌즈를 처음 열 때 불러옵니다. 첫 화면은 785 kB 대신 렌즈 36개의 121 kB 색인만 받고, 페이지가 처음 받는 파일 일곱 개는 2.30 MB에서 1.65 MB로 줄었습니다.
 - 범례는 육각형이 자기 값을 보여 주는지 속한 시군구의 값을 보여 주는지 알려 주며, 이제 자료가 렌즈마다 이를 밝힙니다. 숫자 뒤에 붙는 단위는 단위만 적습니다. 지하철역까지 거리는 6.1 km로 읽힙니다.
 - 신안 출발점은 특수지구 파일을 받지 않고도 그곳이 하는 일(채석, 소금)을 이름으로 보여 줍니다.
+- 역마다 자료를 다시 만들어도 바뀌지 않는 식별자가 있어서, 역으로 가는 링크가 계속 작동합니다.
+- 가게 렌즈가 더 밝습니다. 가게가 하나뿐인 육각형도 색이 들어오고, 색 띠는 가게가 없는 육각형의 어두운 지형보다 밝은 곳에서 시작합니다.
+- 첫 화면이 받는 양이 줄었습니다. 범례의 출처 줄은 작은 출처 색인에서 읽고, 전체 목록은 연감을 열 때 받습니다. 자문관, 연감, 도시 화면, 목록, 보고서, 공유, 도움말의 사전과 모듈은 처음 열 때 받고, 그 화면으로 바로 들어오는 링크는 글자가 도착할 때까지 기다립니다.
+- 휴대전화에서 열린 시트가 렌즈 막대 위에서 끝나므로 렌즈 막대와 지도 메뉴를 그대로 쓸 수 있습니다. 범례는 한 번에 하나만 보이고, 미니맵 버튼은 범례 위에 있으며, 다른 것을 열면 출발점이 접힙니다. 엄지로 누르는 버튼은 높이가 44 px이고, 범례는 마우스 올리기 대신 누르기를 안내합니다.
 
 ### Fixed
 
