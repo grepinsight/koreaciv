@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """cov.py FILE.csv [encoding] [namecol]: how many of the 229 시군구 units appear, tracking the 시도 context row by row."""
+import os
 import sys,csv,re,io
-CW='docs/research/boundaries_sgg_codes_20251231.csv'
+CW=os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'docs/research/boundaries_sgg_codes_20251231.csv')
 exp=set()
 for r in csv.DictReader(open(CW,encoding='utf-8')):
     n=r['sgg_nm']; m=re.match(r'^(.+?시)(.+구)$',n)

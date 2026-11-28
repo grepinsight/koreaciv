@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Group OSM route relations into lines; report way tagging and overlap with koreaciv's cached rail_main.json."""
+import os
 import json,re,collections,math,sys
 S=sys.argv[1]
 mem=json.load(open(S+'/osm/members.json'))['elements']
 sub={e['id']:e for e in json.load(open(S+'/osm/ways_subway_geom.json'))['elements']}
-main={e['id']:e for e in json.load(open('data/raw/osm_rail/rail_main.json'))['elements'] if e['type']=='way'}
+main={e['id']:e for e in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'data/raw/osm_rail/rail_main.json')))['elements'] if e['type']=='way'}
 rels=[e for e in mem if e['type']=='relation']; ways={e['id']:e for e in mem if e['type']=='way'}; nodes={e['id']:e for e in mem if e['type']=='node'}
 def hav(a,b):
     R=6371.0088;p1,p2=math.radians(a['lat']),math.radians(b['lat']);dl=math.radians(b['lon']-a['lon'])

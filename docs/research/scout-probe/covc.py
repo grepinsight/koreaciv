@@ -1,7 +1,8 @@
 """covc.py FILE : coverage of the 229 units in a KOSIS CSV downloaded with --codes; matches (시도 name, unit name), 전남광주 rows matched to 광주광역시 or 전라남도 by the level-2 cell."""
+import os
 import csv,io,re,sys
 r=list(csv.reader(io.open(sys.argv[1],encoding='cp949')))
-CW='docs/research/boundaries_sgg_codes_20251231.csv'
+CW=os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'docs/research/boundaries_sgg_codes_20251231.csv')
 units=set()
 for q in csv.DictReader(open(CW,encoding='utf-8')):
     n=q['sgg_nm']; m=re.match(r'^(.+?시)(.+구)$',n)

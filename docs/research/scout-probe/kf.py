@@ -53,7 +53,7 @@ for i,c in enumerate(info['classInfoList'],1):
     for k,a in zip(args,args[1:]):
         if k=='--sgg' and a.split('=',1)[0]==c['classId']:
             pre=a.split('=',1)[1]; import csv as _csv
-            cw='docs/research/boundaries_sgg_codes_20251231.csv'
+            cw=os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'docs/research/boundaries_sgg_codes_20251231.csv')
             rows_=list(_csv.DictReader(open(cw))); codes=sorted({r['kostat5'] for r in rows_}|{r['sgg_mois5'] for r in rows_})
             # cities with 일반구 also exist at city level (e.g. 31010 수원시): add xxxx0 parents
             codes=sorted(set(codes)|{c5[:4]+'0' for c5 in codes})
