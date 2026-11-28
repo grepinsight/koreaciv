@@ -44,3 +44,7 @@ readme:
 # Serve web/ on 127.0.0.1 with caching off, so a rebuild shows on reload.
 serve port='8796':
   uv run python -m pipeline serve --port {{port}}
+
+# Publish web/ to koreaciv.grepinsight.com (static assets only; see wrangler.jsonc).
+deploy: test
+  npx wrangler deploy

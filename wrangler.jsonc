@@ -1,0 +1,11 @@
+// koreaciv.grepinsight.com: one Worker serving web/ as static assets only, with no script,
+// so every request is a free static-asset request (see README, Hosting).
+{
+  "name": "koreaciv",
+  "compatibility_date": "2026-07-01",
+  "assets": { "directory": "./web" },
+  "workers_dev": false,
+  "routes": [
+    { "pattern": "koreaciv.grepinsight.com", "custom_domain": true }
+  ]
+}

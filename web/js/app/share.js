@@ -5,9 +5,9 @@ import { SERIF, SANS } from "../fonts.js";
 import { PRODUCT, TERMS } from "../locale.js";
 import { t, onLangChange, withLang, getLang } from "../i18n.js";
 
-// The address printed on shared images. Empty (this build has no public site): the page's own host and path are
-// used, except on a local dev server, where SITE_FALLBACK is printed.
-export const SITE_URL = "";
+// The address printed on shared images, whichever copy of the site made them (the public one, or a private
+// mirror). Empty would print the page's own host and path, or SITE_FALLBACK on a local dev server.
+export const SITE_URL = "koreaciv.grepinsight.com";
 const SITE_FALLBACK = PRODUCT;
 
 export function siteLabel() {

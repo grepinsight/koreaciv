@@ -1,5 +1,7 @@
 # koreaciv: South Korea as a strategy game, built from real data
 
+**Live: [koreaciv.grepinsight.com](https://koreaciv.grepinsight.com/)**
+
 South Korea drawn as a Civilization-style hex map. Every tile, city, yield, lens and wonder comes from a public dataset, and the in-app Almanac names the file behind each number. It is a visualizer, not a game: nothing can be built or conquered.
 
 ![The whole country: terrain, the largest cities, the national yields in the top bar and the starting points](docs/images/home.png)
@@ -104,6 +106,10 @@ just readme         # rewrite the counts, yields, lenses and sources tables of t
 `web/data/` is committed, so `just serve` works on a fresh clone. `web/data/build.json` (version, commit, build time, changelog) is written by `just build` and is not committed: until the first build, the help panel says there is no build stamp.
 
 The dev server binds 127.0.0.1 and sends `Cache-Control: no-store`, so a rebuild shows on the next reload.
+
+### Hosting
+
+`just deploy` runs the tests and publishes `web/` to koreaciv.grepinsight.com as a Cloudflare Worker with static assets and no script (`wrangler.jsonc`). Every request is a static-asset request, which Cloudflare serves without a request cap or a charge. `web/.assetsignore` keeps `web/dev/` (tests and the art gallery) off the public site.
 
 ## How it works
 
