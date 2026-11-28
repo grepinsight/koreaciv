@@ -41,7 +41,7 @@ export function buildData(app) {
   const w = app.w;
   const grid = w.grid;
   const owner = w.raw.owner;
-  const countyOf = w.raw.county || [];
+  const countyAt = w.raw.county || []; // hex → county index
   const n = grid.size;
 
   // --- cell indexes ---------------------------------------------------------------------------------------------
@@ -52,7 +52,7 @@ export function buildData(app) {
     if (!(o >= 0)) continue;
     if (!stateCells.has(o)) stateCells.set(o, []);
     stateCells.get(o).push(i);
-    const c = countyOf[i];
+    const c = countyAt[i];
     if (c >= 0) {
       if (!countyCells.has(c)) countyCells.set(c, []);
       countyCells.get(c).push(i);
@@ -253,7 +253,7 @@ export function buildData(app) {
         for (const r of rows) for (const c of cellsOfRow(r)) cells.add(c);
         return { cells };
       },
-      rowAtCell: (cell) => (countyOf[cell] >= 0 ? rowByWorld.get(countyOf[cell]) || null : null),
+      rowAtCell: (cell) => (countyAt[cell] >= 0 ? rowByWorld.get(countyAt[cell]) || null : null),
       focus: (row) => {
         let cells = cellsOfRow(row);
         // A 구 smaller than a hex owns no cell: frame its city instead, or open its 시도.
