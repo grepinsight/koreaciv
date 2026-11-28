@@ -1,6 +1,6 @@
 [project]
 name = "koreaciv"
-version = "0.2.0"
+version = "0.2.1"
 description = "South Korea as a Civilization-style hex map built from public data (a fork of usaciv)"
 readme = "README.md"
 license = { text = "MIT" }

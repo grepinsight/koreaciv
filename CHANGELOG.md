@@ -5,6 +5,24 @@ All notable changes to koreaciv are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com); this project adheres
 to [Semantic Versioning](https://semver.org).
 
+## [0.2.1]: 2026-11-28
+
+### Added
+
+- The map is public at koreaciv.grepinsight.com, with a link preview image for shared links.
+
+### 추가 (한국어)
+
+- 지도를 koreaciv.grepinsight.com 에 공개했습니다. 링크를 공유하면 미리보기 이미지가 나옵니다.
+
+### Changed
+
+- Shared images print koreaciv.grepinsight.com as the address.
+
+### 변경 (한국어)
+
+- 공유 이미지에 koreaciv.grepinsight.com 주소가 찍힙니다.
+
 ## [0.2.0]: 2026-11-27
 
 ### Added
